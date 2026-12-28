@@ -67,6 +67,15 @@ class POInstallmentScheduleItem(POInstallmentBase):
         None,
         description="Existing installment ID when preserving a paid or linked row during schedule replacement.",
     )
+    expected_version: Optional[int] = Field(None, ge=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_version_alias(cls, values: Any) -> Any:
+        if isinstance(values, dict) and values.get("expected_version") is None and values.get("version") is not None:
+            values = dict(values)
+            values["expected_version"] = values["version"]
+        return values
 
 
 class POInstallmentScheduleReplace(BaseModel):
@@ -75,6 +84,15 @@ class POInstallmentScheduleReplace(BaseModel):
         False,
         description="When true, existing paid or payment-request-linked installments not listed are preserved.",
     )
+    po_expected_version: Optional[int] = Field(None, ge=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_po_version_alias(cls, values: Any) -> Any:
+        if isinstance(values, dict) and values.get("po_expected_version") is None and values.get("expected_version") is not None:
+            values = dict(values)
+            values["po_expected_version"] = values["expected_version"]
+        return values
 
 
 class POInstallmentUpdate(BaseModel):

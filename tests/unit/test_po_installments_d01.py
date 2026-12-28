@@ -757,6 +757,7 @@ def test_payment_recording_and_overdue_alert_lifecycle(env):
         currency_code="USD",
         exchange_rate=50.0,
         due_date=date.today(),
+        status="Approved",
         is_active=True,
     )
     pr_wrong_curr = PaymentRequestSession(
@@ -769,6 +770,7 @@ def test_payment_recording_and_overdue_alert_lifecycle(env):
         currency_code="EUR",
         exchange_rate=54.0,
         due_date=date.today(),
+        status="Approved",
         is_active=True,
     )
     pr_valid = PaymentRequestSession(
@@ -781,6 +783,7 @@ def test_payment_recording_and_overdue_alert_lifecycle(env):
         currency_code="USD",
         exchange_rate=50.0,
         due_date=date.today(),
+        status="Approved",
         is_active=True,
     )
     db.add_all([pr_wrong_po, pr_wrong_curr, pr_valid])
@@ -1057,4 +1060,286 @@ def test_alembic_roundtrip_and_check_constraints(tmp_path: Path):
         assert "confirmed_at" in {c["name"] for c in insp.get_columns("purchase_orders")}
         assert conn.execute(text("SELECT COUNT(*) FROM purchase_orders WHERE po_number='PO-LEG-1'")).scalar_one() == 1
 
+    engine.dispose()
+
+
+def test_d01_review_hardening_pr_guards_schedule_cas_and_edge_cases(env):
+    client: TestClient = env["client"]
+    db = env["db"]
+    tokens = env["tokens"]
+
+    # Empty-DB / no-overdue safety check
+    po_closed_resp = _create_po(db, env, po_number="PO-D01-CLOSED", qty=5.0, unit_price=100.0)
+    db.query(PurchaseOrder).filter(PurchaseOrder.po_id == po_closed_resp.po_id).update({"status": "CLOSED"})
+    db.commit()
+    po_closed = po_closed_resp
+    po = _create_po(db, env, po_number="PO-D01-HARDEN", qty=10.0, unit_price=100.0)
+
+    # Strict 100.01% ceiling rejected (100.00% allowed, 50 + 50.01 rejected)
+    r_init = client.put(
+        f"/api/v1/purchase-orders/{po.po_id}/installments/schedule",
+        json={
+            "installments": [
+                {"label": "A", "percentage": 50.0, "trigger_event": "PO_CONFIRMED", "due_days": 0},
+                {"label": "B", "percentage": 50.0, "trigger_event": "ARRIVAL", "due_days": 0},
+            ]
+        },
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert r_init.status_code == 200
+    i1_id = r_init.json()["items"][0]["installment_id"]
+    i2_id = r_init.json()["items"][1]["installment_id"]
+
+    r_10001 = client.put(
+        f"/api/v1/purchase-orders/{po.po_id}/installments/schedule",
+        json={
+            "installments": [
+                {"label": "A", "percentage": 50.0, "trigger_event": "PO_CONFIRMED", "due_days": 0},
+                {"label": "B", "percentage": 50.01, "trigger_event": "ARRIVAL", "due_days": 0},
+            ]
+        },
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert r_10001.status_code == 422
+    assert r_10001.json()["detail"]["code"] == "PO_INSTALLMENT_PERCENTAGE_EXCEEDED"
+
+    # Invalid trigger / missing row 404 / non-editable CLOSED PO 409
+    assert (
+        client.post(
+            f"/api/v1/purchase-orders/{po.po_id}/installments",
+            json={"label": "Bad", "percentage": 10, "trigger_event": "BOGUS", "due_days": 0},
+            headers=_hdr(tokens["logistics_d01"]),
+        ).json()["detail"]["code"]
+        == "PO_INSTALLMENT_INVALID_TRIGGER_EVENT"
+    )
+    assert (
+        client.put(
+            "/api/v1/po-installments/999999",
+            json={"label": "Missing"},
+            headers=_hdr(tokens["logistics_d01"]),
+        ).json()["detail"]["code"]
+        == "PO_INSTALLMENT_NOT_FOUND"
+    )
+    r_closed = client.post(
+        f"/api/v1/purchase-orders/{po_closed.po_id}/installments",
+        json={"label": "Closed PO", "percentage": 10, "trigger_event": "PO_CONFIRMED", "due_days": 0},
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert r_closed.status_code == 409
+    assert r_closed.json()["detail"]["code"] == "PO_INSTALLMENT_PO_NOT_EDITABLE"
+
+    # Schedule replace guards: foreign/non-existent installment_id -> 404; duplicate id -> 422; stale CAS -> 409
+    r_foreign = client.put(
+        f"/api/v1/purchase-orders/{po.po_id}/installments/schedule",
+        json={
+            "installments": [
+                {"installment_id": 999999, "label": "Foreign", "percentage": 50, "trigger_event": "PO_CONFIRMED", "due_days": 0}
+            ]
+        },
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert r_foreign.status_code == 404
+    assert r_foreign.json()["detail"]["code"] == "PO_INSTALLMENT_NOT_FOUND"
+
+    r_dup_id = client.put(
+        f"/api/v1/purchase-orders/{po.po_id}/installments/schedule",
+        json={
+            "installments": [
+                {"installment_id": i1_id, "label": "Dup1", "percentage": 50, "trigger_event": "PO_CONFIRMED", "due_days": 0},
+                {"installment_id": i1_id, "label": "Dup2", "percentage": 50, "trigger_event": "ARRIVAL", "due_days": 0},
+            ]
+        },
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert r_dup_id.status_code == 422
+
+    r_stale_sched = client.put(
+        f"/api/v1/purchase-orders/{po.po_id}/installments/schedule",
+        json={
+            "installments": [
+                {"installment_id": i1_id, "label": "Stale", "percentage": 50, "trigger_event": "PO_CONFIRMED", "due_days": 0, "expected_version": 99}
+            ]
+        },
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert r_stale_sched.status_code == 409
+
+    # Happy-path DELETE + edit-lock 423 + already-paid 409 + BELOW_PAID 422
+    lock_resp = client.post(
+        "/api/v1/record-locks/acquire",
+        json={"entity_type": "po_installments", "entity_id": str(i2_id)},
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert lock_resp.status_code == 200
+    assert (
+        client.delete(
+            f"/api/v1/po-installments/{i2_id}",
+            headers=_hdr(tokens["finance_d01"]),
+        ).status_code
+        == 423
+    )
+    client.post(
+        "/api/v1/record-locks/release",
+        json={"entity_type": "po_installments", "entity_id": str(i2_id), "lock_token": lock_resp.json()["lock_token"]},
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    r_del = client.delete(
+        f"/api/v1/po-installments/{i2_id}",
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert r_del.status_code == 200
+    assert r_del.json()["is_active"] is False
+
+    # Re-add second installment cleanly and test PaymentRequestSession status / cap / overwrite guards
+    i2_resp = client.post(
+        f"/api/v1/purchase-orders/{po.po_id}/installments",
+        json={"label": "Second", "percentage": 50, "trigger_event": "ARRIVAL", "due_days": 0},
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert i2_resp.status_code == 201
+    i2_new_id = i2_resp.json()["installment_id"]
+
+    pr_rejected = PaymentRequestSession(
+        payment_code="PAY-D01-REJ",
+        title="Rejected",
+        po_id=po.po_id,
+        supplier_id=env["supplier"].supplier_id,
+        supplier_name=env["supplier"].company_name,
+        requested_amount=500.0,
+        currency_code="USD",
+        exchange_rate=50.0,
+        due_date=date.today(),
+        status="Rejected",
+        is_active=True,
+    )
+    pr_draft = PaymentRequestSession(
+        payment_code="PAY-D01-DRAFT",
+        title="Draft",
+        po_id=po.po_id,
+        supplier_id=env["supplier"].supplier_id,
+        supplier_name=env["supplier"].company_name,
+        requested_amount=500.0,
+        currency_code="USD",
+        exchange_rate=50.0,
+        due_date=date.today(),
+        status="Draft",
+        is_active=True,
+    )
+    pr_small = PaymentRequestSession(
+        payment_code="PAY-D01-SMALL",
+        title="Small Cap",
+        po_id=po.po_id,
+        supplier_id=env["supplier"].supplier_id,
+        supplier_name=env["supplier"].company_name,
+        requested_amount=300.0,
+        currency_code="USD",
+        exchange_rate=50.0,
+        due_date=date.today(),
+        status="Approved",
+        is_active=True,
+    )
+    pr_other_ok = PaymentRequestSession(
+        payment_code="PAY-D01-OTHER-OK",
+        title="Second Valid",
+        po_id=po.po_id,
+        supplier_id=env["supplier"].supplier_id,
+        supplier_name=env["supplier"].company_name,
+        requested_amount=500.0,
+        currency_code="USD",
+        exchange_rate=50.0,
+        due_date=date.today(),
+        status="Paid",
+        is_active=True,
+    )
+    db.add_all([pr_rejected, pr_draft, pr_small, pr_other_ok])
+    db.commit()
+
+    # Rejected / Draft PR rejected with 422
+    for bad_pr in (pr_rejected, pr_draft):
+        r_bad = client.post(
+            f"/api/v1/po-installments/{i1_id}/record-payment",
+            json={"amount_fx": 100, "payment_request_id": bad_pr.payment_id},
+            headers=_hdr(tokens["finance_d01"]),
+        )
+        assert r_bad.status_code == 422
+        assert r_bad.json()["detail"]["code"] == "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH"
+
+    # Pay 250 against pr_small (cap 300) -> 200
+    assert (
+        client.post(
+            f"/api/v1/po-installments/{i1_id}/record-payment",
+            json={"amount_fx": 250, "payment_request_id": pr_small.payment_id},
+            headers=_hdr(tokens["finance_d01"]),
+        ).status_code
+        == 200
+    )
+
+    # Overwriting payment_request_id on same installment -> 422
+    r_overwrite = client.post(
+        f"/api/v1/po-installments/{i1_id}/record-payment",
+        json={"amount_fx": 50, "payment_request_id": pr_other_ok.payment_id},
+        headers=_hdr(tokens["finance_d01"]),
+    )
+    assert r_overwrite.status_code == 422
+    assert r_overwrite.json()["detail"]["code"] == "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH"
+
+    # Trying to exceed pr_small.requested_amount (250 + 100 > 300) from a second installment -> 422
+    r_cap = client.post(
+        f"/api/v1/po-installments/{i2_new_id}/record-payment",
+        json={"amount_fx": 100, "payment_request_id": pr_small.payment_id},
+        headers=_hdr(tokens["finance_d01"]),
+    )
+    assert r_cap.status_code == 422
+    assert r_cap.json()["detail"]["code"] == "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH"
+
+    # Lowering installment percentage so amount_fx < paid (10% = 100 < 250) -> 422 PO_INSTALLMENT_BELOW_PAID
+    r_below = client.put(
+        f"/api/v1/po-installments/{i1_id}",
+        json={"percentage": 10},
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert r_below.status_code == 422
+    assert r_below.json()["detail"]["code"] == "PO_INSTALLMENT_BELOW_PAID"
+
+    # preserve_paid=True retains paid i1 when replacing i2
+    r_pres = client.put(
+        f"/api/v1/purchase-orders/{po.po_id}/installments/schedule",
+        json={
+            "preserve_paid": True,
+            "installments": [
+                {"label": "Replaced Remainder", "percentage": 50, "trigger_event": "ARRIVAL", "due_days": 5}
+            ],
+        },
+        headers=_hdr(tokens["logistics_d01"]),
+    )
+    assert r_pres.status_code == 200
+    assert len(r_pres.json()["items"]) == 2
+
+    # Waive remainder -> 200, then second waive/pay -> 409 PO_INSTALLMENT_ALREADY_PAID
+    rem_id = [it["installment_id"] for it in r_pres.json()["items"] if it["installment_id"] != i1_id][0]
+    assert (
+        client.post(
+            f"/api/v1/po-installments/{rem_id}/waive",
+            json={"reason": "Commercial discount"},
+            headers=_hdr(tokens["finance_d01"]),
+        ).status_code
+        == 200
+    )
+    r_again = client.post(
+        f"/api/v1/po-installments/{rem_id}/record-payment",
+        json={"amount_fx": 50},
+        headers=_hdr(tokens["finance_d01"]),
+    )
+    assert r_again.status_code == 409
+    assert r_again.json()["detail"]["code"] == "PO_INSTALLMENT_ALREADY_PAID"
+
+
+def test_expiry_checker_po_installments_safe_on_empty_db(tmp_path: Path):
+    db_file = tmp_path / "empty_d01_expiry.db"
+    engine = create_engine(f"sqlite:///{db_file.as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    SessionLocal = sessionmaker(bind=engine)
+    with SessionLocal() as empty_db:
+        res = ExpiryCheckerService(empty_db).check_all_expiries()
+        assert res == []
     engine.dispose()

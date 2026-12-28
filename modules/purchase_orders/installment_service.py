@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from modules.audit_logs.model import AuditLog
 from modules.common import enum_codes
-from modules.common.concurrency import begin_write_tx, cas_update
+from modules.common.concurrency import ConcurrencyConflictException, begin_write_tx, cas_update
 from modules.common.errors import CodedHTTPException
 from modules.common.validators import not_found
 from modules.currencies.model import Currency
@@ -38,6 +38,7 @@ _CENT = Decimal("0.01")
 _HUNDRED = Decimal("100")
 _TOLERANCE = Decimal("0.01")
 _NON_EDITABLE_PO_STATUSES = frozenset({"CANCELLED", "CLOSED"})
+_VALID_PAYMENT_REQUEST_STATUSES = frozenset({"APPROVED", "PAID"})
 
 
 def _q2(value: Any) -> Decimal:
@@ -294,20 +295,20 @@ def _validate_trigger_and_dates(
         raise CodedHTTPException(
             422,
             "PO_INSTALLMENT_INVALID_TRIGGER_EVENT",
-            f"Ø­Ø¯Ø« Ø§Ø³ØªØ­Ù‚Ø§Ù‚ Ø§Ù„Ù‚Ø³Ø· '{trigger_event}' ØºÙŠØ± Ù…Ø¯Ø¹ÙˆÙ….",
+            f"حدث استحقاق القسط '{trigger_event}' غير مدعوم.",
             trigger_event=trigger_event,
         )
     if trigger_event == "CUSTOM_DATE" and fixed_due_date is None:
         raise CodedHTTPException(
             422,
             "PO_INSTALLMENT_CUSTOM_DATE_REQUIRED",
-            "ÙŠØ¬Ø¨ Ø¥Ø¯Ø®Ø§Ù„ ØªØ§Ø±ÙŠØ® Ø§Ø³ØªØ­Ù‚Ø§Ù‚ Ù…Ø­Ø¯Ø¯ Ø¹Ù†Ø¯ Ø§Ø®ØªÙŠØ§Ø± CUSTOM_DATE.",
+            "يجب إدخال تاريخ استحقاق محدد عند اختيار CUSTOM_DATE.",
         )
     if trigger_event != "CUSTOM_DATE" and fixed_due_date is not None:
         raise CodedHTTPException(
             422,
             "PO_INSTALLMENT_CUSTOM_DATE_FORBIDDEN",
-            "Ù„Ø§ ÙŠÙØ³Ù…Ø­ Ø¨Ø¥Ø¯Ø®Ø§Ù„ ØªØ§Ø±ÙŠØ® Ø§Ø³ØªØ­Ù‚Ø§Ù‚ Ø«Ø§Ø¨Øª Ø¥Ù„Ø§ Ù…Ø¹ Ø­Ø¯Ø« CUSTOM_DATE.",
+            "لا يُسمح بإدخال تاريخ استحقاق ثابت إلا مع حدث CUSTOM_DATE.",
         )
 
 
@@ -374,6 +375,18 @@ def _mark_overdue_alerts_read(db: Session, installment_id: int) -> None:
         alert.updated_at = now
 
 
+def clear_overdue_alerts_for_po(db: Session, po_id: int) -> None:
+    """Mark unread overdue alerts read for all installments of a closed/cancelled/deleted PO."""
+    inst_ids = [
+        row[0]
+        for row in db.query(POPaymentInstallment.installment_id)
+        .filter(POPaymentInstallment.po_id == po_id)
+        .all()
+    ]
+    for inst_id in inst_ids:
+        _mark_overdue_alerts_read(db, inst_id)
+
+
 def _derive_payment_status(amount_fx: Decimal, paid_amount_fx: Decimal, current_status: str) -> str:
     if current_status == "WAIVED":
         return "WAIVED"
@@ -411,7 +424,7 @@ def recompute_installments_for_po(
             raise CodedHTTPException(
                 422,
                 "PO_INSTALLMENT_TOTAL_BELOW_PAID",
-                f"Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø£Ù…Ø± Ø§Ù„Ø´Ø±Ø§Ø¡ Ø§Ù„Ø¬Ø¯ÙŠØ¯ ({new_total} {currency_code}) Ø£Ù‚Ù„ Ù…Ù† Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ø£Ù‚Ø³Ø§Ø· Ø§Ù„Ù…Ø³Ø¯Ø¯Ø© ({total_paid} {currency_code}).",
+                f"إجمالي أمر الشراء الجديد ({new_total} {currency_code}) أقل من إجمالي الأقساط المسددة ({total_paid} {currency_code}).",
                 new_total_amount=float(new_total),
                 paid_amount=float(total_paid),
                 currency_code=currency_code,
@@ -449,6 +462,7 @@ def assert_po_deletable_installments(db: Session, po: PurchaseOrder) -> None:
             or_(
                 POPaymentInstallment.paid_amount_fx > 0,
                 POPaymentInstallment.payment_request_id.isnot(None),
+                POPaymentInstallment.status.in_(("PAID", "PARTIALLY_PAID")),
             ),
         )
         .first()
@@ -458,7 +472,7 @@ def assert_po_deletable_installments(db: Session, po: PurchaseOrder) -> None:
         raise CodedHTTPException(
             status.HTTP_409_CONFLICT,
             "PO_HAS_INSTALLMENT_PAYMENTS",
-            f"Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø­Ø°Ù Ø£Ù…Ø± Ø§Ù„Ø´Ø±Ø§Ø¡ '{po.po_number}' Ù„ÙˆØ¬ÙˆØ¯ Ø£Ù‚Ø³Ø§Ø· Ù…Ø³Ø¯Ø¯Ø© Ø£Ùˆ Ù…Ø±ØªØ¨Ø·Ø© Ø¨Ø·Ù„Ø¨Ø§Øª ØµØ±Ù.",
+            f"لا يمكن حذف أمر الشراء '{po.po_number}' لوجود أقساط مسددة أو مرتبطة بطلبات صرف.",
             po_number=po.po_number,
         )
 
@@ -498,14 +512,14 @@ class POInstallmentService:
             .first()
         )
         if po is None:
-            raise not_found("Ø£Ù…Ø± Ø§Ù„Ø´Ø±Ø§Ø¡", po_id)
+            raise not_found("أمر الشراء", po_id)
         if require_editable:
             po_status = _po_status_code(po)
             if po_status in _NON_EDITABLE_PO_STATUSES:
                 raise CodedHTTPException(
                     status.HTTP_409_CONFLICT,
                     "PO_INSTALLMENT_PO_NOT_EDITABLE",
-                    f"Ù„Ø§ ÙŠÙ…ÙƒÙ† ØªØ¹Ø¯ÙŠÙ„ Ø§Ù„Ø£Ù‚Ø³Ø§Ø· Ù„Ø£Ù† Ø£Ù…Ø± Ø§Ù„Ø´Ø±Ø§Ø¡ '{po.po_number}' ÙÙŠ Ø­Ø§Ù„Ø© '{po_status}'.",
+                    f"لا يمكن تعديل الأقساط لأن أمر الشراء '{po.po_number}' في حالة '{po_status}'.",
                     po_number=po.po_number,
                     status=po_status,
                 )
@@ -524,7 +538,7 @@ class POInstallmentService:
             raise CodedHTTPException(
                 status.HTTP_404_NOT_FOUND,
                 "PO_INSTALLMENT_NOT_FOUND",
-                f"Ø§Ù„Ù‚Ø³Ø· Ø±Ù‚Ù… {installment_id} ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯ Ø£Ùˆ Ù…Ø­Ø°ÙˆÙ.",
+                f"القسط رقم {installment_id} غير موجود أو محذوف.",
                 installment_id=installment_id,
             )
         return inst
@@ -599,10 +613,7 @@ class POInstallmentService:
             (_q2(r.amount_fx) for r in rows if r.status != "WAIVED"),
             Decimal("0.00"),
         )
-        total_paid = sum(
-            (_q2(r.paid_amount_fx) for r in rows if r.status != "WAIVED"),
-            Decimal("0.00"),
-        )
+        total_paid = sum((_q2(r.paid_amount_fx) for r in rows), Decimal("0.00"))
         open_balance = max(Decimal("0.00"), total_sched - total_paid)
         overdue_count = sum(1 for item in items if item.is_overdue)
 
@@ -629,11 +640,11 @@ class POInstallmentService:
             existing = self._active_installments(po_id)
             pct = _q2(data.percentage)
             total_pct = sum((_q2(r.percentage) for r in existing), Decimal("0.00")) + pct
-            if total_pct > _HUNDRED + _TOLERANCE:
+            if total_pct > _HUNDRED:
                 raise CodedHTTPException(
                     422,
                     "PO_INSTALLMENT_PERCENTAGE_EXCEEDED",
-                    f"Ù…Ø¬Ù…ÙˆØ¹ Ù†Ø³Ø¨ Ø§Ù„Ø£Ù‚Ø³Ø§Ø· ({total_pct}%) Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø£Ù† ÙŠØªØ¬Ø§ÙˆØ² 100%.",
+                    f"مجموع نسب الأقساط ({total_pct}%) لا يمكن أن يتجاوز 100%.",
                     total_pct=float(total_pct),
                 )
 
@@ -696,8 +707,39 @@ class POInstallmentService:
         begin_write_tx(self.db)
         try:
             po = self._get_po_or_404(po_id, require_editable=True)
+            if (
+                data.po_expected_version is not None
+                and int(po.version or 1) != int(data.po_expected_version)
+            ):
+                raise ConcurrencyConflictException(
+                    entity="PurchaseOrder",
+                    record_id=po_id,
+                    expected_version=data.po_expected_version,
+                    actual_version=int(po.version or 1),
+                )
+
             existing = self._active_installments(po_id)
             by_id = {row.installment_id: row for row in existing}
+
+            seen_ids = set()
+            for item in data.installments:
+                if item.installment_id is None:
+                    continue
+                if item.installment_id in seen_ids:
+                    raise CodedHTTPException(
+                        422,
+                        "PO_INSTALLMENT_NOT_FOUND",
+                        f"معرّف القسط ({item.installment_id}) مكرر في الجدول.",
+                        installment_id=item.installment_id,
+                    )
+                seen_ids.add(item.installment_id)
+                if item.installment_id not in by_id:
+                    raise CodedHTTPException(
+                        404,
+                        "PO_INSTALLMENT_NOT_FOUND",
+                        f"القسط رقم {item.installment_id} غير موجود على أمر الشراء هذا.",
+                        installment_id=item.installment_id,
+                    )
 
             protected_rows = [
                 row
@@ -706,16 +748,13 @@ class POInstallmentService:
                 or row.payment_request_id is not None
                 or row.status in ("PAID", "PARTIALLY_PAID")
             ]
-            referenced_ids = {
-                item.installment_id for item in data.installments if item.installment_id is not None
-            }
-            missing_protected = [row for row in protected_rows if row.installment_id not in referenced_ids]
+            missing_protected = [row for row in protected_rows if row.installment_id not in seen_ids]
             if missing_protected and not data.preserve_paid:
                 locked_ids = ", ".join(str(r.installment_id) for r in missing_protected)
                 raise CodedHTTPException(
                     status.HTTP_409_CONFLICT,
                     "PO_INSTALLMENT_SCHEDULE_LOCKED",
-                    f"Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø§Ø³ØªØ¨Ø¯Ø§Ù„ Ø¬Ø¯ÙˆÙ„ Ø§Ù„Ø£Ù‚Ø³Ø§Ø· Ù„Ø£Ù† Ø°Ù„Ùƒ Ø³ÙŠØ­Ø°Ù Ø£Ù‚Ø³Ø§Ø·Ø§Ù‹ Ù…Ø³Ø¯Ø¯Ø© Ø£Ùˆ Ù…Ø±ØªØ¨Ø·Ø© Ø¨Ø·Ù„Ø¨ ØµØ±Ù ({locked_ids}).",
+                    f"لا يمكن استبدال جدول الأقساط لأن ذلك سيحذف أقساطاً مسددة أو مرتبطة بطلب صرف ({locked_ids}).",
                     installment_ids=locked_ids,
                 )
 
@@ -723,31 +762,37 @@ class POInstallmentService:
             preserved_pct = sum((_q2(r.percentage) for r in preserved_rows), Decimal("0.00"))
             incoming_pct = sum((_q2(it.percentage) for it in data.installments), Decimal("0.00"))
             total_pct = preserved_pct + incoming_pct
-            if total_pct > _HUNDRED + _TOLERANCE:
+            if total_pct > _HUNDRED:
                 raise CodedHTTPException(
                     422,
                     "PO_INSTALLMENT_PERCENTAGE_EXCEEDED",
-                    f"Ù…Ø¬Ù…ÙˆØ¹ Ù†Ø³Ø¨ Ø§Ù„Ø£Ù‚Ø³Ø§Ø· ({total_pct}%) Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø£Ù† ÙŠØªØ¬Ø§ÙˆØ² 100%.",
+                    f"مجموع نسب الأقساط ({total_pct}%) لا يمكن أن يتجاوز 100%.",
                     total_pct=float(total_pct),
                 )
 
             po_total = _q2(po.total_amount_fob or 0)
             currency_code = _po_currency_code(self.db, po)
             now = datetime.now(timezone.utc)
+            today = date.today()
 
-            kept_ids = {r.installment_id for r in preserved_rows}
-            for item in data.installments:
-                if item.installment_id is not None and item.installment_id in by_id:
-                    kept_ids.add(item.installment_id)
+            kept_ids = {r.installment_id for r in preserved_rows} | seen_ids
 
             for row in existing:
                 if row.installment_id not in kept_ids:
                     old_snap = _snapshot(row)
-                    row.is_active = False
-                    row.updated_at = now
-                    row.updated_by = actor
-                    row.version = int(row.version or 1) + 1
+                    cas_update(
+                        self.db,
+                        POPaymentInstallment,
+                        row.installment_id,
+                        {"is_active": False, "updated_at": now, "updated_by": actor},
+                        expected_version=int(row.version or 1),
+                        extra_where=[POPaymentInstallment.is_active.is_(True)],
+                        entity_name="POPaymentInstallment",
+                        pk_column=POPaymentInstallment.installment_id,
+                        current_user_name=actor,
+                    )
                     _mark_overdue_alerts_read(self.db, row.installment_id)
+                    deleted_row = self.db.get(POPaymentInstallment, row.installment_id)
                     _add_audit(
                         self.db,
                         entity_id=row.installment_id,
@@ -756,7 +801,7 @@ class POInstallmentService:
                         actor=actor,
                         summary=f"Deactivated installment #{row.installment_id} during schedule replace",
                         old_data=old_snap,
-                        new_data=_snapshot(row),
+                        new_data=_snapshot(deleted_row) if deleted_row else old_snap,
                     )
 
             next_seq_fallback = max((int(r.sequence_no or 0) for r in preserved_rows), default=0) + 1
@@ -770,42 +815,58 @@ class POInstallmentService:
                     self.db, po, item.trigger_event, item.due_days, item.fixed_due_date
                 )
 
-                if item.installment_id is not None and item.installment_id in by_id:
+                if item.installment_id is not None:
                     row = by_id[item.installment_id]
                     paid = _q2(row.paid_amount_fx)
                     if row.status != "WAIVED" and new_amount < paid - _TOLERANCE:
                         raise CodedHTTPException(
                             422,
                             "PO_INSTALLMENT_BELOW_PAID",
-                            f"Ù‚ÙŠÙ…Ø© Ø§Ù„Ù‚Ø³Ø· ({new_amount} {currency_code}) Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø£Ù† ØªÙ‚Ù„ Ø¹Ù† Ø§Ù„Ù…Ø³Ø¯Ø¯ ({paid} {currency_code}).",
+                            f"قيمة القسط ({new_amount} {currency_code}) لا يمكن أن تقل عن المسدد ({paid} {currency_code}).",
                             new_amount=float(new_amount),
                             paid_amount=float(paid),
                             currency_code=currency_code,
                         )
                     old_snap = _snapshot(row)
-                    row.sequence_no = seq_no
-                    row.label = item.label
-                    row.percentage = pct
-                    row.amount_fx = new_amount
-                    row.currency_code = currency_code
-                    row.trigger_event = item.trigger_event
-                    row.due_days = int(item.due_days or 0)
-                    row.fixed_due_date = item.fixed_due_date if item.trigger_event == "CUSTOM_DATE" else None
-                    row.computed_due_date = due_dt
-                    row.status = _derive_payment_status(new_amount, paid, row.status)
-                    row.notes = item.notes
-                    row.updated_at = now
-                    row.updated_by = actor
-                    row.version = int(row.version or 1) + 1
+                    new_status = _derive_payment_status(new_amount, paid, row.status)
+                    new_fixed = item.fixed_due_date if item.trigger_event == "CUSTOM_DATE" else None
+                    cas_update(
+                        self.db,
+                        POPaymentInstallment,
+                        row.installment_id,
+                        {
+                            "sequence_no": seq_no,
+                            "label": item.label,
+                            "percentage": pct,
+                            "amount_fx": new_amount,
+                            "currency_code": currency_code,
+                            "trigger_event": item.trigger_event,
+                            "due_days": int(item.due_days or 0),
+                            "fixed_due_date": new_fixed,
+                            "computed_due_date": due_dt,
+                            "status": new_status,
+                            "notes": item.notes,
+                            "updated_at": now,
+                            "updated_by": actor,
+                        },
+                        expected_version=item.expected_version,
+                        extra_where=[POPaymentInstallment.is_active.is_(True)],
+                        entity_name="POPaymentInstallment",
+                        pk_column=POPaymentInstallment.installment_id,
+                        current_user_name=actor,
+                    )
+                    if new_status in ("PAID", "WAIVED") or due_dt is None or due_dt >= today:
+                        _mark_overdue_alerts_read(self.db, row.installment_id)
+                    refreshed_row = self.db.get(POPaymentInstallment, row.installment_id)
                     _add_audit(
                         self.db,
                         entity_id=row.installment_id,
-                        entity_code=f"{po.po_number}#{row.sequence_no}",
+                        entity_code=f"{po.po_number}#{seq_no}",
                         action="UPDATE",
                         actor=actor,
                         summary=f"Updated installment #{row.installment_id} during schedule replace",
                         old_data=old_snap,
-                        new_data=_snapshot(row),
+                        new_data=_snapshot(refreshed_row) if refreshed_row else old_snap,
                     )
                 else:
                     row = POPaymentInstallment(
@@ -873,11 +934,11 @@ class POInstallmentService:
                 (_q2(r.percentage) for r in self._active_installments(po.po_id) if r.installment_id != inst.installment_id),
                 Decimal("0.00"),
             )
-            if other_pct + new_pct > _HUNDRED + _TOLERANCE:
+            if other_pct + new_pct > _HUNDRED:
                 raise CodedHTTPException(
                     422,
                     "PO_INSTALLMENT_PERCENTAGE_EXCEEDED",
-                    f"Ù…Ø¬Ù…ÙˆØ¹ Ù†Ø³Ø¨ Ø§Ù„Ø£Ù‚Ø³Ø§Ø· ({other_pct + new_pct}%) Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø£Ù† ÙŠØªØ¬Ø§ÙˆØ² 100%.",
+                    f"مجموع نسب الأقساط ({other_pct + new_pct}%) لا يمكن أن يتجاوز 100%.",
                     total_pct=float(other_pct + new_pct),
                 )
 
@@ -889,7 +950,7 @@ class POInstallmentService:
                 raise CodedHTTPException(
                     422,
                     "PO_INSTALLMENT_BELOW_PAID",
-                    f"Ù‚ÙŠÙ…Ø© Ø§Ù„Ù‚Ø³Ø· ({new_amount} {currency_code}) Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø£Ù† ØªÙ‚Ù„ Ø¹Ù† Ø§Ù„Ù…Ø³Ø¯Ø¯ ({paid} {currency_code}).",
+                    f"قيمة القسط ({new_amount} {currency_code}) لا يمكن أن تقل عن المسدد ({paid} {currency_code}).",
                     new_amount=float(new_amount),
                     paid_amount=float(paid),
                     currency_code=currency_code,
@@ -927,6 +988,8 @@ class POInstallmentService:
                 pk_column=POPaymentInstallment.installment_id,
                 current_user_name=actor,
             )
+            if new_status in ("PAID", "WAIVED") or new_due_date is None or new_due_date >= date.today():
+                _mark_overdue_alerts_read(self.db, installment_id)
             self.db.flush()
             refreshed = self._get_installment_or_404(installment_id)
             _add_audit(
@@ -967,7 +1030,7 @@ class POInstallmentService:
                 raise CodedHTTPException(
                     status.HTTP_409_CONFLICT,
                     "PO_INSTALLMENT_DELETE_LOCKED",
-                    f"Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø­Ø°Ù Ø§Ù„Ù‚Ø³Ø· Ø±Ù‚Ù… {installment_id} Ù„Ø£Ù†Ù‡ Ù…Ø³Ø¯Ø¯ Ø£Ùˆ Ù…Ø±ØªØ¨Ø· Ø¨Ø·Ù„Ø¨ ØµØ±Ù.",
+                    f"لا يمكن حذف القسط رقم {installment_id} لأنه مسدد أو مرتبط بطلب صرف.",
                     installment_id=installment_id,
                 )
 
@@ -1025,7 +1088,7 @@ class POInstallmentService:
                 raise CodedHTTPException(
                     status.HTTP_409_CONFLICT,
                     "PO_INSTALLMENT_ALREADY_PAID",
-                    f"Ø§Ù„Ù‚Ø³Ø· Ø±Ù‚Ù… {installment_id} Ù…Ø³Ø¯Ø¯ Ø¨Ø§Ù„ÙƒØ§Ù…Ù„ Ø£Ùˆ Ù…Ø¹ÙÙ‰ Ø¨Ø§Ù„ÙØ¹Ù„.",
+                    f"القسط رقم {installment_id} مسدد بالكامل أو معفى بالفعل.",
                     installment_id=installment_id,
                 )
 
@@ -1038,7 +1101,7 @@ class POInstallmentService:
                 raise CodedHTTPException(
                     422,
                     "PO_INSTALLMENT_OVERPAYMENT",
-                    f"Ù…Ø¨Ù„Øº Ø§Ù„Ø¯ÙØ¹ ({pay_amt} {inst.currency_code}) ÙŠØªØ¬Ø§ÙˆØ² Ø§Ù„Ù…ØªØ¨Ù‚ÙŠ Ø¹Ù„Ù‰ Ø§Ù„Ù‚Ø³Ø· ({remaining} {inst.currency_code}).",
+                    f"مبلغ الدفع ({pay_amt} {inst.currency_code}) يتجاوز المتبقي على القسط ({remaining} {inst.currency_code}).",
                     payment_amount=float(pay_amt),
                     remaining_amount=float(remaining),
                     currency_code=inst.currency_code,
@@ -1046,6 +1109,17 @@ class POInstallmentService:
 
             new_payment_request_id = inst.payment_request_id
             if data.payment_request_id is not None:
+                if (
+                    inst.payment_request_id is not None
+                    and inst.payment_request_id != data.payment_request_id
+                ):
+                    raise CodedHTTPException(
+                        422,
+                        "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH",
+                        f"القسط رقم {installment_id} مرتبط بالفعل بطلب الصرف رقم {inst.payment_request_id}.",
+                        payment_request_id=data.payment_request_id,
+                        currency_code=inst.currency_code,
+                    )
                 pr = (
                     self.db.query(PaymentRequestSession)
                     .filter(
@@ -1054,16 +1128,39 @@ class POInstallmentService:
                     )
                     .first()
                 )
+                pr_status_norm = (pr.status or "").strip().upper() if pr is not None else ""
                 if (
                     pr is None
+                    or pr_status_norm not in _VALID_PAYMENT_REQUEST_STATUSES
                     or pr.po_id != inst.po_id
                     or (pr.currency_code or "").strip().upper() != inst.currency_code.strip().upper()
                 ):
                     raise CodedHTTPException(
                         422,
                         "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH",
-                        f"Ø·Ù„Ø¨ Ø§Ù„ØµØ±Ù Ø±Ù‚Ù… {data.payment_request_id} Ù„Ø§ ÙŠØ·Ø§Ø¨Ù‚ Ø£Ù…Ø± Ø§Ù„Ø´Ø±Ø§Ø¡ Ø£Ùˆ Ø§Ù„Ø¹Ù…Ù„Ø© ({inst.currency_code}).",
+                        f"طلب الصرف رقم {data.payment_request_id} غير صالح أو لا يطابق أمر الشراء أو العملة ({inst.currency_code}).",
                         payment_request_id=data.payment_request_id,
+                        currency_code=inst.currency_code,
+                    )
+                already_linked_paid = sum(
+                    (
+                        _q2(row.paid_amount_fx)
+                        for row in self.db.query(POPaymentInstallment)
+                        .filter(
+                            POPaymentInstallment.payment_request_id == pr.payment_id,
+                            POPaymentInstallment.is_active.is_(True),
+                        )
+                        .all()
+                    ),
+                    Decimal("0.00"),
+                )
+                pr_cap = _q2(pr.requested_amount or 0)
+                if already_linked_paid + pay_amt > pr_cap + _TOLERANCE:
+                    raise CodedHTTPException(
+                        422,
+                        "PO_INSTALLMENT_PAYMENT_REQUEST_MISMATCH",
+                        f"إجمالي المبالغ المرتبطة بطلب الصرف رقم {pr.payment_id} يتجاوز قيمته المعتمدة ({pr_cap} {inst.currency_code}).",
+                        payment_request_id=pr.payment_id,
                         currency_code=inst.currency_code,
                     )
                 new_payment_request_id = pr.payment_id
@@ -1132,7 +1229,7 @@ class POInstallmentService:
             raise CodedHTTPException(
                 422,
                 "PO_INSTALLMENT_WAIVE_REASON_REQUIRED",
-                "ÙŠØ¬Ø¨ Ø¥Ø¯Ø®Ø§Ù„ Ø³Ø¨Ø¨ ÙˆØ§Ø¶Ø­ Ù„Ø¥Ø¹ÙØ§Ø¡ Ø§Ù„Ù‚Ø³Ø·.",
+                "يجب إدخال سبب واضح لإعفاء القسط.",
             )
 
         begin_write_tx(self.db)
@@ -1144,7 +1241,7 @@ class POInstallmentService:
                 raise CodedHTTPException(
                     status.HTTP_409_CONFLICT,
                     "PO_INSTALLMENT_ALREADY_PAID",
-                    f"Ø§Ù„Ù‚Ø³Ø· Ø±Ù‚Ù… {installment_id} Ù…Ø³Ø¯Ø¯ Ø¨Ø§Ù„ÙƒØ§Ù…Ù„ Ø£Ùˆ Ù…Ø¹ÙÙ‰ Ø¨Ø§Ù„ÙØ¹Ù„.",
+                    f"القسط رقم {installment_id} مسدد بالكامل أو معفى بالفعل.",
                     installment_id=installment_id,
                 )
 

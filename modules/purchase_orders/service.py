@@ -976,8 +976,10 @@ class PurchaseOrderService:
         measurements_changed = self._measurements_changed(po, data, items, packing, kg_per_cbm)
 
         old_file_id = po.import_file_id
+        old_currency_id = po.currency_id
         old_total_fob = Decimal(str(po.total_amount_fob or 0))
         old_confirmed_at = po.confirmed_at
+        old_status = po.status
         for field, value in changes.items():
             setattr(po, field, value.strip() if isinstance(value, str) else value)
         if changes.get("status") == "APPROVED" and po.confirmed_at is None:
@@ -990,15 +992,20 @@ class PurchaseOrderService:
         new_total_fob = Decimal(str(po.total_amount_fob or 0))
         total_changed = new_total_fob != old_total_fob
         confirmed_changed = po.confirmed_at != old_confirmed_at
-        if total_changed or confirmed_changed:
+        file_changed = po.import_file_id != old_file_id
+        currency_changed = po.currency_id != old_currency_id
+        if total_changed or confirmed_changed or file_changed or currency_changed:
             from modules.purchase_orders.installment_service import recompute_installments_for_po
             recompute_installments_for_po(
                 self.db,
                 po,
                 actor=current_user_name,
-                total_changed=total_changed,
-                sync_due_dates=confirmed_changed,
+                total_changed=total_changed or currency_changed,
+                sync_due_dates=confirmed_changed or file_changed,
             )
+        if po.status in ("CANCELLED", "CLOSED") and old_status not in ("CANCELLED", "CLOSED"):
+            from modules.purchase_orders.installment_service import clear_overdue_alerts_for_po
+            clear_overdue_alerts_for_po(self.db, po.po_id)
 
         self._touch(po, current_user_name, current_version)
         if old_file_id and old_file_id != po.import_file_id:
@@ -1149,8 +1156,12 @@ class PurchaseOrderService:
                 "PO_HAS_ALLOCATIONS",
                 f"لا يمكن حذف أمر الشراء '{po.po_number}' لوجود شحنات مسجلة مرتبطة به.",
             )
-        from modules.purchase_orders.installment_service import assert_po_deletable_installments
+        from modules.purchase_orders.installment_service import (
+            assert_po_deletable_installments,
+            clear_overdue_alerts_for_po,
+        )
         assert_po_deletable_installments(self.db, po)
+        clear_overdue_alerts_for_po(self.db, po.po_id)
         self.repo.set_active(po, False)
         self._touch(po, current_user_name)
         self._unlink_import_file(po.import_file_id, po.po_id)
