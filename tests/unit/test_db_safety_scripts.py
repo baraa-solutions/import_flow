@@ -592,6 +592,67 @@ def test_uat_status_on_closed_wal_copy_cannot_write_or_create_sidecars(uat_modul
     assert _file_state(folder) == before
 
 
+def test_uat_status_refuses_dangling_sidecar_symlink_via_lexists(uat_module, tmp_path, monkeypatch):
+    uat = make_operational_db(tmp_path / "offline_sym.db")
+    wal_sidecar = f"{uat.resolve()}-wal"
+    real_lexists = os.path.lexists
+
+    def fake_lexists(path):
+        if str(path) == wal_sidecar:
+            return True
+        return real_lexists(path)
+
+    monkeypatch.setattr(uat_module.os.path, "lexists", fake_lexists)
+    assert not Path(wal_sidecar).exists()
+    assert uat_module.status_uat(uat) is False
+
+
+def test_uat_status_reports_unclassified_tables(uat_module, tmp_path, capsys):
+    uat = tmp_path / "unclassified.db"
+    conn = sqlite3.connect(uat)
+    try:
+        conn.execute("CREATE TABLE mystery_unclassified_tbl (id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO mystery_unclassified_tbl VALUES (1)")
+        conn.commit()
+    finally:
+        conn.close()
+    assert uat_module.status_uat(uat) is False
+    out = capsys.readouterr().out
+    assert "[UNCLASSIFIED]" in out
+    assert "mystery_unclassified_tbl" in out
+
+
+def test_uat_status_reports_excluded_separately_from_unclassified(uat_module, tmp_path, capsys):
+    uat = tmp_path / "excluded.db"
+    conn = sqlite3.connect(uat)
+    try:
+        conn.execute("CREATE TABLE email_settings (id INTEGER PRIMARY KEY)")
+        conn.execute("CREATE TABLE alembic_version (version_num TEXT)")
+        conn.execute("CREATE TABLE import_files (id INTEGER PRIMARY KEY)")
+        conn.commit()
+    finally:
+        conn.close()
+    assert uat_module.status_uat(uat) is True
+    out = capsys.readouterr().out
+    assert "[EXCLUDED]" in out
+    assert "[UNCLASSIFIED]" not in out
+    assert "email_settings" in out
+    assert "email_settings" not in uat_module.PRESERVED_TABLES
+    assert "email_settings" not in uat_module.MASTER_DATA_TABLES
+
+
+def test_uat_cli_refuses_without_status_flag(uat_module, workspace, capsys):
+    assert uat_module.main([]) == guard.EXIT_REFUSED
+    assert "DISABLED:" in capsys.readouterr().err
+    assert uat_module.main(["--confirm"]) == guard.EXIT_REFUSED
+    assert "DISABLED:" in capsys.readouterr().err
+    target = workspace["target"]
+    for extra in (["--source", str(target)], ["--confirm"], ["--backups-dir", str(target.parent)]):
+        assert uat_module.main(["--status", "--db", str(target), *extra]) == guard.EXIT_REFUSED
+        assert "DISABLED:" in capsys.readouterr().err
+    assert_decoys_untouched(workspace)
+
+
 def test_uat_status_refuses_incomplete_wal_copy_without_touching_it(uat_module, tmp_path):
     uat = tmp_path / "busy.db"
     writer = sqlite3.connect(uat)
@@ -900,3 +961,30 @@ def test_reset_seeds_only_the_admin(workspace, monkeypatch):
     assert "hash_password(DEFAULT_ADMIN_PASSWORD)" in source
     for fixed in ("manager123", "operator123", '"operator1"', '"operator2"'):
         assert fixed not in source
+
+
+def test_uat_status_checks_rows_beyond_display_limit(uat_module, tmp_path):
+    tables = sorted(uat_module.OPERATIONAL_TABLES)[:9]
+    assert len(tables) == 9
+    copy = tmp_path / "offline.db"
+    conn = sqlite3.connect(copy)
+    try:
+        for table in tables:
+            conn.execute(f'CREATE TABLE "{table}" (id INTEGER PRIMARY KEY)')
+        conn.execute(f'INSERT INTO "{tables[-1]}" (id) VALUES (1)')
+        conn.commit()
+    finally:
+        conn.close()
+    before = _file_state(tmp_path)
+    assert uat_module.status_uat(copy) is False
+    assert _file_state(tmp_path) == before
+
+
+def test_uat_status_refuses_configured_app_file_before_connect(uat_module, tmp_path, monkeypatch):
+    target = tmp_path / "simulated-app.db"
+    target.write_bytes(b"never open")
+    monkeypatch.setenv("DATABASE_PATH", str(target))
+    monkeypatch.setattr(uat_module.sqlite3, "connect", lambda *a, **k: pytest.fail("opened the app DB"))
+    before = _file_state(tmp_path)
+    assert uat_module.status_uat(target) is False
+    assert _file_state(tmp_path) == before

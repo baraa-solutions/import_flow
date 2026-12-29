@@ -24,7 +24,7 @@ import os
 import sqlite3
 import sys
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Callable, Iterable, List, Optional, Sequence, Union
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -197,28 +197,49 @@ def _append_unique_path(paths: List[Path], candidate: Optional[Path]) -> None:
         paths.append(candidate)
 
 
+def _append_path_with_bases(paths: List[Path], raw_path: Optional[object], bases: Sequence[Path]) -> None:
+    if raw_path is None:
+        return
+    raw_text = str(raw_path).strip()
+    if not raw_text or raw_text.lower() == ":memory:":
+        return
+    candidate = Path(raw_text)
+    if candidate.is_absolute():
+        _append_unique_path(paths, candidate)
+        return
+    # Skip Windows drive-relative paths (e.g. "C:foo.db") rather than guessing a drive CWD.
+    if len(raw_text) >= 2 and raw_text[1] == ":" and not candidate.is_absolute():
+        return
+    for base in bases:
+        _append_unique_path(paths, base / candidate)
+
+
 def live_db_paths() -> List[Path]:
     """Databases a script must never change without --confirm: the configured app database
     (via default path, DATABASE_PATH, DATABASE_URL, or loaded database.database.DB_PATH)
     and the installed production copies.
 
-    Relative SQLite URLs are resolved against BOTH ROOT_DIR and the current working directory
-    so running a script from a non-root CWD can never bypass the guard.
+    Relative DATABASE_PATH values and SQLite URLs are resolved against ROOT_DIR, the
+    configured default DB directory, and the current working directory so running a script
+    from a non-root CWD or calling os.chdir() can never bypass the guard.
     """
     paths: List[Path] = []
-    _append_unique_path(paths, default_db_path())
+    default_live = default_db_path()
+    _append_unique_path(paths, default_live)
+    bases = (ROOT_DIR, default_live.parent, Path.cwd())
     env_path = os.getenv("DATABASE_PATH")
-    if env_path:
-        _append_unique_path(paths, Path(env_path))
+    windows_path = PureWindowsPath((env_path or "").strip())
+    if windows_path.drive and not windows_path.is_absolute():
+        raise UnsafeTargetError("A drive-relative DATABASE_PATH cannot identify the protected database safely.")
+    _append_path_with_bases(paths, env_path, bases)
     env_url = os.getenv("DATABASE_URL")
-    for base in (ROOT_DIR, Path.cwd()):
+    for base in bases:
         _append_unique_path(paths, sqlite_path_from_url(env_url, base_dir=base))
     database_module = sys.modules.get("database.database")
     configured = getattr(database_module, "DB_PATH", None) if database_module else None
-    if configured:
-        _append_unique_path(paths, Path(configured))
+    _append_path_with_bases(paths, configured, bases)
     configured_url = getattr(database_module, "DATABASE_URL", None) if database_module else None
-    for base in (ROOT_DIR, Path.cwd()):
+    for base in bases:
         _append_unique_path(paths, sqlite_path_from_url(configured_url, base_dir=base))
     for installed in installed_app_db_paths():
         _append_unique_path(paths, installed)

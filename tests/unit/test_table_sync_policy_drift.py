@@ -272,3 +272,67 @@ def test_reset_clean_production_db_imports_from_sync_policy_without_hardcoded_li
         "reset_clean_production_db.py must import get_operational_tables and "
         "get_preserved_master_tables from modules.production_sync.sync_policy"
     )
+
+
+@pytest.mark.parametrize(
+    "relative_script",
+    [
+        "scripts/prepare_uat_environment.py",
+        "scripts/prepare_clean_production_database.py",
+    ],
+)
+def test_prep_scripts_derive_table_lists_from_sync_policy_without_hardcoded_literals(relative_script: str):
+    import importlib
+
+    script_path = REPO_ROOT / relative_script
+    source = script_path.read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=str(script_path))
+
+    imported_sync_policy = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "modules.production_sync.sync_policy":
+            imported_names = {alias.name for alias in node.names}
+            if {"get_operational_tables", "get_preserved_master_tables", "get_excluded_tables"}.issubset(imported_names):
+                imported_sync_policy = True
+        for target_node in (
+            node.targets if isinstance(node, ast.Assign)
+            else ([node.target] if isinstance(node, ast.AnnAssign) else [])
+        ):
+            if isinstance(target_node, ast.Name) and target_node.id in (
+                "MASTER_DATA_TABLES",
+                "MASTER_TABLES",
+                "OPERATIONAL_TABLES",
+                "PRESERVED_TABLES",
+                "EXCLUDED_TABLES",
+            ):
+                assert not isinstance(node.value, (ast.List, ast.Set, ast.Tuple)), (
+                    f"{target_node.id} must not be a hardcoded literal in {relative_script}"
+                )
+                if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name):
+                    assert node.value.func.id not in ("set", "frozenset", "list", "tuple"), (
+                        f"{target_node.id} must not be a hardcoded {node.value.func.id}(...) in {relative_script}"
+                    )
+
+    assert imported_sync_policy, (
+        f"{relative_script} must import table-policy helpers from modules.production_sync.sync_policy"
+    )
+
+    module_name = relative_script[:-3].replace("/", ".")
+    mod = importlib.import_module(module_name)
+    operational = get_operational_tables()
+    preserved = get_preserved_master_tables()
+    excluded = get_excluded_tables()
+    seed_once = {t for t, p in TABLE_SYNC_POLICIES.items() if p is SyncPolicy.SEED_ONCE}
+    ref_upsert = {t for t, p in TABLE_SYNC_POLICIES.items() if p is SyncPolicy.REFERENCE_UPSERT}
+
+    assert mod.OPERATIONAL_TABLES == operational
+    assert mod.PRESERVED_TABLES == preserved
+    assert mod.EXCLUDED_TABLES == excluded
+    assert mod.PRESERVED_TABLES.isdisjoint(excluded)
+    if hasattr(mod, "MASTER_DATA_TABLES"):
+        assert mod.MASTER_DATA_TABLES == preserved
+        assert mod.MASTER_DATA_TABLES.isdisjoint(excluded)
+    assert mod.OPERATIONAL_TABLES.isdisjoint(seed_once)
+    assert mod.OPERATIONAL_TABLES.isdisjoint(ref_upsert)
+    assert mod.OPERATIONAL_TABLES.isdisjoint(excluded)
+    assert mod.OPERATIONAL_TABLES.isdisjoint(mod.PRESERVED_TABLES)

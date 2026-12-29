@@ -3,67 +3,45 @@
     python scripts/prepare_uat_environment.py --status --db <offline-uat-copy>
 """
 import argparse
+import os
 import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
-from typing import List, Optional
+from typing import FrozenSet, List, Optional
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from modules.production_sync.sync_policy import (  # noqa: E402
+    get_excluded_tables,
+    get_operational_tables,
+    get_preserved_master_tables,
+)
 from scripts.db_script_guard import (  # noqa: E402
     EXIT_REFUSED,
     UnsafeTargetError,
     add_target_arguments,
+    is_live_db,
 )
 
 _DISABLED_REASON = (
-    "DISABLED: hardcoded MASTER_DATA_TABLES can wipe SEED_ONCE/REFERENCE_UPSERT tables. "
-    "Refusing to run until derived from modules.production_sync.sync_policy."
+    "DISABLED: UAT creation and reset remain suspended until owner approval and full "
+    "policy-preservation, backup, and restore verification. Table lists are now derived "
+    "from modules.production_sync.sync_policy."
 )
 
 # Keep the conventional names for callers that import them.
 PROD_DB = ROOT_DIR / "sorour_logistics.db"
 UAT_DB = ROOT_DIR / "sorour_logistics_uat.db"
 
-
-# Legacy categories for the status display only. Never use these to decide what to delete.
-MASTER_DATA_TABLES = {
-    "users",
-    "roles",
-    "permissions",
-    "role_permissions",
-    "user_permissions",
-    "customs_tariffs",
-    "preferential_agreements",
-    "fee_codes",
-    "incoterms",
-    "cost_items",
-    "incoterm_responsibilities",
-    "currencies",
-    "exchange_rates",
-    "transport_locations",
-    "countries",
-    "cities",
-    "import_companies",
-    "suppliers",
-    "external_service_providers",
-    "package_types",
-    "units_of_measure",
-    "clearance_expense_types",
-    "demurrage_policies",
-    "demurrage_rules",
-    "port_demurrage_tariff",
-    "projects",
-    "expense_catalog",
-    "container_specs",
-    "step_configs",
-    "guide_entries",
-    "guide_entry_scopes",
-    "alembic_version",
-}
+# Derived strictly from modules.production_sync.sync_policy (Single Source of Truth).
+PRESERVED_TABLES: FrozenSet[str] = get_preserved_master_tables()
+EXCLUDED_TABLES: FrozenSet[str] = get_excluded_tables()
+OPERATIONAL_TABLES: FrozenSet[str] = get_operational_tables()
+# Compatibility alias derived from sync_policy (never a hardcoded list).
+MASTER_DATA_TABLES: FrozenSet[str] = PRESERVED_TABLES
 
 
 def create_uat_database(
@@ -92,6 +70,9 @@ def reset_uat_database(
 def status_uat(uat_db: Optional[Path] = None) -> bool:
     """Inspect a closed, standalone copy without creating SQLite files or taking write locks."""
     uat_path = Path(uat_db) if uat_db else UAT_DB
+    if is_live_db(uat_path):
+        print("[STATUS] Refusing to inspect a configured application database. Use an offline copy.")
+        return False
     if not uat_path.is_file():
         print(f"[STATUS] UAT Database ({uat_path.name}) DOES NOT EXIST.")
         return False
@@ -99,7 +80,7 @@ def status_uat(uat_db: Optional[Path] = None) -> bool:
     uat_path = uat_path.resolve()
     # mode=ro alone can still create -wal/-shm. Immutable reads ignore pending
     # changes, so refuse a copy with sidecars instead of reporting stale data.
-    if any(Path(f"{uat_path}{suffix}").exists() for suffix in ("-wal", "-shm", "-journal")):
+    if any(os.path.lexists(f"{uat_path}{suffix}") for suffix in ("-wal", "-shm", "-journal")):
         print("[STATUS] Cannot verify an active or incomplete copy. Use a closed standalone snapshot.")
         return False
     uri = uat_path.as_uri() + "?mode=ro&immutable=1"
@@ -117,16 +98,38 @@ def _print_status(conn: sqlite3.Connection, uat_path: Path) -> bool:
     print(f" File Location : {uat_path}")
     print(f" Size          : {uat_path.stat().st_size:,} bytes")
     print("--------------------------------------------------------------------------------")
-    print(" Operational Tables (sample of up to 8, not a full readiness check):")
+    print(" Operational Tables (all checked, displaying up to 8):")
     clean = True
-    operational_tables = [t for t in existing_tables if t not in MASTER_DATA_TABLES and t != "sqlite_sequence"]
-    for t in operational_tables[:8]:
+    operational_tables = [t for t in existing_tables if t in OPERATIONAL_TABLES]
+    excluded_tables = [t for t in existing_tables if t in EXCLUDED_TABLES]
+    unclassified_tables = [
+        t for t in existing_tables
+        if t != "sqlite_sequence"
+        and t not in OPERATIONAL_TABLES
+        and t not in PRESERVED_TABLES
+        and t not in EXCLUDED_TABLES
+    ]
+    for index, t in enumerate(operational_tables):
         quoted = t.replace('"', '""')
         cnt = cursor.execute(f'SELECT COUNT(*) FROM "{quoted}"').fetchone()[0]
         status_str = "[CLEAN]" if cnt == 0 else f"[DATA PRESENT: {cnt}]"
         if cnt > 0:
             clean = False
-        print(f"  {status_str:<20} {t:<30}: {cnt} rows")
+        if index < 8:
+            print(f"  {status_str:<20} {t:<30}: {cnt} rows")
+    if len(operational_tables) > 8:
+        print(f"  [CHECKED] {len(operational_tables)} operational tables, clean={clean}")
+    if excluded_tables:
+        print(
+            f"  [EXCLUDED]           {len(excluded_tables)} table(s) excluded by sync_policy: "
+            f"{', '.join(sorted(excluded_tables)[:8])}"
+        )
+    if unclassified_tables:
+        clean = False
+        print(
+            f"  [UNCLASSIFIED]       {len(unclassified_tables)} table(s) not in sync_policy: "
+            f"{', '.join(sorted(unclassified_tables)[:8])}"
+        )
 
     print("--------------------------------------------------------------------------------")
     print(" Master Data Tables (Baseline):")
@@ -149,7 +152,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     args = parser.parse_args(argv)
 
-    if args.reset or args.init:
+    if args.reset or args.init or not args.status or args.source or args.confirm or args.backups_dir:
         print(f"[REFUSED] {_DISABLED_REASON}", file=sys.stderr)
         return EXIT_REFUSED
     status_uat(Path(args.db) if args.db else None)
