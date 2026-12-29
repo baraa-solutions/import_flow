@@ -317,14 +317,14 @@ class DutyCalcInvoiceLineItem extends StatelessWidget {
             child: Row(
               children: [
                 Checkbox(
-                  value: line['is_exemption_conditions_met'] == true,
+                  tristate: true,
+                  value: line['is_exemption_conditions_met'] as bool?,
                   activeColor: AppTheme.emerald,
                   onChanged: (bool? val) async {
-                    final isChecked = val ?? false;
-                    state.updateLineExemptionMet(index, isChecked);
+                    state.updateLineExemptionMet(index, val);
 
                     // Task Automation:
-                    if (isChecked && initialImportFileId != null) {
+                    if (val == true && initialImportFileId != null) {
                       final hsCodeStr =
                           (line['hs'] as TextEditingController).text.trim();
                       try {
@@ -378,6 +378,18 @@ class DutyCalcInvoiceLineItem extends StatelessWidget {
                   AppStatusBadge(
                     label: isArabic ? 'معفى (0% جمرك)' : 'Exempt (0% Duty)',
                     severity: AppSeverity.success,
+                    size: AppStatusBadgeSize.small,
+                  )
+                else if (line['is_exemption_conditions_met'] == false)
+                  AppStatusBadge(
+                    label: isArabic ? 'قياسي (غير مستوفى)' : 'Standard (Not Met)',
+                    severity: AppSeverity.warning,
+                    size: AppStatusBadgeSize.small,
+                  )
+                else
+                  AppStatusBadge(
+                    label: isArabic ? 'غير محدد' : 'Undecided',
+                    severity: AppSeverity.info,
                     size: AppStatusBadgeSize.small,
                   ),
               ],

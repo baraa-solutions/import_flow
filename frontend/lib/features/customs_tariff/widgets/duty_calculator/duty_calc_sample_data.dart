@@ -47,7 +47,7 @@ class DutyCalcLineFactory {
       'inspection': TextEditingController(),
       'origin': 'CN',
       'exemption': null,
-      'is_exemption_conditions_met': false,
+      'is_exemption_conditions_met': null,
     };
   }
 
@@ -70,7 +70,7 @@ class DutyCalcLineFactory {
         'inspection': TextEditingController(),
         'origin': origin,
         'exemption': null,
-        'is_exemption_conditions_met': false,
+        'is_exemption_conditions_met': null,
       };
     }).toList();
   }

@@ -476,7 +476,15 @@ class MultiItemCustomsEstimateLine(BaseModel):
     exempted_value_fc: Decimal = Field(default=Decimal("0.00"), ge=0, description="القيمة المعفاة إن وجدت")
     value_without_payment_fc: Decimal = Field(default=Decimal("0.00"), ge=0, description="قيمة بدون دفع إن وجدت")
     inspection_fee_egp: Decimal = Field(default=Decimal("0.00"), ge=0, description="رسوم فحص أجر خدمات مخصص للصنف إن وجد")
-    is_exemption_conditions_met: Optional[bool] = Field(None, description="هل تم استيفاء وتطبيق شروط الإعفاء الجمركي للبند (اتفاقية شراكة / تصنيع / شهادة منشأ مستوفاة)")
+    is_exemption_conditions_met: Optional[bool] = Field(
+        None,
+        description=(
+            "حالة ثلاثية لاستيفاء شروط الإعفاء الجمركي للبند: "
+            "None = لم يُحدد بعد (يتبع قواعد preferential_status بالمحرك)، "
+            "True = تأكيد استيفاء الشروط (يتطلب اتفاقية فعّالة وإلا تُطبّق الفئة القياسية مع تحذير)، "
+            "False = تأكيد عدم الاستيفاء (تُطبّق الفئة القياسية)."
+        ),
+    )
     preferential_status: Optional[Literal["PREFERENTIAL", "NON_PREFERENTIAL", "UNDETERMINED"]] = Field(
         None,
         description="حالة المنشأ التفضيلي للبند من مستند المنشأ (NULL/UNDETERMINED = بلا إعفاء)",

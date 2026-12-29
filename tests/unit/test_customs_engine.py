@@ -489,9 +489,11 @@ def test_database_preferential_agreement_resolution(db_session):
 
 def test_multi_item_engine_exemption_conditions_met_toggle(db_session):
     """
-    اختبار تفعيل وإلغاء خيار استيفاء شروط الإعفاء الجمركي (is_exemption_conditions_met):
-    - عند True: تصبح ضريبة الوارد 0% ويعاد احتساب الوعاء الضريبي للقيمة المضافة.
-    - عند False: تطبق النسبة القياسية (Standard Duty Rate) كما هي.
+    FIX-07 / EX-RATE: اختبار خيار استيفاء شروط الإعفاء الجمركي (is_exemption_conditions_met):
+    - عند True بدون اتفاقية فعّالة أو بدون بلد منشأ: تطبق الفئة القياسية مع تحذير (لا إعفاء افتراضي 0%).
+    - عند True مع اتفاقية فعّالة مطابقة: تطبق نسبة الاتفاقية (0% عند الإعفاء الكامل).
+    - عند False: تطبق الفئة القياسية (Standard Duty Rate) كما هي.
+    - عند None بدون preferential_status: تظل UNDETERMINED بالفئة القياسية (سياسة b4-origin).
     """
     hs = "8471.30.00"
     create_tariff_service(
@@ -504,8 +506,8 @@ def test_multi_item_engine_exemption_conditions_met_toggle(db_session):
         ),
     )
 
-    # 1. When is_exemption_conditions_met = True -> 0% duty
-    req_active = MultiItemCustomsEstimateRequest(
+    # 1. When is_exemption_conditions_met = True with no origin/agreement -> standard 15% + warning
+    req_no_origin = MultiItemCustomsEstimateRequest(
         currency="USD",
         exchange_rate=Decimal("50.00"),
         insurance_egp=Decimal("0.00"),
@@ -519,16 +521,69 @@ def test_multi_item_engine_exemption_conditions_met_toggle(db_session):
             ),
         ],
     )
-    res_active = estimate_multi_item_customs_duty_service(db_session, req_active)
-    line_active = res_active.lines[0]
-    assert line_active.customs_duty_rate == Decimal("0.00")
-    assert line_active.duty_egp == Decimal("0.00")
-    assert line_active.is_exemption_applied is True
-    # When duty is 0, VAT base = CIF line EGP
-    assert line_active.vat_base_egp == line_active.cif_value_egp
-    assert line_active.vat_egp == (line_active.cif_value_egp * Decimal("0.14"))
+    res_no_origin = estimate_multi_item_customs_duty_service(db_session, req_no_origin)
+    line_no_origin = res_no_origin.lines[0]
+    expected_standard_duty = line_no_origin.cif_value_egp * Decimal("0.15")
+    assert line_no_origin.customs_duty_rate == Decimal("15.00")
+    assert line_no_origin.duty_egp == expected_standard_duty
+    assert line_no_origin.is_exemption_applied is False
+    assert line_no_origin.preferential_agreement_applied is None
+    assert line_no_origin.conditions_note is not None
+    assert "PREFERENTIAL_AGREEMENT_MISSING" in line_no_origin.conditions_note
+    assert line_no_origin.vat_base_egp == line_no_origin.cif_value_egp + expected_standard_duty
+    assert line_no_origin.vat_egp == (line_no_origin.vat_base_egp * Decimal("0.14"))
 
-    # 2. When is_exemption_conditions_met = False -> standard 15% duty
+    # 2. When is_exemption_conditions_met = True with origin having no agreement -> standard 15% + warning
+    req_missing_ag = MultiItemCustomsEstimateRequest(
+        currency="USD",
+        exchange_rate=Decimal("50.00"),
+        insurance_egp=Decimal("0.00"),
+        freight_egp=Decimal("0.00"),
+        lines=[
+            MultiItemCustomsEstimateLine(
+                line_no=1,
+                hs_code=hs,
+                value_fc=Decimal("1000.00"),
+                origin_country="ZZ",
+                is_exemption_conditions_met=True,
+            ),
+        ],
+    )
+    res_missing_ag = estimate_multi_item_customs_duty_service(db_session, req_missing_ag)
+    line_missing_ag = res_missing_ag.lines[0]
+    assert line_missing_ag.customs_duty_rate == Decimal("15.00")
+    assert line_missing_ag.duty_egp == expected_standard_duty
+    assert line_missing_ag.is_exemption_applied is False
+    assert line_missing_ag.preferential_agreement_applied is None
+    assert line_missing_ag.conditions_note is not None
+    assert "PREFERENTIAL_AGREEMENT_MISSING" in line_missing_ag.conditions_note
+
+    # 3. When preferential_status = PREFERENTIAL with no matching agreement -> standard 15% + warning
+    req_pref_missing = MultiItemCustomsEstimateRequest(
+        currency="USD",
+        exchange_rate=Decimal("50.00"),
+        insurance_egp=Decimal("0.00"),
+        freight_egp=Decimal("0.00"),
+        lines=[
+            MultiItemCustomsEstimateLine(
+                line_no=1,
+                hs_code=hs,
+                value_fc=Decimal("1000.00"),
+                origin_country="ZZ",
+                preferential_status="PREFERENTIAL",
+            ),
+        ],
+    )
+    res_pref_missing = estimate_multi_item_customs_duty_service(db_session, req_pref_missing)
+    line_pref_missing = res_pref_missing.lines[0]
+    assert line_pref_missing.customs_duty_rate == Decimal("15.00")
+    assert line_pref_missing.duty_egp == expected_standard_duty
+    assert line_pref_missing.is_exemption_applied is False
+    assert line_pref_missing.preferential_agreement_applied is None
+    assert line_pref_missing.conditions_note is not None
+    assert "PREFERENTIAL_AGREEMENT_MISSING" in line_pref_missing.conditions_note
+
+    # 4. When is_exemption_conditions_met = False -> standard 15% duty
     req_inactive = MultiItemCustomsEstimateRequest(
         currency="USD",
         exchange_rate=Decimal("50.00"),
@@ -552,5 +607,66 @@ def test_multi_item_engine_exemption_conditions_met_toggle(db_session):
     # VAT base = CIF + Duty
     assert line_inactive.vat_base_egp == line_inactive.cif_value_egp + expected_duty
     assert line_inactive.vat_egp == (line_inactive.vat_base_egp * Decimal("0.14"))
+
+    # 5. Seed matching active full-exemption agreement for JO
+    create_preferential_agreement_service(
+        db_session,
+        PreferentialAgreementCreate(
+            hs_code=hs,
+            agreement_name="اتفاقية التجارة الحرة العربية الكبرى - الأردن",
+            origin_countries="JO",
+            reduction_type="full_duty_exemption",
+            reduction_percentage=Decimal("1.00"),
+            effective_from=date.today() - timedelta(days=30),
+        ),
+    )
+
+    # 5a. is_exemption_conditions_met = True + matching agreement -> 0% duty
+    req_with_ag = MultiItemCustomsEstimateRequest(
+        currency="USD",
+        exchange_rate=Decimal("50.00"),
+        insurance_egp=Decimal("0.00"),
+        freight_egp=Decimal("0.00"),
+        lines=[
+            MultiItemCustomsEstimateLine(
+                line_no=1,
+                hs_code=hs,
+                value_fc=Decimal("1000.00"),
+                origin_country="JO",
+                is_exemption_conditions_met=True,
+            ),
+        ],
+    )
+    res_with_ag = estimate_multi_item_customs_duty_service(db_session, req_with_ag)
+    line_with_ag = res_with_ag.lines[0]
+    assert line_with_ag.customs_duty_rate == Decimal("0.00")
+    assert line_with_ag.duty_egp == Decimal("0.00")
+    assert line_with_ag.is_exemption_applied is True
+    assert line_with_ag.preferential_agreement_applied == "اتفاقية التجارة الحرة العربية الكبرى - الأردن"
+    assert line_with_ag.vat_base_egp == line_with_ag.cif_value_egp
+    assert line_with_ag.vat_egp == (line_with_ag.cif_value_egp * Decimal("0.14"))
+
+    # 5b. is_exemption_conditions_met = None + no preferential_status -> UNDETERMINED (no country-only auto-exemption)
+    req_undetermined = MultiItemCustomsEstimateRequest(
+        currency="USD",
+        exchange_rate=Decimal("50.00"),
+        insurance_egp=Decimal("0.00"),
+        freight_egp=Decimal("0.00"),
+        lines=[
+            MultiItemCustomsEstimateLine(
+                line_no=1,
+                hs_code=hs,
+                value_fc=Decimal("1000.00"),
+                origin_country="JO",
+                is_exemption_conditions_met=None,
+            ),
+        ],
+    )
+    res_undetermined = estimate_multi_item_customs_duty_service(db_session, req_undetermined)
+    line_undetermined = res_undetermined.lines[0]
+    assert line_undetermined.preferential_status == "UNDETERMINED"
+    assert line_undetermined.customs_duty_rate == Decimal("15.00")
+    assert line_undetermined.duty_egp == expected_standard_duty
+    assert line_undetermined.is_exemption_applied is False
 
 
