@@ -72,7 +72,7 @@ class ClonePaymentRequestRequest(BaseModel):
 
 class PaymentApprovalRequest(BaseModel):
     """Optional D25 override payload for POST /payment-requests/{payment_id}/approve."""
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     manager_override: bool = False
     override_reason: Optional[str] = None

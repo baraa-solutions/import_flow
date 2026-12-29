@@ -55,6 +55,8 @@ class SettlementMessage(BaseModel):
 
 
 class ExpenseInvoiceSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     invoice_no: str
     category: str = Field(..., description="Freight, Customs Duty, Brokerage, Local Transport, Storage, Insurance, Other")
     provider_name: str
@@ -74,6 +76,20 @@ class ExpenseInvoiceSchema(BaseModel):
         description="True when paid by the seller/exporter (excluded from importer landed cost)",
     )
     invoice_date: Optional[str] = Field(None, description="ISO invoice date (YYYY-MM-DD)")
+    # Legitimate internal metadata keys preserved on round-trip from backend-generated rows (M6 / F32:18).
+    is_recalc_adjustment: Optional[bool] = None
+    bucket: Optional[str] = None
+    source_category: Optional[str] = None
+    category_code: Optional[str] = None
+    party_type: Optional[str] = None
+    source_module: Optional[str] = None
+    duty_source: Optional[str] = None
+    invoice_code: Optional[str] = None
+    description: Optional[str] = None
+    note: Optional[str] = None
+    notes: Optional[str] = None
+    vat_amount: Optional[float] = None
+    wht_amount: Optional[float] = None
 
     @field_validator("currency")
     @classmethod
