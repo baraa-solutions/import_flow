@@ -45,11 +45,13 @@ from .odoo_export_service import (
     odoo_export_filename,
 )
 
-# Reads, exports and calculations without persistence: financial_settlement.view.
+# Reads and calculations without persistence: financial_settlement.view.
+# Odoo CSV/Excel exports require both financial_settlement.view and reports.export (F32:31).
 # Writes, confirm and approve: financial_settlement.calculate (Q3).
 # The acting user (current_user.username) is recorded; actor names sent in the body are ignored (FS-04).
 VIEW = require_permission("financial_settlement.view")
 CALCULATE = require_permission("financial_settlement.calculate")
+EXPORT = require_permission("reports.export")
 
 router = APIRouter(prefix="/api/v1/financial-settlement", tags=["Phase 9 - Financial Settlement & Landed Cost"], dependencies=[Depends(get_current_user)])
 
@@ -135,7 +137,7 @@ def get_odoo_journal_entry(
     """
     return generate_odoo_journal_entry_service(db, settlement_id)
 
-@router.get("/{settlement_id}/export-odoo-csv")
+@router.get("/{settlement_id}/export-odoo-csv", dependencies=[Depends(EXPORT)])
 def export_odoo_csv(
     settlement_id: int,
     db: Session = Depends(get_db),
@@ -152,7 +154,7 @@ def export_odoo_csv(
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
 
-@router.get("/{settlement_id}/export-odoo-excel")
+@router.get("/{settlement_id}/export-odoo-excel", dependencies=[Depends(EXPORT)])
 def export_odoo_excel(
     settlement_id: int,
     db: Session = Depends(get_db),
