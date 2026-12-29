@@ -64,8 +64,13 @@ def _is_open_supplier_refund(item: Dict[str, Any]) -> bool:
     st = item.get("status")
     return (
         st in ("DUE", "REQUESTED")
-        or (st == "RECEIVED" and not item.get("finance_approved_at"))
-        or not item.get("settlement_type")
+        or (
+            st == "RECEIVED"
+            and (
+                not item.get("finance_approved_at")
+                or not str(item.get("settlement_type") or "").strip()
+            )
+        )
     )
 
 

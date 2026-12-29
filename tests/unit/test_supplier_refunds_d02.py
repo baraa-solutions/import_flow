@@ -1392,37 +1392,52 @@ def test_legacy_null_settlement_type_with_finance_approved_at_still_blocked(env)
 
 
 def test_is_open_supplier_refund_flags_missing_settlement_type(env):
-    """FIX-05 follow-up: closure audit must treat malformed rows missing settlement_type as open even if RECEIVED/CLOSED."""
+    """FIX-05 follow-up: align _is_open_supplier_refund with summary_for_file without trapping pre-D02 CLOSED rows."""
     from modules.file_closure.file_closure_audit_service import _is_open_supplier_refund
+    from modules.supplier_refunds.service import summary_for_file
 
     approved_ts = "2026-12-29T12:00:00+00:00"
     assert _is_open_supplier_refund({"status": "DUE", "settlement_type": None, "finance_approved_at": None}) is True
     assert _is_open_supplier_refund({"status": "REQUESTED", "settlement_type": None, "finance_approved_at": None}) is True
     assert _is_open_supplier_refund({"status": "RECEIVED", "settlement_type": "REFUND", "finance_approved_at": None}) is True
     assert _is_open_supplier_refund({"status": "RECEIVED", "settlement_type": None, "finance_approved_at": approved_ts}) is True
-    assert _is_open_supplier_refund({"status": "CLOSED", "settlement_type": None, "finance_approved_at": approved_ts}) is True
-    assert _is_open_supplier_refund({"status": "CLOSED", "settlement_type": "", "finance_approved_at": approved_ts}) is True
+    assert _is_open_supplier_refund({"status": "RECEIVED", "settlement_type": "", "finance_approved_at": approved_ts}) is True
+    assert _is_open_supplier_refund({"status": "RECEIVED", "settlement_type": "   ", "finance_approved_at": approved_ts}) is True
     assert _is_open_supplier_refund({"status": "RECEIVED", "settlement_type": "REFUND", "finance_approved_at": approved_ts}) is False
+    # Pre-D02 legitimately CLOSED rows with settlement_type=NULL must NOT be trapped open.
+    assert _is_open_supplier_refund({"status": "CLOSED", "settlement_type": None, "finance_approved_at": None}) is False
+    assert _is_open_supplier_refund({"status": "CLOSED", "settlement_type": None, "finance_approved_at": approved_ts}) is False
+    assert _is_open_supplier_refund({"status": "CLOSED", "settlement_type": "", "finance_approved_at": approved_ts}) is False
     assert _is_open_supplier_refund({"status": "CLOSED", "settlement_type": "REFUND", "finance_approved_at": approved_ts}) is False
 
-    # End-to-end check through closure precheck for malformed RECEIVED and CLOSED rows
+    # End-to-end check asserting exact agreement between summary_for_file and closure precheck
+    # (DB CHECK constraint allows only NULL or valid settlement types, never empty string).
     db = env["db"]
-    for malformed_status in ("RECEIVED", "CLOSED"):
+    cases = [
+        ("RECEIVED", None, True),
+        ("CLOSED", None, False),
+    ]
+    for malformed_status, stype, expected_open in cases:
         refund_id = _create_refund(env, actor="System", amount=300.0)
         row = db.query(SupplierRefund).filter(SupplierRefund.refund_id == refund_id).one()
         row.status = malformed_status
         row.received_amount = 300.0
         row.received_date = date.today()
-        row.settlement_type = None
+        row.settlement_type = stype
         row.finance_approved_at = datetime.now(timezone.utc)
         row.finance_approved_by = "legacy_user"
         db.commit()
 
+        summary = summary_for_file(db, env["imp1"].import_file_id)
         pre = get_closure_precheck_service(db, env["imp1"].import_file_id)
-        assert pre.checklist_status["supplier_refunds_settled"] is False, f"{malformed_status} without settlement_type must stay open"
-        assert any(r["refund_id"] == refund_id for r in pre.open_supplier_refunds)
+        expected_count = 1 if expected_open else 0
+        assert summary["open_count"] == expected_count
+        assert len(pre.open_supplier_refunds) == summary["open_count"]
+        assert pre.checklist_status["supplier_refunds_settled"] is (not expected_open)
+        if expected_open:
+            assert any(r["refund_id"] == refund_id for r in pre.open_supplier_refunds)
 
-        # Clean up so next iteration tests the status independently
+        # Clean up so each iteration tests its case independently
         row.is_active = False
         db.commit()
 

@@ -64,21 +64,26 @@ ProviderContainer _container(_StubAdapter adapter) {
   return c;
 }
 
+Future<void> _waitForInitialLoad(ProviderContainer c, {int maxAttempts = 50}) async {
+  for (var i = 0; i < maxAttempts; i++) {
+    if (!c.read(supplierRefundsProvider).isLoading) return;
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+  fail('supplierRefundsProvider remained loading after $maxAttempts attempts');
+}
+
 void main() {
-  test('receiveRefund does not send obsolete close_refund flag even when caller passes true', () async {
+  test('receiveRefund posts receipt fields without obsolete close_refund flag and reloads list', () async {
     final adapter = _StubAdapter()..postBody = _refundJson(status: 'RECEIVED');
     final c = _container(adapter);
     final notifier = c.read(supplierRefundsProvider.notifier);
-    while (c.read(supplierRefundsProvider).isLoading) {
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-    }
+    await _waitForInitialLoad(c);
     adapter.requests.clear();
 
     final updated = await notifier.receiveRefund(
       7,
       receivedAmount: 500.0,
       receivedDate: '2026-12-29',
-      closeRefund: true,
       notes: 'Wire received',
     );
 
@@ -94,13 +99,34 @@ void main() {
     expect(adapter.requests.last.path, endsWith('/supplier-refunds'));
   });
 
+  test('receiveRefund and closeRefund omit empty notes string', () async {
+    final adapter = _StubAdapter()..postBody = _refundJson(status: 'RECEIVED');
+    final c = _container(adapter);
+    final notifier = c.read(supplierRefundsProvider.notifier);
+    await _waitForInitialLoad(c);
+    adapter.requests.clear();
+
+    await notifier.receiveRefund(7, receivedAmount: 500.0, notes: '');
+    final receivePost = adapter.requests.firstWhere((r) => r.method == 'POST');
+    final receiveData = Map<String, dynamic>.from(receivePost.data as Map);
+    expect(receiveData.containsKey('notes'), isFalse);
+    expect(receiveData.containsKey('close_refund'), isFalse);
+    expect(receiveData.containsKey('received_date'), isFalse);
+    expect(receiveData['received_amount'], 500.0);
+
+    adapter.requests.clear();
+    adapter.postBody = _refundJson(status: 'CLOSED', closedDate: '2026-12-29');
+    await notifier.closeRefund(7, notes: '');
+    final closePost = adapter.requests.firstWhere((r) => r.method == 'POST');
+    expect(closePost.path, endsWith('/supplier-refunds/7/close'));
+    expect(closePost.data, isNull);
+  });
+
   test('closeRefund posts to /close and reloads list on success', () async {
     final adapter = _StubAdapter()..postBody = _refundJson(status: 'CLOSED', closedDate: '2026-12-29');
     final c = _container(adapter);
     final notifier = c.read(supplierRefundsProvider.notifier);
-    while (c.read(supplierRefundsProvider).isLoading) {
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-    }
+    await _waitForInitialLoad(c);
     adapter.requests.clear();
 
     final closed = await notifier.closeRefund(7, notes: 'Final close');
@@ -117,9 +143,7 @@ void main() {
       final adapter = _StubAdapter();
       final c = _container(adapter);
       final notifier = c.read(supplierRefundsProvider.notifier);
-      while (c.read(supplierRefundsProvider).isLoading) {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-      }
+      await _waitForInitialLoad(c);
       adapter.requests.clear();
       adapter
         ..postStatus = 422
