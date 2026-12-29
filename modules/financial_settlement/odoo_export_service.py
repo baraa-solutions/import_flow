@@ -144,12 +144,16 @@ def generate_odoo_journal_entry_service(
 
             amt = row_amount_egp(exp)
             duty_comp = exp.get("duty_component")
-            cat = (exp.get("category") or "").strip()
-            if duty_comp in ("vat_amount", "schedule_tax_amount") or (cat == "VAT" and duty_comp):
+            # Schedule Tax (ضريبة الجدول) is non-recoverable; only customs VAT (vat_amount)
+            # is recoverable customs input VAT, and must not also add vat_amount_egp.
+            if duty_comp == "vat_amount":
                 total_customs_vat_egp += amt
-            v_vat = float(exp.get("vat_amount_egp") or 0.0)
-            if v_vat > 0:
-                total_vendor_vat_egp += v_vat
+            elif duty_comp == "schedule_tax_amount":
+                continue
+            else:
+                v_vat = float(exp.get("vat_amount_egp") or 0.0)
+                if v_vat > 0:
+                    total_vendor_vat_egp += v_vat
 
     total_vat_input = round(total_customs_vat_egp + total_vendor_vat_egp, 2)
 
