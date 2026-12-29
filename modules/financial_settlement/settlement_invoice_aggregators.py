@@ -1026,15 +1026,23 @@ def aggregate_demurrage_invoices(
     # so storage is suppressed even for legacy/unlinked DemurrageTracking rows.
     from modules.port_storage.model import PortStorageAccrual
 
-    accrued_storage_containers: set[str] = {
-        (c_no or "").strip().upper()
-        for (c_no,) in db.query(PortStorageAccrual.container_number)
+    active_accruals = (
+        db.query(PortStorageAccrual.accrual_id, PortStorageAccrual.container_number)
         .filter(
             PortStorageAccrual.import_file_id == import_file_id,
             PortStorageAccrual.is_active == True,
         )
         .all()
+    )
+    accrued_storage_containers: set[str] = {
+        (c_no or "").strip().upper()
+        for _aid, c_no in active_accruals
         if (c_no or "").strip()
+    }
+    accrual_container_by_id: dict[int, str] = {
+        int(aid): (c_no or "").strip().upper()
+        for aid, c_no in active_accruals
+        if aid is not None and (c_no or "").strip()
     }
 
     seen_linked_charge_ids: set[int] = set()
@@ -1101,7 +1109,16 @@ def aggregate_demurrage_invoices(
                     overlap_cost_egp += float(it.get("total_egp") or 0.0)
                 else:
                     it_fx = float(it.get("demurrage_fx") or 0.0) + float(it.get("detention_fx") or 0.0)
-                    it_rate = 1.0 if d_ccy_norm == "EGP" else (stored_rate_for_deduct if stored_rate_for_deduct > 0 else 0.0)
+                    if d_ccy_norm == "EGP":
+                        it_rate = 1.0
+                    elif stored_rate_for_deduct > 0 and stored_rate_for_deduct != 1.0:
+                        it_rate = stored_rate_for_deduct
+                    else:
+                        resolved_deduct = _resolve_rate(
+                            fx, d_ccy_norm, _as_date(d.discharge_date), f"DND-{d.tracking_code}",
+                            preview=preview, messages=messages,
+                        )
+                        it_rate = resolved_deduct if resolved_deduct is not None else 0.0
                     overlap_cost_egp += it_fx * it_rate + float(it.get("storage_egp") or 0.0)
 
             tot_fx = max(0.0, round(tot_fx - overlap_fx, 2))
@@ -1111,8 +1128,18 @@ def aggregate_demurrage_invoices(
         # D18: When PortStorageAccrual owns port storage (linked OR matching active accrual on same file+container),
         # subtract ONLY the accrued containers' storage_egp when per-container breakdown exists (preserving
         # non-accrued containers' storage and non-storage ancillary fees!).
+        # If port_storage_accrual_id points to a known active accrual, match ONLY that accrual's container
+        # so a stale back-link from a superseded container (e.g. CONT_A) never wipes unaccrued CONT_B storage.
+        linked_accrual_id = getattr(d, "port_storage_accrual_id", None)
+        is_orphan_accrual_link = (
+            linked_accrual_id is not None and int(linked_accrual_id) not in accrual_container_by_id
+        )
+        accrued_for_row = set(accrued_storage_containers)
+        if linked_accrual_id is not None and int(linked_accrual_id) in accrual_container_by_id:
+            accrued_for_row.add(accrual_container_by_id[int(linked_accrual_id)])
+
         accrued_remaining = [
-            it for it in remaining_items if (it.get("container_no") or "").strip().upper() in accrued_storage_containers
+            it for it in remaining_items if (it.get("container_no") or "").strip().upper() in accrued_for_row
         ]
         if remaining_items and 0 < len(accrued_remaining) < len(remaining_items) and all(
             it.get("storage_egp") is not None for it in accrued_remaining
@@ -1120,10 +1147,7 @@ def aggregate_demurrage_invoices(
             deducted_storage = round(sum(float(it.get("storage_egp") or 0.0) for it in accrued_remaining), 2)
             storage_egp = max(0.0, round(raw_storage_egp - deducted_storage, 2))
             cost = max(0.0, round(raw_cost - deducted_storage, 2))
-        elif (
-            getattr(d, "port_storage_accrual_id", None) is not None
-            or bool(accrued_remaining)
-        ):
+        elif is_orphan_accrual_link or bool(accrued_remaining):
             storage_egp = 0.0
             cost = max(0.0, round(raw_cost - raw_storage_egp, 2))
         else:

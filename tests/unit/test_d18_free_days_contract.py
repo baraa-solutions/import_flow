@@ -689,6 +689,31 @@ def test_partial_container_overlap_and_partial_storage_accrual_preserved(db_sess
     assert by_no["DND-DND-2026-8801"].amount_fc == 80.0
     assert by_no["DND-DND-2026-8801"].amount_egp == 4750.0
 
+    # Stale back-link on older pointing to CONT_A's accrual must NOT wipe CONT_B's unaccrued 750 EGP storage
+    accrual_old_a = PortStorageAccrual(
+        import_file_id=imp.import_file_id,
+        terminal_code="ACCHCO",
+        container_number="CONT_A",
+        container_size_type="40ft",
+        gate_in_date=date(2026, 5, 1),
+        free_days_allowed=3,
+        chargeable_days=5,
+        storage_charges_egp=1200.0,
+        total_port_storage_egp=1200.0,
+        is_active=True,
+    )
+    db_session.add(accrual_old_a)
+    db_session.flush()
+    older.port_storage_accrual_id = accrual_old_a.accrual_id
+    db_session.commit()
+
+    invoices_stale = aggregate_demurrage_invoices(db_session, imp.import_file_id, fx)
+    by_no_stale = {inv.invoice_no: inv for inv in invoices_stale}
+    # Newer CONT_A strips its 1200 EGP storage -> 6000 EGP carrier FX only
+    assert by_no_stale["DND-DND-2026-8802"].amount_egp == 6000.0
+    # Older CONT_B keeps its unaccrued 750 EGP storage -> 4750 EGP (NOT 4000 EGP)
+    assert by_no_stale["DND-DND-2026-8801"].amount_egp == 4750.0
+
     # Partial storage accrual: PortStorageAccrual exists for CONT_A only on a fresh file
     imp2 = _seed_file(db_session, "IMP-D18-PARTSTOR")
     mixed = DemurrageTracking(
