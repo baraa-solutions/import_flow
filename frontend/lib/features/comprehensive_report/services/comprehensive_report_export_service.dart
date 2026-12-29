@@ -36,6 +36,51 @@ class ComprehensiveReportExportService {
     ];
   }
 
+  static List<Map<String, dynamic>> _extractFxByCurrency(Map<String, dynamic> fx) {
+    final raw = fx['by_currency'];
+    if (raw is! Map) return const [];
+    final keys = raw.keys.map((k) => k.toString()).toList()..sort();
+    final entries = <Map<String, dynamic>>[];
+    for (final key in keys) {
+      final value = raw[key];
+      if (value is Map) {
+        final map = Map<String, dynamic>.from(value);
+        map.putIfAbsent('currency_code', () => key);
+        entries.add(map);
+      }
+    }
+    return entries;
+  }
+
+  static String _fxStatusLabel(dynamic hasVariance) {
+    if (hasVariance == true) return 'يوجد فرق صرف';
+    if (hasVariance == false) return 'مطابق';
+    return 'غير محدد';
+  }
+
+  static String _fxFixedOrDash(dynamic value) =>
+      value is num ? value.toStringAsFixed(2) : '—';
+
+  @visibleForTesting
+  static List<List<String>> buildFxPdfTableRowsForTest(Map<String, dynamic> fx) {
+    final byCurrency = _extractFxByCurrency(fx);
+    return byCurrency.map((entry) {
+      final code = entry['currency_code']?.toString() ?? '—';
+      final fxPaid = entry['total_foreign_currency_paid'];
+      final bankRate = entry['commercial_bank_exchange_rate'];
+      final varRate = entry['fx_variance_rate'];
+      final varTotal = entry['fx_variance_total_egp'];
+      return <String>[
+        code,
+        fxPaid is num ? '${_fxFixedOrDash(fxPaid)} $code' : '—',
+        bankRate != null ? '$bankRate EGP' : '—',
+        varRate != null ? '$varRate EGP' : '—',
+        varTotal is num ? '${_fxFixedOrDash(varTotal)} EGP' : '—',
+        _fxStatusLabel(entry['has_variance']),
+      ];
+    }).toList();
+  }
+
   @visibleForTesting
   static List<List<String>> buildDossierRowsForTest(
     BuildContext context,
@@ -350,9 +395,31 @@ class ComprehensiveReportExportService {
     if (fx != null) {
       sb.writeln('--- مطابقة أسعار الصرف وفروق تدبير العملة (FX Variance) ---');
       sb.writeln('سعر الصرف الجمركي: ${fx['customs_exchange_rate'] ?? '—'} EGP');
-      sb.writeln('سعر صرف البنك التجاري: ${fx['commercial_bank_exchange_rate'] ?? '—'} EGP');
-      sb.writeln('فرق سعر الصرف للوحدة: ${fx['fx_variance_rate'] ?? 0.0} EGP');
-      sb.writeln('إجمالي فروق العملة التقديرية: ${fx['fx_variance_total_egp'] ?? 0.0} EGP');
+      if (fx['mixed_currencies'] == true) {
+        sb.writeln('حالة العملات: عملات متعددة — لا يتم تجميع فروق الصرف عبر العملات، ويعرض تفصيل كل عملة أدناه');
+        for (final entry in _extractFxByCurrency(fx)) {
+          final code = entry['currency_code']?.toString() ?? '—';
+          final fxPaid = entry['total_foreign_currency_paid'];
+          final bankRate = entry['commercial_bank_exchange_rate'];
+          final varRate = entry['fx_variance_rate'];
+          final varTotal = entry['fx_variance_total_egp'];
+          final status = _fxStatusLabel(entry['has_variance']);
+          sb.writeln(
+            '• $code | المدفوع: ${fxPaid is num ? "${_fxFixedOrDash(fxPaid)} $code" : "—"}'
+            ' | سعر البنك: ${bankRate != null ? "$bankRate EGP" : "—"}'
+            ' | فرق الوحدة: ${varRate != null ? "$varRate EGP" : "—"}'
+            ' | إجمالي الفروق: ${varTotal is num ? "${_fxFixedOrDash(varTotal)} EGP" : "—"}'
+            ' | الحالة: $status',
+          );
+        }
+      } else {
+        final isVarianceUnavailable = fx.containsKey('has_variance') && fx['has_variance'] == null;
+        final varRate = fx['fx_variance_rate'];
+        final varTotal = fx['fx_variance_total_egp'];
+        sb.writeln('سعر صرف البنك التجاري: ${fx['commercial_bank_exchange_rate'] ?? '—'} EGP');
+        sb.writeln('فرق سعر الصرف للوحدة: ${isVarianceUnavailable ? '—' : '${varRate ?? 0.0} EGP'}');
+        sb.writeln('إجمالي فروق العملة التقديرية: ${isVarianceUnavailable ? '—' : '${_fxFixedOrDash(varTotal ?? 0.0)} EGP'}');
+      }
       sb.writeln();
     }
 
@@ -982,25 +1049,57 @@ class ComprehensiveReportExportService {
 
                 // Section 2.2: FX Variance Reconciliation (if available)
                 if (dossier != null && dossier.fxReconciliation != null) ...[
-                  pw.Text('مطابقة أسعار الصرف وفروق تدبير العملة (FX Variance)', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11, color: PdfColor.fromHex('#27AE60'))),
+                  pw.Text('مطابقة أسعار الصرف وفروق تدبير العملة (FX Variance)', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11, color: PdfColor.fromHex(dossier.fxReconciliation!['mixed_currencies'] == true ? '#B45309' : '#27AE60'))),
                   pw.SizedBox(height: 4),
-                  pw.Table(
-                    border: pw.TableBorder.all(color: PdfColors.grey300),
-                    children: [
-                      _pdfTableRow(
-                        'سعر الصرف الجمركي',
-                        '${dossier.fxReconciliation!['customs_exchange_rate'] ?? "—"} EGP',
-                        'سعر صرف البنك التجاري',
-                        '${dossier.fxReconciliation!['commercial_bank_exchange_rate'] ?? "—"} EGP',
-                      ),
-                      _pdfTableRow(
-                        'فرق سعر الصرف للوحدة',
-                        '${dossier.fxReconciliation!['fx_variance_rate'] ?? 0.0} EGP',
-                        'إجمالي فروق العملة',
-                        '${(dossier.fxReconciliation!['fx_variance_total_egp'] as num?)?.toStringAsFixed(2) ?? "0.00"} EGP',
-                      ),
-                    ],
-                  ),
+                  if (dossier.fxReconciliation!['mixed_currencies'] == true) ...[
+                    pw.Text(
+                      'سعر الصرف الجمركي: ${dossier.fxReconciliation!['customs_exchange_rate'] ?? "—"} EGP | عملات متعددة — لا يتم تجميع فروق الصرف عبر العملات',
+                      style: pw.TextStyle(fontSize: 8.5, color: PdfColor.fromHex('#B45309')),
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Table(
+                      border: pw.TableBorder.all(color: PdfColors.grey300),
+                      children: [
+                        pw.TableRow(
+                          decoration: pw.BoxDecoration(color: PdfColor.fromHex('#B45309')),
+                          children: [
+                            _pdfHeaderCell('العملة'),
+                            _pdfHeaderCell('المدفوع'),
+                            _pdfHeaderCell('سعر البنك'),
+                            _pdfHeaderCell('فرق الوحدة'),
+                            _pdfHeaderCell('إجمالي الفروق'),
+                            _pdfHeaderCell('الحالة'),
+                          ],
+                        ),
+                        ...buildFxPdfTableRowsForTest(dossier.fxReconciliation!).map(
+                          (cols) => pw.TableRow(
+                            children: cols.map(_pdfDataCell).toList(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else
+                    pw.Table(
+                      border: pw.TableBorder.all(color: PdfColors.grey300),
+                      children: [
+                        _pdfTableRow(
+                          'سعر الصرف الجمركي',
+                          '${dossier.fxReconciliation!['customs_exchange_rate'] ?? "—"} EGP',
+                          'سعر صرف البنك التجاري',
+                          '${dossier.fxReconciliation!['commercial_bank_exchange_rate'] ?? "—"} EGP',
+                        ),
+                        _pdfTableRow(
+                          'فرق سعر الصرف للوحدة',
+                          (dossier.fxReconciliation!.containsKey('has_variance') && dossier.fxReconciliation!['has_variance'] == null)
+                              ? '—'
+                              : '${dossier.fxReconciliation!['fx_variance_rate'] ?? 0.0} EGP',
+                          'إجمالي فروق العملة',
+                          (dossier.fxReconciliation!.containsKey('has_variance') && dossier.fxReconciliation!['has_variance'] == null)
+                              ? '—'
+                              : '${_fxFixedOrDash(dossier.fxReconciliation!['fx_variance_total_egp'] ?? 0.0)} EGP',
+                        ),
+                      ],
+                    ),
                   pw.SizedBox(height: 12),
                 ],
 
@@ -1532,9 +1631,28 @@ class ComprehensiveReportExportService {
     if (fx != null) {
       const sFx = 'فروق أسعار الصرف (FX Variance)';
       addRow(sFx, 'سعر الصرف الجمركي', '${fx['customs_exchange_rate'] ?? "—"} EGP');
-      addRow(sFx, 'سعر صرف البنك التجاري', '${fx['commercial_bank_exchange_rate'] ?? "—"} EGP');
-      addRow(sFx, 'فرق سعر الصرف للوحدة', '${fx['fx_variance_rate'] ?? 0.0} EGP');
-      addRow(sFx, 'إجمالي فروق العملة التقديرية', '${fx['fx_variance_total_egp'] ?? 0.0} EGP');
+      if (fx['mixed_currencies'] == true) {
+        addRow(sFx, 'حالة العملات', 'عملات متعددة — لا يتم تجميع فروق الصرف عبر العملات');
+        for (final entry in _extractFxByCurrency(fx)) {
+          final code = entry['currency_code']?.toString() ?? '—';
+          final fxPaid = entry['total_foreign_currency_paid'];
+          final bankRate = entry['commercial_bank_exchange_rate'];
+          final varRate = entry['fx_variance_rate'];
+          final varTotal = entry['fx_variance_total_egp'];
+          final status = _fxStatusLabel(entry['has_variance']);
+          addRow(
+            sFx,
+            code,
+            'المدفوع: ${fxPaid is num ? "${_fxFixedOrDash(fxPaid)} $code" : "—"} | سعر البنك: ${bankRate != null ? "$bankRate EGP" : "—"}',
+            'فرق الوحدة: ${varRate != null ? "$varRate EGP" : "—"} | إجمالي الفروق: ${varTotal is num ? "${_fxFixedOrDash(varTotal)} EGP" : "—"} | الحالة: $status',
+          );
+        }
+      } else {
+        final isVarianceUnavailable = fx.containsKey('has_variance') && fx['has_variance'] == null;
+        addRow(sFx, 'سعر صرف البنك التجاري', '${fx['commercial_bank_exchange_rate'] ?? "—"} EGP');
+        addRow(sFx, 'فرق سعر الصرف للوحدة', isVarianceUnavailable ? '—' : '${fx['fx_variance_rate'] ?? 0.0} EGP');
+        addRow(sFx, 'إجمالي فروق العملة التقديرية', isVarianceUnavailable ? '—' : '${_fxFixedOrDash(fx['fx_variance_total_egp'] ?? 0.0)} EGP');
+      }
     }
 
     // Interactive Timeline Events & SLAs
