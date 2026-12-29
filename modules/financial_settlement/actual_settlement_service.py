@@ -1243,10 +1243,30 @@ def _calculate_actual_landed_cost(
                 item_codes=", ".join(missing),
             ))
 
+    # Reconcile cross-bucket FX fractional-cent residuals at category level first (guarded to
+    # rounding-level drift) so categories_breakdown, item buckets, and header expenses stay consistent.
+    cat_keys = list(cat_expenses.keys())
+    reconciled_cat_totals: Dict[str, float] = {k: round(cat_expenses[k]["actual"], 2) for k in cat_keys}
+    if n_items > 0:
+        header_exp_cents = _cents_from_float(actual_total_expenses_egp)
+        cat_residual_cents = header_exp_cents - sum(_cents_from_float(reconciled_cat_totals[k]) for k in cat_keys)
+        nonzero_cat_keys = [k for k in cat_keys if cat_expenses[k]["actual"] != 0.0]
+        if (
+            nonzero_cat_keys
+            and cat_residual_cents != 0
+            and abs(cat_residual_cents) <= max(len(nonzero_cat_keys), 2)
+        ):
+            redistributed = _redistribute_cents_largest_remainder(
+                [cat_expenses[k]["actual"] for k in nonzero_cat_keys],
+                actual_total_expenses_egp,
+            )
+            for k, val in zip(nonzero_cat_keys, redistributed):
+                reconciled_cat_totals[k] = val
+
     # Build Categories Breakdown
     categories_breakdown: List[ActualLandedCostCategoryBreakdown] = []
     for c_key, c_data in cat_expenses.items():
-        act_val = c_data["actual"]
+        act_val = reconciled_cat_totals[c_key]
         if sim is not None:
             est_val = cat_est_map.get(c_key)
             if est_val is None:
@@ -1277,52 +1297,33 @@ def _calculate_actual_landed_cost(
 
     items_breakdown: List[ActualLandedCostItemLine] = []
 
-    # Allocate each bucket with exact integer-cent largest-remainder redistribution (M2-ALLOC-CENTS)
+    # Allocate each reconciled bucket with exact integer-cent largest-remainder redistribution (M2-ALLOC-CENTS)
     bucket_allocs: Dict[str, List[float]] = {
         b_key: _redistribute_cents_largest_remainder(
-            [cat_expenses[b_key]["actual"] * bucket_ratios[b_key][idx] for idx in range(n_items)],
-            cat_expenses[b_key]["actual"],
+            [reconciled_cat_totals[b_key] * bucket_ratios[b_key][idx] for idx in range(n_items)],
+            reconciled_cat_totals[b_key],
         )
-        for b_key in cat_expenses
+        for b_key in cat_keys
     }
 
     if n_items > 0:
-        header_exp_cents = _cents_from_float(actual_total_expenses_egp)
         alloc_sums_by_item = [
-            round(sum(bucket_allocs[b_key][idx] for b_key in cat_expenses), 2)
+            round(sum(bucket_allocs[b_key][idx] for b_key in cat_keys), 2)
             for idx in range(n_items)
         ]
-        # Reconcile cross-bucket FX fractional-cent residual against rounded header expenses.
-        exp_residual_cents = header_exp_cents - sum(_cents_from_float(v) for v in alloc_sums_by_item)
-        if exp_residual_cents != 0:
-            raw_item_exp = [
-                sum(cat_expenses[b_key]["actual"] * bucket_ratios[b_key][idx] for b_key in cat_expenses)
-                for idx in range(n_items)
-            ]
-            target_item_exp = _redistribute_cents_largest_remainder(raw_item_exp, actual_total_expenses_egp)
-            for idx in range(n_items):
-                delta_cents = _cents_from_float(target_item_exp[idx]) - _cents_from_float(alloc_sums_by_item[idx])
-                if delta_cents == 0:
-                    continue
-                target_bucket = max(
-                    cat_expenses.keys(),
-                    key=lambda bk: (abs(bucket_allocs[bk][idx]), bucket_allocs[bk][idx]),
-                )
-                candidate = round(bucket_allocs[target_bucket][idx] + delta_cents / 100.0, 2)
-                if bucket_allocs[target_bucket][idx] < 0 or candidate >= 0:
-                    bucket_allocs[target_bucket][idx] = candidate
-                    alloc_sums_by_item[idx] = target_item_exp[idx]
-
         fob_tot_list = [round(itm["fob_total_egp"], 2) for itm in items_raw]
         item_landed_list = [
             round(fob_tot_list[idx] + alloc_sums_by_item[idx], 2)
             for idx in range(n_items)
         ]
         header_landed_cents = _cents_from_float(actual_total_landed_cost_egp)
-        if sum(_cents_from_float(v) for v in item_landed_list) != header_landed_cents:
+        landed_residual_cents = header_landed_cents - sum(_cents_from_float(v) for v in item_landed_list)
+        # Guard to rounding-level drift only so structural mismatches (e.g. 0-price PO lines vs
+        # goods invoice) stay reported in reconciliation_difference_egp and are never fabricated.
+        if landed_residual_cents != 0 and abs(landed_residual_cents) <= max(n_items, 2):
             raw_item_totals = [
                 itm["fob_total_egp"]
-                + sum(cat_expenses[b_key]["actual"] * bucket_ratios[b_key][idx] for b_key in cat_expenses)
+                + sum(cat_expenses[b_key]["actual"] * bucket_ratios[b_key][idx] for b_key in cat_keys)
                 for idx, itm in enumerate(items_raw)
             ]
             item_landed_list = _redistribute_cents_largest_remainder(raw_item_totals, actual_total_landed_cost_egp)

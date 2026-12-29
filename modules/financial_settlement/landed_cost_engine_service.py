@@ -2,7 +2,7 @@ import logging
 import math
 import re
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_FLOOR
 from typing import List, Optional, Dict, Any, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.orm import Session
@@ -430,37 +430,86 @@ def _redistribute_cents_largest_remainder(
 ) -> List[float]:
     """Round ``raw_values`` to 2dp so their sum equals ``round(target_total, 2)`` exactly.
 
-    Uses exact integer-cent largest-remainder redistribution with deterministic index
-    tie-breaking (matching ``scale_item_fobs_to_header``), without changing the global
-    rounding policy. Avoids pushing non-negative inputs below zero.
+    Uses exact Decimal integer-cent largest-remainder redistribution with deterministic
+    index tie-breaking (matching ``scale_item_fobs_to_header``), without changing the
+    global rounding policy. Runs in ``O(n log n)`` independent of ``|deficit|`` and
+    never decrements non-negative items below ``0.00`` while positive capacity remains.
     """
     n = len(raw_values)
     if n == 0:
         return []
     target_cents = _cents_from_float(target_total)
-    scaled = [float(v) * 100.0 for v in raw_values]
-    base_cents = [int(math.floor(s)) for s in scaled]
+    scaled = [Decimal(str(float(v))) * 100 for v in raw_values]
+    base_cents = [int(s.to_integral_value(rounding=ROUND_FLOOR)) for s in scaled]
     remainders = [s - b for s, b in zip(scaled, base_cents)]
     deficit = target_cents - sum(base_cents)
 
     if deficit > 0:
         order = sorted(range(n), key=lambda idx: (-remainders[idx], idx))
-        for k in range(deficit):
-            base_cents[order[k % n]] += 1
+        q, r = divmod(deficit, n)
+        if q:
+            for idx in range(n):
+                base_cents[idx] += q
+        for k in range(r):
+            base_cents[order[k]] += 1
     elif deficit < 0:
         order = sorted(range(n), key=lambda idx: (remainders[idx], idx))
         remaining = -deficit
-        for idx in order:
+        pos_indices = [idx for idx in order if raw_values[idx] >= 0 and base_cents[idx] > 0]
+        neg_indices = [idx for idx in order if raw_values[idx] < 0]
+
+        # Pass 1: decrement at most 1 cent from eligible positive entries by smallest remainder.
+        for idx in pos_indices:
             if remaining == 0:
                 break
-            if raw_values[idx] < 0 or base_cents[idx] > 0:
-                base_cents[idx] -= 1
-                remaining -= 1
-        k = 0
-        while remaining > 0:
-            base_cents[order[k % n]] -= 1
+            base_cents[idx] -= 1
             remaining -= 1
-            k += 1
+
+        # Pass 2: O(n log n) water-fill across remaining positive capacity (never pushes 0 -> -0.01).
+        if remaining > 0 and pos_indices:
+            band_caps = sorted(
+                [idx for idx in pos_indices if base_cents[idx] > 0],
+                key=lambda idx: (base_cents[idx], remainders[idx], idx),
+            )
+            start = 0
+            m = len(band_caps)
+            applied_total = 0
+            tail_extra: List[int] = []
+            while start < m and remaining > 0:
+                active_count = m - start
+                avail = base_cents[band_caps[start]] - applied_total
+                if avail <= 0:
+                    base_cents[band_caps[start]] = 0
+                    start += 1
+                    continue
+                q = remaining // active_count
+                if q == 0:
+                    tail_order = sorted(band_caps[start:], key=lambda idx: (remainders[idx], idx))
+                    tail_extra = tail_order[:remaining]
+                    remaining = 0
+                    break
+                step = min(q, avail)
+                applied_total += step
+                remaining -= step * active_count
+                if step == avail:
+                    base_cents[band_caps[start]] = 0
+                    start += 1
+            if applied_total > 0:
+                for i in range(start, m):
+                    base_cents[band_caps[i]] -= applied_total
+            for idx in tail_extra:
+                base_cents[idx] -= 1
+
+        # Pass 3: only if all positive capacity is exhausted, distribute remaining via divmod.
+        if remaining > 0:
+            sink = neg_indices if neg_indices else order
+            sink_len = len(sink)
+            q, r = divmod(remaining, sink_len)
+            if q:
+                for idx in sink:
+                    base_cents[idx] -= q
+            for k in range(r):
+                base_cents[sink[k]] -= 1
 
     return [round(c / 100.0, 2) for c in base_cents]
 
@@ -572,21 +621,10 @@ def calculate_landed_cost_engine(
 
     target_total_cents = _cents_from_float(header_total_egp)
     rounded_total_cents = sum(_cents_from_float(t) for t in raw_totals)
-    if rounded_total_cents != target_total_cents:
+    total_residual_cents = target_total_cents - rounded_total_cents
+    # Guard to rounding-level drift only so structural mismatches are never masked.
+    if total_residual_cents != 0 and abs(total_residual_cents) <= max(len(items), 2):
         final_totals = _redistribute_cents_largest_remainder(raw_totals, header_total_egp)
-        # Push expense-side residual into each adjusted item's largest expense bucket so
-        # FOB + buckets == total remains consistent without fabricating expenses for FOB drift.
-        exp_cents_sum = sum(_cents_from_float(item[key]) for item in items for key in _ENGINE_BUCKET_KEYS)
-        exp_residual_cents = _cents_from_float(header_expenses_egp) - exp_cents_sum
-        if exp_residual_cents != 0:
-            for idx, item in enumerate(items):
-                delta_cents = _cents_from_float(final_totals[idx]) - _cents_from_float(raw_totals[idx])
-                if delta_cents == 0:
-                    continue
-                bucket_key = max(_ENGINE_BUCKET_KEYS, key=lambda k: (abs(item[k]), item[k]))
-                candidate = round(item[bucket_key] + delta_cents / 100.0, 2)
-                if item[bucket_key] < 0 or candidate >= 0:
-                    item[bucket_key] = candidate
     else:
         final_totals = [round(t, 2) for t in raw_totals]
 

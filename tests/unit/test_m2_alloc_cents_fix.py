@@ -494,3 +494,272 @@ def test_engine_fractional_fob_exact_sum():
     res = calculate_landed_cost_engine(expenses, items, incoterm="FOB")
     rounded_sum = sum(_d2(i["total_landed_cost_egp"]) for i in res["item_landed_costs"])
     assert rounded_sum == _d2(res["total_landed_cost_egp"])
+
+
+# ==============================================================================
+# 3. Review regressions: O(n), non-negative floor, Decimal tie-break, guards
+# ==============================================================================
+
+
+def test_redistribute_deficit_never_pushes_zero_negative():
+    from modules.financial_settlement.landed_cost_engine_service import (
+        _redistribute_cents_largest_remainder,
+    )
+
+    out = _redistribute_cents_largest_remainder([100.0, 0.0, 0.0], 99.97)
+    assert out == [99.97, 0.0, 0.0]
+
+    # Boundary: equal capacity across two items reaching exact zero
+    out_zero = _redistribute_cents_largest_remainder([0.02, 0.02, 0.0], 0.0)
+    assert out_zero == [0.0, 0.0, 0.0]
+
+    # Case where remaining=3 across [1.00, 0.02, 0.0] drains 0.02 safely without going negative
+    # Pass 1: [0.99, 0.01, 0.0], rem=1; Pass 2 tie-break by smaller index: [0.98, 0.01, 0.0]
+    out_band = _redistribute_cents_largest_remainder([1.00, 0.02, 0.0], 0.99)
+    assert out_band == [0.98, 0.01, 0.0]
+    assert sum(_d2(v) for v in out_band) == Decimal("0.99")
+    assert all(v >= 0.0 for v in out_band)
+
+
+def test_redistribute_large_deficit_is_o_n():
+    import time
+
+    from modules.financial_settlement.landed_cost_engine_service import (
+        _redistribute_cents_largest_remainder,
+    )
+
+    t0 = time.perf_counter()
+    pos_out = _redistribute_cents_largest_remainder([0.0, 0.0, 0.0], 50_000_000.0)
+    neg_out = _redistribute_cents_largest_remainder([50_000_000.0, 100.0, 0.0], 0.0)
+    elapsed = time.perf_counter() - t0
+
+    assert elapsed < 0.5, f"Expected O(n), took {elapsed:.3f}s"
+    assert sum(_d2(v) for v in pos_out) == Decimal("50000000.00")
+    assert neg_out == [0.0, 0.0, 0.0]
+
+
+def test_redistribute_decimal_exact_tie_break():
+    from modules.financial_settlement.landed_cost_engine_service import (
+        _redistribute_cents_largest_remainder,
+    )
+
+    # Exact .xx5 tie between 185.185 and 555.555 -> index 0 wins deterministically
+    out = _redistribute_cents_largest_remainder([185.185, 555.555], 740.75)
+    assert out == [185.19, 555.56]
+
+    # Exact 1-cent tie: binary float 555.555*100 has remainder 0.4999999999927 < 0.5,
+    # which would wrongly flip the winner to index 1 without Decimal arithmetic.
+    out_tie = _redistribute_cents_largest_remainder([185.185, 555.555], 740.74)
+    assert out_tie == [185.19, 555.55]
+    out_tie_rev = _redistribute_cents_largest_remainder([555.555, 185.185], 740.74)
+    assert out_tie_rev == [555.56, 185.18]
+
+    # Negative remainder tie: smaller index breaks tie
+    out_three = _redistribute_cents_largest_remainder([0.005, 0.005, 0.005], 0.01)
+    assert out_three == [0.01, 0.0, 0.0]
+
+
+def test_clo02_structural_fob_mismatch_not_masked(env):
+    """0-price PO lines vs 500.00 goods invoice is a structural mismatch and MUST NOT be fabricated into items."""
+    db, today = env["db"], env["today"]
+    imp = ImportFile(
+        import_file_code="IMP-AC-STRUCT-500",
+        company_id=env["company"].company_id,
+        company_name=env["company"].importer_name,
+        supplier_id=env["supplier"].supplier_id,
+        supplier_name=env["supplier"].company_name,
+        incoterm_code="FOB",
+        estimated_cost=10.0,
+        estimated_cost_currency="USD",
+        payment_term="ADVANCE_PAYMENT",
+        file_opening_date=today,
+        form46_date=today,
+        broker_name="Broker",
+        invoices_data=[
+            {
+                "invoice_no": "INV-AC-STRUCT-500",
+                "invoice_date": today.isoformat(),
+                "amount": 10.0,
+                "currency": "USD",
+                "exchange_rate": 50.0,
+                "payment_status": "PAID",
+            }
+        ],
+        is_active=True,
+    )
+    db.add(imp)
+    db.flush()
+    po = PurchaseOrder(
+        po_number="PO-AC-STRUCT-500",
+        import_file_id=imp.import_file_id,
+        project_id=env["project"].project_id,
+        company_id=env["company"].company_id,
+        supplier_id=env["supplier"].supplier_id,
+        incoterm_id=env["fob"].incoterm_id,
+        currency_id=env["usd"].currency_id,
+        total_amount_fob=0.0,
+        country_of_origin="DE",
+        status="Approved",
+        is_active=True,
+    )
+    db.add(po)
+    db.flush()
+    # Two 0-price PO lines: scale_item_fobs_to_header returns early (total_fob <= 0).
+    for i in range(2):
+        db.add(
+            POLineItem(
+                po_id=po.po_id,
+                item_code=f"ZERO-{i+1}",
+                description_ar=f"Zero Price {i+1}",
+                quantity=1.0,
+                unit_price=0.0,
+                total_price=0.0,
+                gross_weight_kg=10.0,
+                total_cbm=1.0,
+                country_of_origin="DE",
+            )
+        )
+    db.commit()
+
+    lc = calculate_actual_landed_cost_service(
+        db,
+        imp.import_file_id,
+        ActualLandedCostCalculationRequest(allocation_preference="Equal"),
+    )
+    assert _d2(lc.actual_total_landed_cost_egp) == Decimal("500.00")
+    assert sum(_d2(i.actual_total_landed_cost_egp) for i in lc.items_breakdown) == Decimal("0.00")
+    assert _d2(lc.reconciliation_difference_egp) == Decimal("500.00")
+
+
+def test_clo02_cross_bucket_fx_residual_preserves_bucket_parity(env, monkeypatch):
+    """Fractional-cent FX sums across buckets keep categories_breakdown, item buckets, and header in 0.00 parity."""
+    from modules.financial_settlement import actual_settlement_service as ass
+    from modules.financial_settlement.schemas import AggregatedInvoiceItemSchema
+
+    db, today = env["db"], env["today"]
+    imp = ImportFile(
+        import_file_code="IMP-AC-XBUCKET",
+        company_id=env["company"].company_id,
+        company_name=env["company"].importer_name,
+        supplier_id=env["supplier"].supplier_id,
+        supplier_name=env["supplier"].company_name,
+        incoterm_code="FOB",
+        estimated_cost=200.0,
+        estimated_cost_currency="USD",
+        payment_term="ADVANCE_PAYMENT",
+        file_opening_date=today,
+        form46_date=today,
+        broker_name="Broker",
+        invoices_data=[
+            {
+                "invoice_no": "INV-AC-XB",
+                "invoice_date": today.isoformat(),
+                "amount": 200.0,
+                "currency": "USD",
+                "exchange_rate": 50.0,
+                "payment_status": "PAID",
+            }
+        ],
+        is_active=True,
+    )
+    db.add(imp)
+    db.flush()
+    po = PurchaseOrder(
+        po_number="PO-AC-XB",
+        import_file_id=imp.import_file_id,
+        project_id=env["project"].project_id,
+        company_id=env["company"].company_id,
+        supplier_id=env["supplier"].supplier_id,
+        incoterm_id=env["fob"].incoterm_id,
+        currency_id=env["usd"].currency_id,
+        total_amount_fob=200.0,
+        country_of_origin="DE",
+        status="Approved",
+        is_active=True,
+    )
+    db.add(po)
+    db.flush()
+    for i in range(3):
+        db.add(
+            POLineItem(
+                po_id=po.po_id,
+                item_code=f"XB-{i+1}",
+                description_ar=f"Item {i+1}",
+                quantity=1.0,
+                unit_price=100.0 if i == 0 else 50.0,
+                total_price=100.0 if i == 0 else 50.0,
+                gross_weight_kg=10.0,
+                total_cbm=1.0,
+                country_of_origin="DE",
+            )
+        )
+    db.commit()
+
+    orig_agg = ass.aggregate_shipment_invoices_service
+
+    def _agg_with_fractional_cents(*args, **kwargs):
+        resp = orig_agg(*args, **kwargs)
+        resp.invoices.extend([
+            AggregatedInvoiceItemSchema(
+                source_module="customs_clearance",
+                source_record_id=9901,
+                invoice_no="BRK-XB-FRAC",
+                category="Customs Brokerage Fees",
+                category_ar="أتعاب تخليص جمركي",
+                party_name="Broker",
+                party_type="Customs Broker",
+                party_type_ar="مخلص جمركي",
+                currency="EGP",
+                amount_fx=100.004,
+                exchange_rate=1.0,
+                amount_egp=100.004,
+                payment_status="Paid",
+            ),
+            AggregatedInvoiceItemSchema(
+                source_module="inland_transport",
+                source_record_id=9902,
+                invoice_no="TRK-XB-FRAC",
+                category="Inland Transport",
+                category_ar="نقل داخلي",
+                party_name="Carrier",
+                party_type="Transporter",
+                party_type_ar="شركة نقل",
+                currency="EGP",
+                amount_fx=100.004,
+                exchange_rate=1.0,
+                amount_egp=100.004,
+                payment_status="Paid",
+            ),
+        ])
+        return resp
+
+    monkeypatch.setattr(ass, "aggregate_shipment_invoices_service", _agg_with_fractional_cents)
+
+    lc = calculate_actual_landed_cost_service(
+        db,
+        imp.import_file_id,
+        ActualLandedCostCalculationRequest(allocation_preference="Equal"),
+    )
+    cats = {c.category: _d2(c.actual_egp) for c in lc.categories_breakdown}
+    # 100.004 + 100.004 = 200.008 -> header 200.01; category redistribution assigns +0.01 cleanly
+    assert _d2(lc.actual_total_expenses_egp) == Decimal("200.01")
+    assert sum(cats.values()) == _d2(lc.actual_total_expenses_egp)
+    assert _d2(lc.reconciliation_difference_egp) == Decimal("0.00")
+
+    bucket_attr_map = {
+        "Freight": "allocated_freight_egp",
+        "Insurance": "allocated_insurance_egp",
+        "Customs Duty": "allocated_customs_duty_egp",
+        "VAT & Taxes": "allocated_vat_egp",
+        "Clearance & Port": "allocated_clearance_egp",
+        "Inland Transport": "allocated_inland_transport_egp",
+        "Demurrage & Storage": "allocated_demurrage_egp",
+        "Other & Admin": "allocated_other_egp",
+    }
+    for cat_name, attr in bucket_attr_map.items():
+        b_sum = sum(_d2(getattr(i, attr)) for i in lc.items_breakdown)
+        assert b_sum == cats[cat_name], f"Bucket {cat_name}: {b_sum} != {cats[cat_name]}"
+        assert all(getattr(i, attr) >= 0.0 for i in lc.items_breakdown)
+    # Empty buckets stayed exactly 0.00
+    assert cats["Demurrage & Storage"] == Decimal("0.00")
+    assert cats["Other & Admin"] == Decimal("0.00")
