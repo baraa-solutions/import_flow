@@ -336,9 +336,10 @@ class MasterDataSyncService:
         for from_code, cust_rate, comm_rate in standard_rates:
             from_id = curr_map.get(from_code)
             if from_id:
+                # Seed-once per currency (P0-FXSEED): never insert a hardcoded rate
+                # if the currency already has any ExchangeRate row (any date or active state).
                 existing = self.db.query(ExchangeRate).filter(
                     ExchangeRate.currency_id == from_id,
-                    ExchangeRate.effective_date == today,
                 ).first()
                 if not existing:
                     rate = ExchangeRate(
