@@ -508,3 +508,115 @@ def test_acc2_t13_tax_aware_journal_flag(db_session):
     wht_line = next(l for l in entry.lines if l.account_code == "210900")
     assert wht_line.credit == 300.0
 
+
+def _make_user_with_perms(db, role_code: str, username: str, perm_codes: list[str], *, is_admin: bool = False):
+    from modules.auth.security import create_access_token, hash_password
+    from modules.users.model import Permission, Role, RolePermission, User
+
+    role = Role(role_code=role_code, name_en=role_code, name_ar=role_code, is_active=True)
+    db.add(role)
+    db.flush()
+
+    for code in perm_codes:
+        perm = db.query(Permission).filter(Permission.permission_code == code).first()
+        if perm is None:
+            module_name, action = code.split(".", 1)
+            perm = Permission(
+                permission_code=code,
+                module_name=module_name,
+                action=action,
+                name_en=code,
+                name_ar=code,
+            )
+            db.add(perm)
+            db.flush()
+        db.add(RolePermission(role_id=role.role_id, permission_id=perm.permission_id))
+
+    user = User(
+        username=username,
+        email=f"{username}@test.local",
+        full_name=username,
+        hashed_password=hash_password("TestPass123!"),
+        role="ADMIN" if is_admin else role_code,
+        role_id=role.role_id,
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    token = create_access_token(
+        {"sub": str(user.user_id), "username": user.username, "role": user.role, "tv": user.token_version or 0}
+    )
+    return user, {"Authorization": f"Bearer {token}"}
+
+
+def test_odoo_export_requires_both_view_and_reports_export(client, db_session, monkeypatch):
+    """
+    F32:31: /export-odoo-csv and /export-odoo-excel require BOTH financial_settlement.view AND reports.export.
+    - Unauthenticated -> 401
+    - financial_settlement.view ONLY -> 403 on CSV/Excel, 200 on JSON preview
+    - reports.export ONLY -> 403 on CSV/Excel and JSON preview
+    - BOTH financial_settlement.view + reports.export -> 409 on Calculated, 200 on Approved
+    - ADMIN -> 200 on Approved
+    """
+    import modules.auth.permissions as auth_permissions
+    from modules.auth.permissions import invalidate_permission_cache
+
+    monkeypatch.setattr(auth_permissions, "ALLOW_DEV_AUTH_BYPASS", False)
+    invalidate_permission_cache()
+
+    try:
+        _imp_file, settlement = _create_sample_settlement(db_session)
+        sid = settlement.settlement_id
+        csv_url = f"/api/v1/financial-settlement/{sid}/export-odoo-csv"
+        excel_url = f"/api/v1/financial-settlement/{sid}/export-odoo-excel"
+        preview_url = f"/api/v1/financial-settlement/{sid}/odoo-journal-entry"
+
+        _u_view, h_view = _make_user_with_perms(
+            db_session, "FS_VIEW_ONLY", "fs_view_only", ["financial_settlement.view"]
+        )
+        _u_exp, h_exp = _make_user_with_perms(
+            db_session, "EXP_ONLY", "exp_only", ["reports.export"]
+        )
+        _u_both, h_both = _make_user_with_perms(
+            db_session, "FS_EXPORTER", "fs_exporter", ["financial_settlement.view", "reports.export"]
+        )
+        _u_admin, h_admin = _make_user_with_perms(
+            db_session, "ADMIN", "fs_admin", [], is_admin=True
+        )
+
+        # Unauthenticated -> 401
+        assert client.get(csv_url).status_code == 401
+        assert client.get(excel_url).status_code == 401
+
+        # Calculated status: both-perms user gets 409 (not 403); single-perm users get 403
+        assert client.get(csv_url, headers=h_view).status_code == 403
+        assert client.get(excel_url, headers=h_view).status_code == 403
+        assert client.get(preview_url, headers=h_view).status_code == 200
+
+        assert client.get(csv_url, headers=h_exp).status_code == 403
+        assert client.get(excel_url, headers=h_exp).status_code == 403
+        assert client.get(preview_url, headers=h_exp).status_code == 403
+
+        assert client.get(csv_url, headers=h_both).status_code == 409
+        assert client.get(excel_url, headers=h_both).status_code == 409
+
+        # Approve settlement -> both-perms and ADMIN get 200; single-perm users still get 403
+        settlement.status = "Approved"
+        db_session.commit()
+
+        assert client.get(csv_url, headers=h_view).status_code == 403
+        assert client.get(excel_url, headers=h_view).status_code == 403
+        assert client.get(preview_url, headers=h_view).status_code == 200
+
+        assert client.get(csv_url, headers=h_exp).status_code == 403
+        assert client.get(excel_url, headers=h_exp).status_code == 403
+
+        assert client.get(csv_url, headers=h_both).status_code == 200
+        assert client.get(excel_url, headers=h_both).status_code == 200
+
+        assert client.get(csv_url, headers=h_admin).status_code == 200
+        assert client.get(excel_url, headers=h_admin).status_code == 200
+    finally:
+        invalidate_permission_cache()
+
