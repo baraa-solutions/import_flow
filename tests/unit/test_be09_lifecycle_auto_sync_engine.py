@@ -584,6 +584,20 @@ def test_f32_19_step_08_coo_falls_back_to_coo_items_when_session_origin_blank(db
             line_preferential_status="PREFERENTIAL",
             is_active=False,
         ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="ES",
+            inclusion_status="EXPLICITLY_EXCLUDED",
+            line_preferential_status="NON_PREFERENTIAL",
+            is_active=True,
+        ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="PT",
+            inclusion_status="NOT_MENTIONED",
+            line_preferential_status="UNDETERMINED",
+            is_active=True,
+        ),
     ])
     db_session.commit()
 
@@ -707,9 +721,85 @@ def test_f32_19_no_pickup_address_or_exporter_country_in_sync_engine():
     """F32:19: sync_engine.py must not use pickup_address or foreign_exporter_country."""
     from pathlib import Path
 
-    src = Path("modules/lifecycle_board/sync_engine.py").read_text(encoding="utf-8")
+    sync_path = Path(__file__).resolve().parents[2] / "modules" / "lifecycle_board" / "sync_engine.py"
+    src = sync_path.read_text(encoding="utf-8")
     assert "pickup_address" not in src
     assert "foreign_exporter_country" not in src
+
+
+def test_f32_19_resolve_stage_details_default_coo_origin_returns_unknown(db_session):
+    """F32:19: Direct call to _resolve_stage_details for STEP_08_COO defaults to None / UNKNOWN."""
+    imp = db_session.query(ImportFile).filter_by(import_file_id=1).first()
+    imp.pickup_address = "123 Factory St, Milan"
+    _, _, _, details, _ = LifecycleAutoSyncEngine._resolve_stage_details(
+        stage_code="STEP_08_COO",
+        imp=imp,
+        act=None,
+        clearance=None,
+        booking=None,
+        bdoc=None,
+        warehouse=None,
+        settlement=None,
+        closure=None,
+        running_planned_date=datetime(2026, 10, 1),
+    )
+    assert details["country_of_origin"] is None
+    assert details["country_of_origin_source"] == "UNKNOWN"
+
+
+def test_f32_19_resolve_coo_origin_propagates_db_errors():
+    """F32:19: _resolve_coo_origin must not swallow DB or programming errors."""
+    from unittest.mock import MagicMock
+    from sqlalchemy.exc import OperationalError
+
+    broken_db = MagicMock()
+    broken_db.query.side_effect = OperationalError("SELECT 1", {}, Exception("db down"))
+
+    with pytest.raises(OperationalError):
+        LifecycleAutoSyncEngine._resolve_coo_origin(broken_db, import_file_id=1)
+
+
+def test_f32_19_step_08_coo_only_excluded_and_not_mentioned_items_return_unknown(db_session):
+    """F32:19: When all active COO items are EXPLICITLY_EXCLUDED or NOT_MENTIONED, origin stays UNKNOWN."""
+    from modules.import_documentation.model import (
+        CertificateOfOriginReviewSession,
+        CooCertificateItem,
+    )
+
+    coo_session = CertificateOfOriginReviewSession(
+        coo_review_code="COO-F32-19-06",
+        import_file_id=1,
+        exporter_name="Mixed Origin Co",
+        importer_name="Sorour Logistics Co.",
+        country_of_origin="",
+        is_active=True,
+    )
+    db_session.add(coo_session)
+    db_session.flush()
+    db_session.add_all([
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="CN",
+            inclusion_status="EXPLICITLY_EXCLUDED",
+            line_preferential_status="NON_PREFERENTIAL",
+            is_active=True,
+        ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="TR",
+            inclusion_status="NOT_MENTIONED",
+            line_preferential_status="UNDETERMINED",
+            is_active=True,
+        ),
+    ])
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+    details = snaps["STEP_08_COO"].event_details_json
+
+    assert details["country_of_origin"] is None
+    assert details["country_of_origin_source"] == "UNKNOWN"
 
 
 

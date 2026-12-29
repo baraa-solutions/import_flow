@@ -891,61 +891,64 @@ class LifecycleAutoSyncEngine:
     def _resolve_coo_origin(cls, db: Session, import_file_id: int) -> Dict[str, Any]:
         """
         Resolves STEP_08_COO country of origin from the latest active
-        CertificateOfOriginReviewSession or its active CooCertificateItem codes.
+        CertificateOfOriginReviewSession or its active INCLUDED CooCertificateItem codes.
         Never falls back to loading address or exporter country (F32:19 / DEC-F32-19-01).
         """
         unknown: Dict[str, Any] = {
             "country_of_origin": None,
             "country_of_origin_source": "UNKNOWN",
         }
+        import importlib
         try:
-            import importlib
             mod = importlib.import_module("modules.import_documentation.model")
-            session_cls = getattr(mod, "CertificateOfOriginReviewSession", None)
-            item_cls = getattr(mod, "CooCertificateItem", None)
-            if not session_cls:
-                return unknown
+        except ImportError as e:
+            logger.debug("Optional module modules.import_documentation.model unavailable: %s", e)
+            return unknown
 
-            coo_session = (
-                db.query(session_cls)
-                .filter(
-                    session_cls.import_file_id == import_file_id,
-                    session_cls.is_active == True,  # noqa: E712
-                )
-                .order_by(desc(session_cls.coo_review_id))
-                .first()
+        session_cls = getattr(mod, "CertificateOfOriginReviewSession", None)
+        item_cls = getattr(mod, "CooCertificateItem", None)
+        if not session_cls:
+            return unknown
+
+        coo_session = (
+            db.query(session_cls)
+            .filter(
+                session_cls.import_file_id == import_file_id,
+                session_cls.is_active == True,  # noqa: E712
             )
-            if not coo_session:
-                return unknown
+            .order_by(desc(session_cls.coo_review_id))
+            .first()
+        )
+        if not coo_session:
+            return unknown
 
-            session_origin = (getattr(coo_session, "country_of_origin", None) or "").strip()
-            if session_origin:
-                return {
-                    "country_of_origin": session_origin,
-                    "country_of_origin_source": "COO_SESSION",
-                }
+        session_origin = (getattr(coo_session, "country_of_origin", None) or "").strip()
+        if session_origin:
+            return {
+                "country_of_origin": session_origin,
+                "country_of_origin_source": "COO_SESSION",
+            }
 
-            if item_cls:
-                items = (
-                    db.query(item_cls)
-                    .filter(
-                        item_cls.coo_review_id == coo_session.coo_review_id,
-                        item_cls.is_active == True,  # noqa: E712
-                    )
-                    .all()
+        if item_cls:
+            items = (
+                db.query(item_cls)
+                .filter(
+                    item_cls.coo_review_id == coo_session.coo_review_id,
+                    item_cls.is_active == True,  # noqa: E712
+                    item_cls.inclusion_status == "INCLUDED",
                 )
-                distinct_codes = sorted({
-                    item.origin_country_code.strip().upper()
-                    for item in items
-                    if isinstance(item.origin_country_code, str) and item.origin_country_code.strip()
-                })
-                if distinct_codes:
-                    return {
-                        "country_of_origin": ", ".join(distinct_codes),
-                        "country_of_origin_source": "COO_ITEMS",
-                    }
-        except Exception as e:
-            logger.debug("Failed resolving COO origin for file %s: %s", import_file_id, e)
+                .all()
+            )
+            distinct_codes = sorted({
+                item.origin_country_code.strip().upper()
+                for item in items
+                if isinstance(item.origin_country_code, str) and item.origin_country_code.strip()
+            })
+            if distinct_codes:
+                return {
+                    "country_of_origin": ", ".join(distinct_codes),
+                    "country_of_origin_source": "COO_ITEMS",
+                }
         return unknown
 
     @classmethod
