@@ -1313,14 +1313,22 @@ def get_comprehensive_shipment_dossier_service(
 
     if imp.required_eta:
         req_eta_str = str(imp.required_eta)
-        act_arrival_str = imp.inland_actual_arrival_date.date().isoformat() if imp.inland_actual_arrival_date else (
-            imp.inland_expected_arrival_date.date().isoformat() if imp.inland_expected_arrival_date else None
+        vessel_tracking = (
+            db.query(ShipmentVesselTracking)
+            .filter(
+                ShipmentVesselTracking.import_file_id == import_file_id,
+                ShipmentVesselTracking.is_active == True,
+            )
+            .first()
         )
-        drift = None
-        if imp.inland_actual_arrival_date:
-            drift = (imp.inland_actual_arrival_date.date() - imp.required_eta).days
-        elif imp.inland_expected_arrival_date:
-            drift = (imp.inland_expected_arrival_date.date() - imp.required_eta).days
+        port_arrival_raw = (
+            (clearance.port_arrival_date if clearance and clearance.port_arrival_date else None)
+            or (vessel_tracking.actual_arrival if vessel_tracking and vessel_tracking.actual_arrival else None)
+            or (booking.ata if booking and booking.ata else None)
+        )
+        port_arrival_date = _to_date(port_arrival_raw)
+        act_arrival_str = port_arrival_date.isoformat() if port_arrival_date is not None else None
+        drift = (port_arrival_date - imp.required_eta).days if port_arrival_date is not None else None
 
         if not eta_revisions_log:
             eta_revisions_log.append({

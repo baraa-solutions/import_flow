@@ -801,8 +801,6 @@ class VesselTrackingService:
             phase_id=5,
             next_action=msg("NA_CS_PAY_DELIVERY_ORDER"),
         )
-        if hasattr(file_obj, "inland_actual_arrival_date"):
-            file_obj.inland_actual_arrival_date = naive_arrival
         if hasattr(file_obj, "delivery_order_status") and not file_obj.delivery_order_status:
             file_obj.delivery_order_status = "PENDING"
         file_obj.updated_at = now
