@@ -532,3 +532,219 @@ def test_aggregators_tag_freight_and_insurance_under_exporter_pays_incoterms(db)
     assert fob_main_frt.is_seller_paid is False and fob_main_frt.payer == "Importer"
     fob_ins_rows = aggregate_insurance_invoices(db, imp_fob.import_file_id, fx, incoterm=imp_fob.incoterm_code)
     assert fob_ins_rows[0].is_seller_paid is False and fob_ins_rows[0].payer == "Importer"
+
+
+# ── Review Round 1 findings (#1 CRITICAL, #2 HIGH, #3 MEDIUM, #4 MEDIUM) ─────
+
+def test_r1_critical1_cif_approve_actual_and_odoo_journal_balanced(db):
+    """CRITICAL #1: CIF approve_actual_landed_cost_service excludes seller-paid freight/insurance
+    from total_landed_cost_egp so the generated Odoo journal stays balanced."""
+    from modules.customs_clearance.model import CustomsClearanceRecord
+    from modules.financial_settlement.actual_settlement_service import (
+        approve_actual_landed_cost_service,
+        calculate_actual_landed_cost_service,
+    )
+    from modules.financial_settlement.schemas import ApproveActualLandedCostRequest
+    from modules.incoterms.model import Incoterm
+    from modules.projects.model import Project
+    from modules.purchase_orders.model import POLineItem, PurchaseOrder
+    from modules.suppliers.model import Supplier
+
+    _seed_usd_rate(db, "50.0000")
+    usd = db.query(Currency).filter(Currency.currency_code == "USD").first()
+    supplier = Supplier(
+        supplier_code="SUP-R1-CIF",
+        company_name="CIF Exporter",
+        supplier_type="Manufacturer",
+        registration_type="CargoX",
+        foreign_exporter_id="EXP-R1",
+        foreign_exporter_country="Germany",
+        foreign_exporter_country_code="DE",
+        address="DE",
+        is_active=True,
+    )
+    inc = Incoterm(incoterm_code="CIF", incoterm_name="Cost Insurance Freight", is_active=True)
+    db.add_all([supplier, inc])
+    db.flush()
+    project = Project(
+        project_code="PRJ-R1-CIF",
+        project_name="R1 CIF Project",
+        project_owner="ops",
+        company_id=1,
+        supplier_id=supplier.supplier_id,
+        incoterm_id=inc.incoterm_id,
+        is_active=True,
+    )
+    db.add(project)
+    db.flush()
+    imp = ImportFile(
+        import_file_code="IMP-R1-CIF",
+        company_id=1,
+        company_name="Delta Importer",
+        supplier_id=supplier.supplier_id,
+        supplier_name="CIF Exporter",
+        incoterm_code="CIF",
+        financial_settlement_status="INVOICES_SETTLED",
+        invoices_data=[
+            {
+                "invoice_no": "CI-R1-1",
+                "currency": "USD",
+                "amount": 10000.0,
+                "exchange_rate": 50.0,
+                "payment_status": "PAID",
+                "invoice_date": "2026-03-01",
+            }
+        ],
+        is_active=True,
+    )
+    db.add(imp)
+    db.flush()
+    po = PurchaseOrder(
+        po_number="PO-R1-CIF",
+        import_file_id=imp.import_file_id,
+        project_id=project.project_id,
+        company_id=1,
+        supplier_id=supplier.supplier_id,
+        incoterm_id=inc.incoterm_id,
+        currency_id=usd.currency_id,
+        total_amount_fob=10000.0,
+        exchange_rate=50.0,
+        country_of_origin="DE",
+        is_active=True,
+    )
+    db.add(po)
+    db.flush()
+    db.add(
+        POLineItem(
+            po_id=po.po_id,
+            item_code="ITM-R1-1",
+            description_ar="مضخة",
+            description_en="Pump",
+            quantity=10.0,
+            unit_price=1000.0,
+            total_price=10000.0,
+            gross_weight_kg=500.0,
+            total_cbm=4.0,
+            country_of_origin="DE",
+        )
+    )
+    db.add(
+        ShipmentBooking(
+            booking_code="BKG-R1-CIF",
+            booking_confirmation_no="CONF-R1-CIF",
+            import_file_id=imp.import_file_id,
+            total_freight_cost_usd=2000.0,  # 100,000 EGP — seller-paid under CIF
+            status="Confirmed",
+            booking_confirmation_date=datetime(2026, 3, 1, tzinfo=timezone.utc),
+            is_active=True,
+            created_at=datetime(2026, 3, 1, tzinfo=timezone.utc),
+            updated_at=datetime(2026, 3, 1, tzinfo=timezone.utc),
+        )
+    )
+    db.add(
+        CargoInsuranceCertificate(
+            certificate_code="INS-R1-CIF",
+            policy_number="POL-R1-CIF",
+            import_file_id=imp.import_file_id,
+            insured_entity_name="Delta Importer",
+            insurance_company_name="Misr Insurance",
+            port_of_loading="Hamburg",
+            port_of_discharge="Alexandria",
+            currency="USD",
+            total_payable_premium=200.0,  # 10,000 EGP — seller-paid under CIF
+            exchange_rate=50.0,
+            is_active=True,
+            created_at=datetime(2026, 3, 1, tzinfo=timezone.utc),
+            updated_at=datetime(2026, 3, 1, tzinfo=timezone.utc),
+        )
+    )
+    db.add(
+        CustomsClearanceRecord(
+            clearance_code="CLR-R1-CIF",
+            import_file_id=imp.import_file_id,
+            declaration_46_no="D46-R1-CIF",
+            total_duty_payable=40000.0,
+            duty_paid_amount=40000.0,
+            status="Final Release Granted",
+            is_active=True,
+        )
+    )
+    db.commit()
+
+    calc = calculate_actual_landed_cost_service(db, imp.import_file_id)
+    assert calc.actual_total_fob_egp == 500000.0
+    assert calc.actual_total_expenses_egp == 40000.0
+    assert calc.actual_total_landed_cost_egp == 540000.0
+
+    approved = approve_actual_landed_cost_service(
+        db,
+        ApproveActualLandedCostRequest(import_file_id=imp.import_file_id),
+        actor="finance",
+    )
+    assert approved.actual_landed_cost_total_egp == 540000.0
+    rec = db.get(LandedCostSettlementRecord, approved.settlement_id)
+    assert rec.total_expenses_egp == 40000.0
+    assert rec.total_landed_cost_egp == 540000.0
+    tagged_seller_rows = [e for e in rec.expense_invoices if e.get("is_seller_paid") is True]
+    assert len(tagged_seller_rows) == 2
+    assert all(e.get("payer") == "Seller" for e in tagged_seller_rows)
+
+    entry = generate_odoo_journal_entry_service(db, approved.settlement_id)
+    assert entry.is_balanced is True
+    assert entry.total_debit == 540000.0
+    assert entry.total_credit == 540000.0
+
+
+@pytest.mark.parametrize(
+    "category",
+    [
+        "Inland Freight",
+        "Local Freight",
+        "Domestic Freight",
+        "شحن داخلي",
+        "تحميل وشحن",
+        "Container Repair",
+        "Equipment Repair",
+    ],
+)
+@pytest.mark.parametrize("incoterm", ["CIF", "CFR", "CIP", "CPT", "DAP", "DPU", "DDP"])
+def test_r1_high2_non_international_freight_and_repair_not_excluded(category, incoterm):
+    """HIGH #2: Inland/local/domestic freight, loading & shipping, and repair rows must NOT be
+    classified as international freight or excluded under exporter-pays Incoterms."""
+    exp = _expense_row("ROW-1", category=category, amount_fx=1500.0)
+    assert is_seller_paid_expense(exp, incoterm=incoterm) is False
+    calc = calculate_landed_cost_engine([dict(exp)], [_base_item()], incoterm=incoterm)
+    assert calc["total_expenses_egp"] == 1500.0
+    assert calc["total_landed_cost_egp"] == 11500.0
+
+
+def test_r1_medium3_trailing_whitespace_shipping_excluded_under_cif():
+    """MEDIUM #3: Category 'Shipping ' with trailing whitespace is normalized and excluded under CIF."""
+    exp = _expense_row("SHP-1", category="Shipping ", amount_fx=3000.0)
+    assert is_seller_paid_expense(exp, incoterm="CIF") is True
+    calc = calculate_landed_cost_engine([dict(exp)], [_base_item()], incoterm="CIF")
+    assert calc["total_expenses_egp"] == 0.0
+    assert calc["total_landed_cost_egp"] == 10000.0
+
+
+@pytest.mark.parametrize("bad_date", ["not-a-date", "2026-01-15garbage", "2026-13-01"])
+def test_r1_medium4_invalid_invoice_date_rejected_http_and_engine(db, client_and_headers, bad_date):
+    """MEDIUM #4: Full invoice_date string must be validated in both HTTP schema and direct engine calls."""
+    client, headers = client_and_headers
+    imp = _seed_import_file(db, f"IMP-BADDATE-{abs(hash(bad_date))}", "FOB")
+    payload = {
+        "import_file_id": imp.import_file_id,
+        "incoterm_code": "FOB",
+        "expense_invoices": [_expense_row("DT-BAD", invoice_date=bad_date)],
+        "item_landed_costs": [_base_item()],
+    }
+    r = client.post("/api/v1/financial-settlement", json=payload, headers=headers)
+    assert r.status_code == 422, r.text
+
+    with pytest.raises(HTTPException) as exc:
+        calculate_landed_cost_engine(
+            [_expense_row("DT-BAD", invoice_date=bad_date)],
+            [_base_item()],
+            incoterm="FOB",
+        )
+    assert exc.value.status_code == 422

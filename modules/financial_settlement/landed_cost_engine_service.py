@@ -1,5 +1,6 @@
 import logging
 import math
+import re
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import List, Optional, Dict, Any, Tuple
@@ -33,6 +34,7 @@ from .schemas import (
     CustomsDutyComponentSchema,
     SELLER_PAYER_VALUES,
     VALID_PAYER_VALUES,
+    validate_iso_invoice_date,
 )
 from .repository import (
     add_with_new_code,
@@ -162,7 +164,32 @@ def actual_expense_bucket(category: Optional[str], party_type: Optional[str] = N
         return "Demurrage & Storage"
     if any(w in cat_lower for w in ["cfs storage", "cfs_storage", "مستودع الفرز"]):
         return "Demurrage & Storage" 
-    if any(w in cat_lower for w in ["freight", "ocean", "air", "نولون", "شحن"]):
+    if any(
+        w in cat_lower
+        for w in [
+            "inland freight",
+            "local freight",
+            "domestic freight",
+            "شحن داخلي",
+            "تحميل وشحن",
+            "loading waiting",
+            "transport",
+            "truck",
+            "inland",
+            "نقل",
+        ]
+    ):
+        return "Inland Transport"
+    if (
+        any(
+            w in cat_lower
+            for w in ["freight", "shipping", "ocean", "air freight", "airfreight", "air cargo", "نولون", "شحن"]
+        )
+        or (
+            re.search(r"\bair\b", cat_lower)
+            and not any(w in cat_lower for w in ["delivery order", "d/o", "clearance", "broker"])
+        )
+    ):
         return "Freight"
     if any(w in cat_lower for w in ["insurance", "تأمين"]):
         return "Insurance"
@@ -172,8 +199,6 @@ def actual_expense_bucket(category: Optional[str], party_type: Optional[str] = N
         return "VAT & Taxes"
     if any(w in cat_lower for w in ["clearance", "broker", "delivery order", "d/o", "تخليص", "إذن تسليم"]):
         return "Clearance & Port"
-    if any(w in cat_lower for w in ["transport", "truck", "inland", "نقل"]):
-        return "Inland Transport"
     if any(w in cat_lower for w in ["demurrage", "detention", "storage", "أرضيات", "غرامات", "eir"]):
         return "Demurrage & Storage"
     return "Other & Admin"
@@ -488,20 +513,45 @@ def _unit_qty(qty: Any) -> float:
     return value if value > 0 else 1.0
 
 
+_NORM_FREIGHT_CATEGORIES = frozenset(c.strip().lower() for c in ENGINE_FREIGHT_CATEGORIES)
+
+
 def _is_freight_expense(exp: Dict[str, Any]) -> bool:
-    category = exp.get("category") or ""
-    bucket = exp.get("bucket") or actual_expense_bucket(category, exp.get("party_type"))
-    return category in ENGINE_FREIGHT_CATEGORIES or bucket == "Freight"
+    category = (exp.get("category") or "").strip()
+    bucket_raw = exp.get("bucket")
+    bucket = bucket_raw.strip() if isinstance(bucket_raw, str) else ""
+    if not bucket:
+        bucket = actual_expense_bucket(category, exp.get("party_type"))
+    return category.lower() in _NORM_FREIGHT_CATEGORIES or bucket.lower() == "freight"
 
 
 def _is_insurance_expense(exp: Dict[str, Any]) -> bool:
-    category = exp.get("category") or ""
-    bucket = exp.get("bucket") or actual_expense_bucket(category, exp.get("party_type"))
-    return bucket == "Insurance"
+    category = (exp.get("category") or "").strip()
+    bucket_raw = exp.get("bucket")
+    bucket = bucket_raw.strip() if isinstance(bucket_raw, str) else ""
+    if not bucket:
+        bucket = actual_expense_bucket(category, exp.get("party_type"))
+    return bucket.lower() == "insurance"
+
+
+def validate_expense_invoice_date(exp: Dict[str, Any]) -> None:
+    """Validate invoice_date on an expense dict (F32:18). Raises 422 on invalid format."""
+    if "invoice_date" not in exp or exp.get("invoice_date") is None:
+        return
+    try:
+        validate_iso_invoice_date(exp.get("invoice_date"))
+    except ValueError as exc:
+        raise coded_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "SETTLEMENT_INVALID_INVOICE_DATE",
+            str(exc),
+            invoice_date=str(exp.get("invoice_date")),
+        ) from exc
 
 
 def validate_expense_payer(exp: Dict[str, Any]) -> Tuple[Optional[str], Optional[bool]]:
-    """Validate payer and is_seller_paid on an expense dict (F32:18). Raises 422 on unknown payer or conflict."""
+    """Validate payer, is_seller_paid, and invoice_date on an expense dict (F32:18). Raises 422 on invalid values."""
+    validate_expense_invoice_date(exp)
     raw_payer = exp.get("payer")
     norm_payer: Optional[str] = None
     if raw_payer is not None:

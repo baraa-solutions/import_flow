@@ -984,6 +984,16 @@ def _calculate_actual_landed_cost(
     }
 
     for inv in expense_invoices:
+        if is_seller_paid_expense(
+            {
+                "category": inv.category,
+                "party_type": inv.party_type,
+                "payer": inv.payer,
+                "is_seller_paid": inv.is_seller_paid,
+            },
+            incoterm=imp.incoterm_code,
+        ):
+            continue
         if inv.components:
             comp_allocated = 0.0
             for comp in inv.components:

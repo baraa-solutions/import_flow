@@ -24,6 +24,29 @@ IMPORTER_PAYER_VALUES = frozenset({"importer", "buyer"})
 VALID_PAYER_VALUES = SELLER_PAYER_VALUES | IMPORTER_PAYER_VALUES
 
 
+def validate_iso_invoice_date(v: Any) -> Optional[str]:
+    """Validate an entire ISO date (YYYY-MM-DD) or ISO-8601 datetime string."""
+    if v is None:
+        return None
+    if isinstance(v, datetime):
+        return v.date().isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    if not isinstance(v, str):
+        raise ValueError("invoice_date must be an ISO date string (YYYY-MM-DD)")
+    cleaned = v.strip()
+    if not cleaned:
+        return None
+    try:
+        if len(cleaned) == 10:
+            date.fromisoformat(cleaned)
+        else:
+            datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"Invalid invoice_date '{v}'. Expected ISO format YYYY-MM-DD.") from exc
+    return cleaned
+
+
 class SettlementMessage(BaseModel):
     """Language-neutral message (code + params) the client renders; same shape as ``SystemMessageItem``."""
     code: str
@@ -79,22 +102,7 @@ class ExpenseInvoiceSchema(BaseModel):
     @field_validator("invoice_date", mode="before")
     @classmethod
     def _validate_invoice_date(cls, v: Any) -> Optional[str]:
-        if v is None:
-            return None
-        if isinstance(v, datetime):
-            return v.date().isoformat()
-        if isinstance(v, date):
-            return v.isoformat()
-        if not isinstance(v, str):
-            raise ValueError("invoice_date must be an ISO date string (YYYY-MM-DD)")
-        cleaned = v.strip()
-        if not cleaned:
-            return None
-        try:
-            date.fromisoformat(cleaned[:10])
-        except ValueError as exc:
-            raise ValueError(f"Invalid invoice_date '{v}'. Expected ISO format YYYY-MM-DD.") from exc
-        return cleaned
+        return validate_iso_invoice_date(v)
 
     @model_validator(mode="after")
     def _validate_payer_consistency(self) -> "ExpenseInvoiceSchema":
