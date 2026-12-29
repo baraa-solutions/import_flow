@@ -254,8 +254,14 @@ def test_4_behind_db_is_backed_up_and_upgraded_without_schema_change(tmp_path):
     assert backups[0].name.startswith(f"pre_migration_{PREVIOUS_HEAD}_to_{HEAD_REVISION}_")
     assert _revisions(backups[0]) == [PREVIOUS_HEAD]
     assert _revisions(db_file) == [HEAD_REVISION]
-    assert _schema_sql(db_file) == schema_before
-    assert _row_counts(db_file) == counts_before
+    schema_after = _schema_sql(db_file)
+    pr6a_triggers = {"trg_audit_logs_no_update", "trg_audit_logs_no_delete"}
+    installed_triggers = {name for name, _sql in schema_after if name in pr6a_triggers}
+    assert installed_triggers == pr6a_triggers
+    assert [row for row in schema_after if row[0] not in pr6a_triggers] == schema_before
+    expected_counts = dict(counts_before)
+    expected_counts["audit_change_reasons"] = 7  # PR-6A b4c6d8e0f2a5 seeds 7 default change reasons idempotently
+    assert _row_counts(db_file) == expected_counts
 
 
 def test_5_unknown_revision_r10_writes_nothing(tmp_path, monkeypatch):
@@ -424,7 +430,10 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> e1f3a5b7c9d2 (batch 4 stage 2 consultation approval snapshot, claim exemption resolution, declaration lock & adjustments)
     # -> f2a4b6c8d0e3 (batch 5 stage 1 D04 pre-shipment inspection & D05 loading waiting / detention)
     # -> a3b5c7d9e1f4 (batch 5 stage 2 D07 arrival precedence & D18 free days contract/tariff)
-    assert script.get_revision(HEAD_REVISION).down_revision == "f2a4b6c8d0e3"
+    # -> b4c6d8e0f2a5 (batch 6 stage 1 D12 append-only audit & change reasons, D22/D23 tasks & morning digest)
+    assert HEAD_REVISION == "b4c6d8e0f2a5"
+    assert script.get_revision(HEAD_REVISION).down_revision == "a3b5c7d9e1f4"
+    assert script.get_revision("a3b5c7d9e1f4").down_revision == "f2a4b6c8d0e3"
     assert script.get_revision("f2a4b6c8d0e3").down_revision == "e1f3a5b7c9d2"
     assert script.get_revision("e1f3a5b7c9d2").down_revision == "d0e2f4a6b8c1"
     assert script.get_revision("d0e2f4a6b8c1").down_revision == "c9d1e3f5a7b0"

@@ -192,6 +192,27 @@ async def trigger_expiry_check(
     return new_notifs
 
 
+@router.post("/morning-digest/trigger", dependencies=[Depends(require_admin)])
+async def trigger_manager_morning_digest(
+    target_role: str = Query("MANAGER", description="Target role audience for the morning digest"),
+    db: Session = Depends(get_db),
+):
+    """Trigger the idempotent daily manager morning digest (plus 48h task reminders)."""
+    from .morning_digest_service import (
+        build_manager_morning_digest,
+        check_48h_task_reminders,
+        serialize_digest_run,
+    )
+
+    reminders = await run_in_threadpool(check_48h_task_reminders, db)
+    digest_run = await run_in_threadpool(
+        lambda: build_manager_morning_digest(db, target_role=target_role)
+    )
+    result = serialize_digest_run(digest_run)
+    result["reminders_emitted"] = len(reminders)
+    return result
+
+
 @ws_router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     """

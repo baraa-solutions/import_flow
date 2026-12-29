@@ -15,6 +15,7 @@ from .schemas import (
     MilestoneAuditItem,
     VesselTrackingPulseItem,
     FinancialRadarSummary,
+    ShipmentAuditRevisionItem,
     ShipmentAuditTimelineResponse,
 )
 from . import repository as repo
@@ -534,6 +535,45 @@ def get_shipment_audit_timeline_service(
         )
     )
 
+    # 6. Merge append-only audit revisions linked to this import file (or its core records)
+    from sqlalchemy import and_, or_
+    from modules.audit_logs.model import AuditLog
+
+    audit_filters = [
+        AuditLog.import_file_id == import_file_id,
+        and_(AuditLog.entity_type == "ImportFile", AuditLog.entity_id == import_file_id),
+    ]
+    if bkg.get("booking_id"):
+        audit_filters.append(and_(AuditLog.entity_type == "ShipmentBooking", AuditLog.entity_id == bkg["booking_id"]))
+    if clr.get("clearance_id"):
+        audit_filters.append(and_(AuditLog.entity_type == "CustomsClearanceRecord", AuditLog.entity_id == clr["clearance_id"]))
+    if wh.get("receiving_id"):
+        audit_filters.append(and_(AuditLog.entity_type == "WarehouseReceivingRecord", AuditLog.entity_id == wh["receiving_id"]))
+
+    audit_rows = (
+        db.query(AuditLog)
+        .filter(or_(*audit_filters))
+        .order_by(AuditLog.performed_at.asc(), AuditLog.log_id.asc())
+        .all()
+    )
+    audit_revisions = [
+        ShipmentAuditRevisionItem(
+            log_id=row.log_id,
+            entity_type=row.entity_type,
+            entity_id=row.entity_id,
+            action=row.action,
+            field_name=row.field_name,
+            old_values=row.old_values,
+            new_values=row.new_values,
+            reason_code=row.reason_code,
+            reason_note=row.reason_note,
+            changes_summary=row.changes_summary,
+            performed_by=row.performed_by,
+            performed_at=row.performed_at.isoformat() if row.performed_at else None,
+        )
+        for row in audit_rows
+    ]
+
     directives = getattr(imp, "notes", None)
 
     return ShipmentAuditTimelineResponse(
@@ -551,6 +591,7 @@ def get_shipment_audit_timeline_service(
         financial_radar=radar,
         milestones=milestones,
         vessel_tracking_pulse=pulse_items,
+        audit_revisions=audit_revisions,
         meeting_directives=directives,
     )
 

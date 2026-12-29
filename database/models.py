@@ -1,7 +1,7 @@
 # Import all SQLAlchemy models here
 # This file is used by Alembic to discover all tables for migrations and schema verification
 
-from modules.audit_logs.model import AuditLog
+from modules.audit_logs.model import AuditChangeReason, AuditLog
 from modules.bank_form4.model import (
     BankForm4Record,
     CairoBankHoliday,
@@ -50,7 +50,7 @@ from modules.inspection_requests.model import InspectionRequest
 from modules.lifecycle_board.model import PendingReferenceRecord, ShipmentStageActivity, ShipmentTimelineSnapshot, StepConfig, StepConfigAuditLog
 from modules.logistics_invoices.model import ClearanceAdvancePayment, ClearanceAdvanceSettlement, InsurancePolicy, InvoiceKnockoff, LogisticsInvoiceContainer, LogisticsInvoiceLine, LogisticsPaymentVoucher, LogisticsServiceInvoice
 from modules.master_items.model import ItemPriceHistory, ItemSupplierCatalog, MasterItem
-from modules.notifications.model import SystemNotification
+from modules.notifications.model import MorningDigestRun, SystemNotification
 from modules.original_documents_collection.model import OriginalDocumentsCollectionSession
 from modules.port_storage.model import PortStorageAccrual, PortTerminalRate
 from modules.production_sync.model import ProductionSyncLog

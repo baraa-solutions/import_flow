@@ -397,6 +397,21 @@ class FinancialRadarSummary(BaseModel):
     status_overall: str = "SAFE"
 
 
+class ShipmentAuditRevisionItem(BaseModel):
+    log_id: int
+    entity_type: str
+    entity_id: int
+    action: str
+    field_name: Optional[str] = None
+    old_values: Optional[str] = None
+    new_values: Optional[str] = None
+    reason_code: Optional[str] = None
+    reason_note: Optional[str] = None
+    changes_summary: Optional[str] = None
+    performed_by: Optional[str] = None
+    performed_at: Optional[str] = None
+
+
 class ShipmentAuditTimelineResponse(BaseModel):
     import_file_id: int
     import_file_code: str
@@ -412,6 +427,7 @@ class ShipmentAuditTimelineResponse(BaseModel):
     financial_radar: FinancialRadarSummary
     milestones: List[MilestoneAuditItem] = Field(default_factory=list)
     vessel_tracking_pulse: List[VesselTrackingPulseItem] = Field(default_factory=list)
+    audit_revisions: List[ShipmentAuditRevisionItem] = Field(default_factory=list)
     meeting_directives: Optional[str] = None
 
 

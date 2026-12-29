@@ -4,7 +4,20 @@ Pydantic Schemas for Smart Task Management & Reminder Engine (Feature 2.4 & 2.5)
 
 from typing import Any, Dict, Optional, List
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+VALID_EXECUTION_KINDS = ("INTERNAL", "EXTERNAL_FOLLOW_UP")
+
+
+def _validate_execution_kind(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    normalized = str(value).strip().upper()
+    if normalized not in VALID_EXECUTION_KINDS:
+        raise ValueError(
+            f"Invalid execution_kind '{value}'. Allowed values: {', '.join(VALID_EXECUTION_KINDS)}."
+        )
+    return normalized
 
 
 class SmartTaskBase(BaseModel):
@@ -19,9 +32,18 @@ class SmartTaskBase(BaseModel):
     reminder_type: str = Field("General Reminder", description="Supplier, Bank, Shipping, Broker, Document, ETA, General")
     due_date: Optional[str] = None
     reminder_date: Optional[str] = None
-    status: str = Field("Pending", description="Pending, In Progress, Completed, Cancelled")
+    status: str = Field("Pending", description="Pending, In Progress, Completed, Not Applicable, Cancelled")
     notes: Optional[str] = None
     attachment_url: Optional[str] = None
+    execution_kind: Optional[str] = Field("INTERNAL", description="INTERNAL or EXTERNAL_FOLLOW_UP")
+    evidence_required: Optional[bool] = None
+    evidence_note: Optional[str] = None
+    na_reason: Optional[str] = None
+
+    @field_validator("execution_kind", mode="before")
+    @classmethod
+    def _check_execution_kind(cls, value: Any) -> Optional[str]:
+        return _validate_execution_kind(value)
 
 
 class SmartTaskCreate(SmartTaskBase):
@@ -43,11 +65,27 @@ class SmartTaskUpdate(BaseModel):
     status: Optional[str] = None
     notes: Optional[str] = None
     attachment_url: Optional[str] = None
+    execution_kind: Optional[str] = None
+    evidence_required: Optional[bool] = None
+    evidence_note: Optional[str] = None
+    na_reason: Optional[str] = None
+
+    @field_validator("execution_kind", mode="before")
+    @classmethod
+    def _check_execution_kind(cls, value: Any) -> Optional[str]:
+        return _validate_execution_kind(value)
+
+
+class SmartTaskMarkNARequest(BaseModel):
+    na_reason: str = Field(..., min_length=1, description="Justification for marking the task Not Applicable")
 
 
 class SmartTaskResponse(SmartTaskBase):
     task_id: int
     task_code: str
+    na_approved_by: Optional[str] = None
+    na_approved_at: Optional[datetime] = None
+    reminder_48h_sent_at: Optional[datetime] = None
     is_auto_closed: bool
     is_active: bool
     msg_code: Optional[str] = None

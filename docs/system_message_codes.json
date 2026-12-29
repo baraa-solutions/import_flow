@@ -319,6 +319,36 @@
       "note"
     ]
   },
+  "AUDIT_REASON_DUPLICATE": {
+    "params": [
+      "reason_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "AUDIT_REASON_INVALID": {
+    "params": [
+      "reason_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "AUDIT_REASON_NOT_FOUND": {
+    "params": [
+      "reason_id"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "AUDIT_REASON_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "AUTH_PERMISSIONS_LOAD_FAILED": {
     "params": [],
     "parts": [
@@ -5461,6 +5491,17 @@
       "body"
     ]
   },
+  "NOTIF_MANAGER_MORNING_DIGEST": {
+    "params": [
+      "daily_inspections_count",
+      "digest_date",
+      "overdue_tasks_count"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "NOTIF_ORIGINALS_COLLECTION_DELAY": {
     "params": [
       "days_left",
@@ -5540,6 +5581,18 @@
       "import_file_code",
       "refund_code",
       "swift_reference_no"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "NOTIF_TASK_DUE_48H_REMINDER": {
+    "params": [
+      "due_date",
+      "import_file_code",
+      "task_code",
+      "title"
     ],
     "parts": [
       "title",
@@ -6535,6 +6588,32 @@
       "invoice_no",
       "party_name"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SMART_TASK_EVIDENCE_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SMART_TASK_INVALID_EXECUTION_KIND": {
+    "params": [
+      "execution_kind"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SMART_TASK_NA_MANAGER_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SMART_TASK_NA_REASON_REQUIRED": {
+    "params": [],
     "parts": [
       "note"
     ]

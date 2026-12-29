@@ -8,10 +8,12 @@ from sqlalchemy.orm import Session
 
 from database.database import get_db
 from modules.auth.router import get_current_user, require_admin
-from modules.auth.permissions import require_permission
+from modules.auth.permissions import require_any_permission, require_permission
 from modules.common.pagination import Page, PageParams
+from modules.users.model import User
 from modules.smart_tasks.schemas import (
     SmartTaskCreate,
+    SmartTaskMarkNARequest,
     SmartTaskUpdate,
     SmartTaskResponse,
     SmartTaskSummaryMetrics,
@@ -30,8 +32,17 @@ router = APIRouter(prefix="/api/v1/smart-tasks", tags=["Smart Task Management & 
     summary="Create a new Smart Task or Manual To-Do",
     dependencies=[Depends(require_permission("import_files.edit"))],
 )
-def create_task(payload: SmartTaskCreate, db: Session = Depends(get_db)):
-    return service.create_task_service(db, payload)
+def create_task(
+    payload: SmartTaskCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return service.create_task_service(
+        db,
+        payload,
+        user_name=current_user.username,
+        actor=current_user,
+    )
 
 
 @router.get(
@@ -140,8 +151,40 @@ def get_task(task_id: int, db: Session = Depends(get_db)):
     summary="Update smart task",
     dependencies=[Depends(require_permission("import_files.edit"))],
 )
-def update_task(task_id: int, payload: SmartTaskUpdate, db: Session = Depends(get_db)):
-    return service.update_task_service(db, task_id, payload)
+def update_task(
+    task_id: int,
+    payload: SmartTaskUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return service.update_task_service(
+        db,
+        task_id,
+        payload,
+        user_name=current_user.username,
+        actor=current_user,
+    )
+
+
+@router.post(
+    "/{task_id}/mark-na",
+    response_model=SmartTaskResponse,
+    summary="Mark a smart task as Not Applicable (with reason and manager override when required)",
+    dependencies=[Depends(require_any_permission("import_files.edit", "smart_checklists.override"))],
+)
+def mark_task_not_applicable(
+    task_id: int,
+    payload: SmartTaskMarkNARequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return service.mark_task_not_applicable_service(
+        db,
+        task_id,
+        payload.na_reason,
+        user_name=current_user.username,
+        actor=current_user,
+    )
 
 
 @router.delete(

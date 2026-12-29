@@ -12,6 +12,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from modules.common.doc_sequence import parse_flexible_date
+from modules.import_documentation.discrepancy_order import annotate_discrepancy_tier, sort_discrepancies
 
 # English templates of the cross-check issues (SDU-06). The codes are a shared need (XCHK_*, see
 # docs/plans/review-shared-needs.md); until they are registered the English letter is rendered from here.
@@ -871,6 +872,22 @@ def cross_check_invoice_vs_bl(
     else:
         verdict = "COMPLIANT"
         verdict_ar = "المستندات متطابقة تماماً وجاهزة للتقديم الجمركي بنسبة 100%"
+
+    # D20: Annotate and sort matrix rows & issues by canonical 4-tier order
+    for row in matrix:
+        annotate_discrepancy_tier(row, field_key=row.get("check_code") or row.get("title_en"))
+    matrix = sort_discrepancies(
+        matrix,
+        field_key_getter=lambda r: r.get("check_code") or r.get("title_en"),
+        severity_getter=lambda r: r.get("severity"),
+    )
+    for iss in issues:
+        annotate_discrepancy_tier(iss, field_key=iss.get("code"))
+    issues = sort_discrepancies(
+        issues,
+        field_key_getter=lambda i: i.get("code"),
+        severity_getter=lambda i: i.get("severity"),
+    )
 
     # Auto-generate formal English and Arabic correction notices
     correction_letters = _generate_correction_letters(
