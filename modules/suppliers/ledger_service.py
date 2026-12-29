@@ -577,12 +577,33 @@ def _payment_drafts(db: Session, supplier_id: int, files_by_id: Dict[int, object
         is_advance = pathway == "ADVANCE_PAYMENT" or (req.payment_type or "").strip().lower().startswith("advance")
         net_val = getattr(req, "net_received_amount", None)
         gross_val = getattr(req, "gross_transferred_amount", None) or req.swift_transferred_amount
+        paid_rate = getattr(req, "paid_exchange_rate", None)
+        from modules.financial_approval.validators import is_our_commission_bundled
+
         if net_val is not None and gross_val is not None and float(gross_val) > 0 and float(net_val) != float(gross_val):
-            paid_rate = getattr(req, "paid_exchange_rate", None)
             if paid_rate is not None and float(paid_rate) > 0:
                 egp = float(net_val) * float(paid_rate)
             elif req.paid_amount_egp is not None:
                 egp = float(req.paid_amount_egp) * (float(net_val) / float(gross_val))
+            else:
+                egp = req.requested_amount_egp
+        elif is_our_commission_bundled(
+            swift_charge_bearer=getattr(req, "swift_charge_bearer", None),
+            swift_transferred_amount=getattr(req, "swift_transferred_amount", None),
+            swift_currency=req.swift_transferred_currency or req.currency_code,
+            gross_transferred_amount=getattr(req, "gross_transferred_amount", None),
+            our_bank_commission_amount=getattr(req, "our_bank_commission_amount", None),
+            our_bank_commission_currency=getattr(req, "our_bank_commission_currency", None),
+        ):
+            # FIX-06 (OWN-01): Always post net supplier principal in EGP, never bundled OUR bank fees.
+            if paid_rate is not None and float(paid_rate) > 0:
+                egp = float(amount) * float(paid_rate)
+            elif req.paid_amount_egp is not None:
+                comm_egp = float(getattr(req, "our_bank_commission_egp", None) or 0.0)
+                if comm_egp > 0:
+                    egp = float(req.paid_amount_egp) - comm_egp
+                else:
+                    egp = float(req.paid_amount_egp) * (float(amount) / float(req.swift_transferred_amount))
             else:
                 egp = req.requested_amount_egp
         else:
