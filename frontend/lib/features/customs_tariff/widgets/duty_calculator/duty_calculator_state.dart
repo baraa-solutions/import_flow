@@ -222,7 +222,7 @@ class DutyCalculatorState extends ChangeNotifier {
     }
   }
 
-  void updateLineExemptionMet(int index, bool isMet) {
+  void updateLineExemptionMet(int index, bool? isMet) {
     if (index >= 0 && index < multiLines.length) {
       multiLines[index]['is_exemption_conditions_met'] = isMet;
       clearCalculatedPreview();

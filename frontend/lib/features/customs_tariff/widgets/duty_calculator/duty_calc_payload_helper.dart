@@ -19,7 +19,7 @@ class DutyCalcPayloadHelper {
             0,
         'origin_country': m['origin'],
         'exemption_code': m['exemption'],
-        'is_exemption_conditions_met': m['is_exemption_conditions_met'] == true,
+        'is_exemption_conditions_met': m['is_exemption_conditions_met'] as bool?,
       };
     }).toList();
   }

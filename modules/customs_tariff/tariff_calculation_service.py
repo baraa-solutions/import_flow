@@ -567,8 +567,23 @@ def estimate_multi_item_customs_duty_service(
                     conditions_note = ag_db.conditions_note
                     duty_rate = _agreement_duty_rate(standard_duty_rate, ag_db)
                     is_exemption_applied = duty_rate < standard_duty_rate
+                else:
+                    duty_rate = standard_duty_rate
+                    is_exemption_applied = False
+                    conditions_note = (
+                        "PREFERENTIAL_AGREEMENT_MISSING: لا توجد اتفاقية تفضيلية فعّالة "
+                        f"للبند {line.hs_code} ومنشأ {origin_clean} بتاريخ {on_date} — تم تطبيق الفئة القياسية."
+                    )
+            else:
+                duty_rate = standard_duty_rate
+                is_exemption_applied = False
+                conditions_note = (
+                    "PREFERENTIAL_AGREEMENT_MISSING: بلد المنشأ غير محدد للتحقق من الاتفاقية التفضيلية — "
+                    "تم تطبيق الفئة القياسية."
+                )
         elif line.is_exemption_conditions_met is True:
-            # Legacy explicit user opt-in: prefer DB agreement rate when origin matches, else legacy 0% toggle.
+            # Explicit user opt-in: apply DB agreement rate when origin matches;
+            # never fabricate 0% when no registered effective agreement matches (FIX-07 / EX-RATE).
             effective_line_pref_status = "PREFERENTIAL"
             if line.origin_country:
                 origin_clean = line.origin_country.upper()
@@ -580,13 +595,19 @@ def estimate_multi_item_customs_duty_service(
                     duty_rate = _agreement_duty_rate(standard_duty_rate, ag_db)
                     is_exemption_applied = duty_rate < standard_duty_rate
                 else:
-                    duty_rate = Decimal("0.00")
-                    is_exemption_applied = True
-                    trade_agreement_name = "معفى بموجب اتفاقية / استيفاء الشروط"
+                    duty_rate = standard_duty_rate
+                    is_exemption_applied = False
+                    conditions_note = (
+                        "PREFERENTIAL_AGREEMENT_MISSING: لا توجد اتفاقية تفضيلية فعّالة "
+                        f"للبند {line.hs_code} ومنشأ {origin_clean} بتاريخ {on_date} — تم تطبيق الفئة القياسية."
+                    )
             else:
-                duty_rate = Decimal("0.00")
-                is_exemption_applied = True
-                trade_agreement_name = "معفى بموجب اتفاقية / استيفاء الشروط"
+                duty_rate = standard_duty_rate
+                is_exemption_applied = False
+                conditions_note = (
+                    "PREFERENTIAL_AGREEMENT_MISSING: بلد المنشأ غير محدد للتحقق من الاتفاقية التفضيلية — "
+                    "تم تطبيق الفئة القياسية."
+                )
         elif line.is_exemption_conditions_met is False:
             # Explicit user deactivation: standard duty rate must be strictly applied
             effective_line_pref_status = "NON_PREFERENTIAL"

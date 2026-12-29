@@ -36,7 +36,7 @@ from modules.currencies.model import Currency, ExchangeRate
 from modules.customs_clearance.model import CustomsClearanceRecord
 from modules.customs_consultation.schemas import CustomsConsultationCreate
 from modules.customs_consultation.service import CustomsConsultationService
-from modules.customs_tariff.model import CustomsTariff, FeeCode, TradeRemedyMeasure
+from modules.customs_tariff.model import CustomsTariff, FeeCode, PreferentialAgreement, TradeRemedyMeasure
 from modules.customs_tariff.schemas import (
     ImportFileCustomsSimulationRequest,
     MultiItemCustomsEstimateLine,
@@ -755,7 +755,20 @@ def test_engine_scenarios_vs_independent_decimal_reference(db_session):
     )
     db_session.commit()
 
-    # Scenario 1: Exempt item (exemption_conditions_met=True) — duty=0%, ATS=1% MUST still apply
+    # Seed active full-exemption agreement for Scenario 1 (FIX-07 / EX-RATE: no exemption without agreement)
+    db_session.add(
+        PreferentialAgreement(
+            hs_code="5602290000",
+            agreement_name="Test Full Exemption Agreement",
+            origin_countries="CN",
+            reduction_type="full_duty_exemption",
+            reduction_percentage=Decimal("1.00"),
+            effective_from=date(2026, 1, 1),
+        )
+    )
+    db_session.commit()
+
+    # Scenario 1: Exempt item (exemption_conditions_met=True + matching agreement) — duty=0%, ATS=1% MUST still apply
     exempt_req = MultiItemCustomsEstimateRequest(
         currency="USD",
         exchange_rate=Decimal("50.00"),
