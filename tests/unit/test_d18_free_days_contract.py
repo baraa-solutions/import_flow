@@ -602,3 +602,132 @@ def test_review_fixes_rename_late_accrual_ancillary_enum_and_invalid_terms(db_se
     assert len(invoices) == 1
     assert invoices[0].invoice_no == "DND-DND-2026-7701"
     assert invoices[0].amount_egp == 5400.0
+
+
+def test_partial_container_overlap_and_partial_storage_accrual_preserved(db_session):
+    imp = _seed_file(db_session, "IMP-D18-PARTIAL")
+
+    # Older tracking covers [CONT_A, CONT_B] with per-container breakdowns:
+    # CONT_A: 100 USD (5000 EGP) + 1000 EGP storage = 6000 EGP
+    # CONT_B:  80 USD (4000 EGP) +  750 EGP storage = 4750 EGP
+    # Total:  180 USD (9000 EGP) + 1750 EGP storage = 10750 EGP
+    older = DemurrageTracking(
+        tracking_code="DND-2026-8801",
+        import_file_id=imp.import_file_id,
+        carrier_name="MSC",
+        bill_of_lading_no="BL-PART-OLD",
+        port_name="Alexandria",
+        discharge_date=date(2026, 5, 1),
+        containers=[
+            {
+                "container_no": "CONT_A",
+                "container_type": "40ft",
+                "demurrage_fx": 100.0,
+                "detention_fx": 0.0,
+                "storage_egp": 1000.0,
+                "total_egp": 6000.0,
+            },
+            {
+                "container_no": "CONT_B",
+                "container_type": "40ft",
+                "demurrage_fx": 80.0,
+                "detention_fx": 0.0,
+                "storage_egp": 750.0,
+                "total_egp": 4750.0,
+            },
+        ],
+        ancillary_fees=[],
+        total_demurrage_fx=180.0,
+        total_detention_fx=0.0,
+        total_storage_egp=1750.0,
+        total_cost_egp=10750.0,
+        currency="USD",
+        exchange_rate=50.0,
+        source_mode="TRACKED",
+        is_active=True,
+    )
+    # Newer tracking supersedes CONT_A only:
+    # CONT_A: 120 USD (6000 EGP) + 1200 EGP storage = 7200 EGP
+    newer = DemurrageTracking(
+        tracking_code="DND-2026-8802",
+        import_file_id=imp.import_file_id,
+        carrier_name="MSC",
+        bill_of_lading_no="BL-PART-NEW",
+        port_name="Alexandria",
+        discharge_date=date(2026, 5, 1),
+        containers=[
+            {
+                "container_no": "CONT_A",
+                "container_type": "40ft",
+                "demurrage_fx": 120.0,
+                "detention_fx": 0.0,
+                "storage_egp": 1200.0,
+                "total_egp": 7200.0,
+            },
+        ],
+        ancillary_fees=[],
+        total_demurrage_fx=120.0,
+        total_detention_fx=0.0,
+        total_storage_egp=1200.0,
+        total_cost_egp=7200.0,
+        currency="USD",
+        exchange_rate=50.0,
+        source_mode="TRACKED",
+        is_active=True,
+    )
+    db_session.add_all([older, newer])
+    db_session.commit()
+
+    fx = SettlementFx(db_session)
+    invoices = aggregate_demurrage_invoices(db_session, imp.import_file_id, fx)
+    by_no = {inv.invoice_no: inv for inv in invoices}
+    assert set(by_no.keys()) == {"DND-DND-2026-8802", "DND-DND-2026-8801"}
+    # Newer CONT_A counted once (full 7200 EGP)
+    assert by_no["DND-DND-2026-8802"].amount_fc == 120.0
+    assert by_no["DND-DND-2026-8802"].amount_egp == 7200.0
+    # Older preserves CONT_B ONLY (80 USD / 4750 EGP) — CONT_A not double-counted
+    assert by_no["DND-DND-2026-8801"].amount_fc == 80.0
+    assert by_no["DND-DND-2026-8801"].amount_egp == 4750.0
+
+    # Partial storage accrual: PortStorageAccrual exists for CONT_A only on a fresh file
+    imp2 = _seed_file(db_session, "IMP-D18-PARTSTOR")
+    mixed = DemurrageTracking(
+        tracking_code="DND-2026-8803",
+        import_file_id=imp2.import_file_id,
+        carrier_name="MSC",
+        bill_of_lading_no="BL-PART-STOR",
+        port_name="Alexandria",
+        discharge_date=date(2026, 5, 1),
+        containers=[
+            {"container_no": "CONT_A", "container_type": "40ft", "demurrage_fx": 50.0, "detention_fx": 0.0, "storage_egp": 1000.0},
+            {"container_no": "CONT_B", "container_type": "40ft", "demurrage_fx": 50.0, "detention_fx": 0.0, "storage_egp": 750.0},
+        ],
+        ancillary_fees=[],
+        total_demurrage_fx=100.0,
+        total_detention_fx=0.0,
+        total_storage_egp=1750.0,
+        total_cost_egp=6750.0,  # 5000 FX + 1000 (A) + 750 (B)
+        currency="USD",
+        exchange_rate=50.0,
+        source_mode="TRACKED",
+        is_active=True,
+    )
+    accrual_a = PortStorageAccrual(
+        import_file_id=imp2.import_file_id,
+        terminal_code="ACCHCO",
+        container_number="CONT_A",
+        container_size_type="40ft",
+        gate_in_date=date(2026, 5, 1),
+        free_days_allowed=3,
+        chargeable_days=5,
+        storage_charges_egp=1000.0,
+        total_port_storage_egp=1000.0,
+        is_active=True,
+    )
+    db_session.add_all([mixed, accrual_a])
+    db_session.commit()
+
+    invoices2 = aggregate_demurrage_invoices(db_session, imp2.import_file_id, fx)
+    assert len(invoices2) == 1
+    # Only CONT_A's 1000 EGP storage subtracted -> 5000 FX + 750 (CONT_B storage) = 5750 EGP
+    assert invoices2[0].amount_egp == 5750.0

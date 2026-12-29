@@ -454,6 +454,7 @@ def create_storage_accrual_service(db: Session, payload: PortStorageAccrualCreat
                     break
         if changed:
             db.commit()
+            db.refresh(created)
     return created
 
 

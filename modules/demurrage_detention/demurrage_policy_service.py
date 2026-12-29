@@ -193,7 +193,9 @@ def update_demurrage_policy_service(
         existing = repository.find_active_policy(db, new_carrier, new_container, exclude_id=policy_id)
         validate_no_duplicate_active_policy(existing, new_carrier, new_container)
 
-    repository.update_policy(db, policy, req.model_dump(exclude_unset=True), user=user)
+    update_payload = req.model_dump(exclude_unset=True)
+    old_data_snapshot = {k: getattr(policy, k, None) for k in update_payload.keys()}
+    repository.update_policy(db, policy, update_payload, user=user)
     db.commit()
     db.refresh(policy)
 
@@ -205,7 +207,7 @@ def update_demurrage_policy_service(
             entity_id=policy.policy_id,
             entity_code=f"{policy.carrier_name}:{policy.container_type}",
             action="UPDATE",
-            old_data=None,
+            old_data=old_data_snapshot,
             new_data=req.model_dump(mode="json", exclude_unset=True),
             performed_by=user,
             changes_summary="Updated demurrage policy / free-days terms",

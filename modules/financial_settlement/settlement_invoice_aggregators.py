@@ -1047,33 +1047,90 @@ def aggregate_demurrage_invoices(
             continue
 
         # D18 anti-double-count: count only ONE authoritative carrier demurrage source per (file, container)
-        container_nos = [
-            (item.get("container_no") or "").strip().upper()
+        container_items = [
+            item
             for item in (d.containers or [])
             if isinstance(item, dict) and (item.get("container_no") or "").strip()
         ]
+        container_nos = [(item.get("container_no") or "").strip().upper() for item in container_items]
         c_keys = [(import_file_id, c_no, "DEMURRAGE") for c_no in container_nos]
         overlapping_keys = [k for k in c_keys if k in seen_container_demurrage_keys]
         if c_keys and len(overlapping_keys) == len(c_keys):
             continue
-        if overlapping_keys:
-            logger.warning(
-                "Partial container overlap detected on DemurrageTracking %s (file=%s); suppressing duplicate overlapping keys=%s",
-                d.tracking_code,
-                import_file_id,
-                overlapping_keys,
-            )
-            continue
 
-        # D18: When PortStorageAccrual owns port storage (linked OR matching active accrual on same file+container),
-        # subtract ONLY total_storage_egp (preserving non-storage ancillary fees!).
-        has_matching_accrual = bool(container_nos and any(c_no in accrued_storage_containers for c_no in container_nos))
-        storage_owned_externally = (getattr(d, "port_storage_accrual_id", None) is not None) or has_matching_accrual
         raw_storage_egp = float(d.total_storage_egp or 0.0)
-        storage_egp = 0.0 if storage_owned_externally else raw_storage_egp
         tot_fx = float(d.total_demurrage_fx or 0.0) + float(d.total_detention_fx or 0.0)
         raw_cost = float(d.total_cost_egp or 0.0)
-        cost = max(0.0, round(raw_cost - raw_storage_egp, 2)) if storage_owned_externally else raw_cost
+        stored_rate_for_deduct = float(d.exchange_rate or 0.0)
+        d_ccy_norm = (d.currency or "EGP").strip().upper()
+
+        remaining_items = container_items
+        remaining_c_keys = c_keys
+        if overlapping_keys:
+            overlap_nos = {k[1] for k in overlapping_keys}
+            overlap_items = [
+                it for it in container_items if (it.get("container_no") or "").strip().upper() in overlap_nos
+            ]
+            remaining_items = [
+                it for it in container_items if (it.get("container_no") or "").strip().upper() not in overlap_nos
+            ]
+            remaining_c_keys = [k for k in c_keys if k not in seen_container_demurrage_keys]
+
+            # Subtract only overlapping containers' amounts when per-container breakdown is present.
+            has_item_breakdown = all(
+                any(k in it and it.get(k) is not None for k in ("demurrage_fx", "detention_fx", "storage_egp", "total_egp"))
+                for it in overlap_items
+            )
+            if not has_item_breakdown:
+                logger.warning(
+                    "Partial container overlap detected on DemurrageTracking %s (file=%s) without per-container breakdown; skipping row to avoid double-count (keys=%s)",
+                    d.tracking_code,
+                    import_file_id,
+                    overlapping_keys,
+                )
+                continue
+
+            overlap_fx = sum(
+                float(it.get("demurrage_fx") or 0.0) + float(it.get("detention_fx") or 0.0)
+                for it in overlap_items
+            )
+            overlap_storage_egp = sum(float(it.get("storage_egp") or 0.0) for it in overlap_items)
+            overlap_cost_egp = 0.0
+            for it in overlap_items:
+                if it.get("total_egp") is not None:
+                    overlap_cost_egp += float(it.get("total_egp") or 0.0)
+                else:
+                    it_fx = float(it.get("demurrage_fx") or 0.0) + float(it.get("detention_fx") or 0.0)
+                    it_rate = 1.0 if d_ccy_norm == "EGP" else (stored_rate_for_deduct if stored_rate_for_deduct > 0 else 0.0)
+                    overlap_cost_egp += it_fx * it_rate + float(it.get("storage_egp") or 0.0)
+
+            tot_fx = max(0.0, round(tot_fx - overlap_fx, 2))
+            raw_storage_egp = max(0.0, round(raw_storage_egp - overlap_storage_egp, 2))
+            raw_cost = max(0.0, round(raw_cost - overlap_cost_egp, 2))
+
+        # D18: When PortStorageAccrual owns port storage (linked OR matching active accrual on same file+container),
+        # subtract ONLY the accrued containers' storage_egp when per-container breakdown exists (preserving
+        # non-accrued containers' storage and non-storage ancillary fees!).
+        accrued_remaining = [
+            it for it in remaining_items if (it.get("container_no") or "").strip().upper() in accrued_storage_containers
+        ]
+        if remaining_items and 0 < len(accrued_remaining) < len(remaining_items) and all(
+            it.get("storage_egp") is not None for it in accrued_remaining
+        ):
+            deducted_storage = round(sum(float(it.get("storage_egp") or 0.0) for it in accrued_remaining), 2)
+            storage_egp = max(0.0, round(raw_storage_egp - deducted_storage, 2))
+            cost = max(0.0, round(raw_cost - deducted_storage, 2))
+        elif (
+            getattr(d, "port_storage_accrual_id", None) is not None
+            or bool(accrued_remaining)
+        ):
+            storage_egp = 0.0
+            cost = max(0.0, round(raw_cost - raw_storage_egp, 2))
+        else:
+            storage_egp = raw_storage_egp
+            cost = raw_cost
+
+        c_keys = remaining_c_keys
 
         if cost > 0 or tot_fx > 0:
             inv_no = f"DND-{d.tracking_code}"

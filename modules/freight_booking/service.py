@@ -912,7 +912,11 @@ def update_booking_service(db: Session, booking_id: int, payload: ShipmentBookin
         booking.eta_source = ETA_SOURCE_ESTIMATED
     calculate_transit_time_and_costs(booking, db=db)
     _sync_import_file_with_booking(db, booking, _tracking_step_for(booking))
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(booking)
 
     _run_pending_followups(db, booking)
@@ -1267,6 +1271,18 @@ def create_eta_tracking_log_service(
             }
         elif (payload.eta_override_reason or "").strip():
             booking.eta_override_reason = payload.eta_override_reason.strip()
+        elif trk_eta is not None:
+            # Manual ETA matches tracking ETA and no new reason supplied -> clear stale override reason.
+            booking.eta_override_reason = None
+    elif (
+        resolved_source == ETA_SOURCE_MANUAL
+        and booking.is_ata_confirmed
+        and bool((payload.eta_override_reason or "").strip())
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot override ETA after actual arrival (ATA) has been confirmed.",
+        )
 
     # If ATA not yet confirmed, update current ETA on booking — UNLESS a manual override is active
     # and the incoming entry is from tracking.
