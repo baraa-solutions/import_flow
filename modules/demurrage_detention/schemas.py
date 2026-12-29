@@ -1,8 +1,23 @@
 from datetime import datetime, date
 from typing import List, Optional, Any, Dict
-from pydantic import BaseModel, Field, ConfigDict, model_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
+
+_FREE_DAYS_START_TRIGGERS = ("DISCHARGE_DATE", "DAY_AFTER_DISCHARGE", "GATE_IN", "ATA")
+_HOLIDAY_RULES = ("CALENDAR_DAYS", "EXCLUDE_WEEKENDS", "EXCLUDE_HOLIDAYS", "EXCLUDE_BOTH")
+_FREE_DAYS_SOURCE_TYPES = ("CONTRACT", "TARIFF")
+
+
+def _validate_optional_enum(value: Any, allowed: tuple[str, ...], field_name: str) -> Optional[str]:
+    if value is None:
+        return None
+    norm = str(value).strip().upper()
+    if not norm:
+        return None
+    if norm not in allowed:
+        raise ValueError(f"Invalid {field_name}: '{value}'. Allowed values: {', '.join(allowed)}")
+    return norm
 
 
 class TierRateItem(BaseModel):
@@ -21,7 +36,27 @@ class DemurragePolicyBase(BaseModel):
     port_storage_daily_rate_egp: Optional[float] = Field(None, ge=0.0, description="رسم تخزين الميناء اليومي بالجنيه")
     demurrage_tiers: List[TierRateItem] = Field(default_factory=list, description="شرائح غرامة الأرضيات")
     detention_tiers: List[TierRateItem] = Field(default_factory=list, description="شرائح غرامة تأخير الفارغ")
+    free_days_start_trigger: Optional[str] = Field(None, description="DISCHARGE_DATE | DAY_AFTER_DISCHARGE | GATE_IN | ATA")
+    include_last_day: Optional[bool] = Field(None, description="Whether the last day is counted")
+    holiday_rule: Optional[str] = Field(None, description="CALENDAR_DAYS | EXCLUDE_WEEKENDS | EXCLUDE_HOLIDAYS | EXCLUDE_BOTH")
+    source_type: Optional[str] = Field(None, description="CONTRACT | TARIFF")
+    contract_reference: Optional[str] = Field(None, max_length=150)
     notes: Optional[str] = None
+
+    @field_validator("free_days_start_trigger", mode="before")
+    @classmethod
+    def _val_policy_trigger(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _FREE_DAYS_START_TRIGGERS, "free_days_start_trigger")
+
+    @field_validator("holiday_rule", mode="before")
+    @classmethod
+    def _val_policy_holiday_rule(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _HOLIDAY_RULES, "holiday_rule")
+
+    @field_validator("source_type", mode="before")
+    @classmethod
+    def _val_policy_source_type(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _FREE_DAYS_SOURCE_TYPES, "source_type")
 
 
 class DemurragePolicyCreate(DemurragePolicyBase):
@@ -38,8 +73,28 @@ class DemurragePolicyUpdate(BaseModel):
     port_storage_daily_rate_egp: Optional[float] = Field(None, ge=0.0, description="رسم تخزين الميناء اليومي بالجنيه")
     demurrage_tiers: Optional[List[TierRateItem]] = None
     detention_tiers: Optional[List[TierRateItem]] = None
+    free_days_start_trigger: Optional[str] = None
+    include_last_day: Optional[bool] = None
+    holiday_rule: Optional[str] = None
+    source_type: Optional[str] = None
+    contract_reference: Optional[str] = Field(None, max_length=150)
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+
+    @field_validator("free_days_start_trigger", mode="before")
+    @classmethod
+    def _val_upd_trigger(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _FREE_DAYS_START_TRIGGERS, "free_days_start_trigger")
+
+    @field_validator("holiday_rule", mode="before")
+    @classmethod
+    def _val_upd_holiday_rule(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _HOLIDAY_RULES, "holiday_rule")
+
+    @field_validator("source_type", mode="before")
+    @classmethod
+    def _val_upd_source_type(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _FREE_DAYS_SOURCE_TYPES, "source_type")
 
 
 @read_model
@@ -99,7 +154,27 @@ class TerminalStorageRateCreate(BaseModel):
     imo_free_days: int = Field(0, ge=0, description="أيام سماح الحاويات الخطرة")
     imo_rate_multiplier: float = Field(2.0, ge=1.0, description="معامل مضاعفة سعر الحاويات الخطرة")
     effective_date: date = Field(..., description="تاريخ سريان التعريفة")
+    free_days_start_trigger: Optional[str] = None
+    include_last_day: Optional[bool] = None
+    holiday_rule: Optional[str] = None
+    source_type: Optional[str] = None
+    contract_reference: Optional[str] = Field(None, max_length=150)
     notes: Optional[str] = None
+
+    @field_validator("free_days_start_trigger", mode="before")
+    @classmethod
+    def _val_tsr_trigger(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _FREE_DAYS_START_TRIGGERS, "free_days_start_trigger")
+
+    @field_validator("holiday_rule", mode="before")
+    @classmethod
+    def _val_tsr_holiday_rule(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _HOLIDAY_RULES, "holiday_rule")
+
+    @field_validator("source_type", mode="before")
+    @classmethod
+    def _val_tsr_source_type(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _FREE_DAYS_SOURCE_TYPES, "source_type")
 
 
 @read_model
@@ -114,6 +189,11 @@ class TerminalStorageRateResponse(BaseModel):
     imo_free_days: int
     imo_rate_multiplier: float
     effective_date: date
+    free_days_start_trigger: Optional[str] = None
+    include_last_day: Optional[bool] = None
+    holiday_rule: Optional[str] = None
+    source_type: Optional[str] = None
+    contract_reference: Optional[str] = None
     notes: Optional[str] = None
     is_active: bool
     created_at: Optional[datetime] = None
@@ -161,7 +241,27 @@ class CarrierDemurrageRateCreate(BaseModel):
     detention_tiers: List[TierRateItem] = Field(default_factory=list, description="شرائح غرامات تأخير الفارغ")
     currency: str = Field(..., min_length=3, max_length=10, description="عملة الغرامات")
     effective_date: date = Field(..., description="تاريخ سريان التعريفة")
+    free_days_start_trigger: Optional[str] = None
+    include_last_day: Optional[bool] = None
+    holiday_rule: Optional[str] = None
+    source_type: Optional[str] = None
+    contract_reference: Optional[str] = Field(None, max_length=150)
     notes: Optional[str] = None
+
+    @field_validator("free_days_start_trigger", mode="before")
+    @classmethod
+    def _val_cdr_trigger(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _FREE_DAYS_START_TRIGGERS, "free_days_start_trigger")
+
+    @field_validator("holiday_rule", mode="before")
+    @classmethod
+    def _val_cdr_holiday_rule(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _HOLIDAY_RULES, "holiday_rule")
+
+    @field_validator("source_type", mode="before")
+    @classmethod
+    def _val_cdr_source_type(cls, v: Any) -> Optional[str]:
+        return _validate_optional_enum(v, _FREE_DAYS_SOURCE_TYPES, "source_type")
 
 
 @read_model
@@ -176,6 +276,11 @@ class CarrierDemurrageRateResponse(BaseModel):
     detention_tiers: List[Dict[str, Any]] = Field(default_factory=list)
     currency: str
     effective_date: date
+    free_days_start_trigger: Optional[str] = None
+    include_last_day: Optional[bool] = None
+    holiday_rule: Optional[str] = None
+    source_type: Optional[str] = None
+    contract_reference: Optional[str] = None
     notes: Optional[str] = None
     is_active: bool
     created_at: Optional[datetime] = None
@@ -234,6 +339,15 @@ class DemurrageTrackingResponse(LegacyRowTolerantModel):
     bill_of_lading_no: str = ""
     port_name: str = ""
     discharge_date: Optional[date] = None
+    arrival_date_source: Optional[str] = None
+    arrival_is_estimated: Optional[bool] = None
+    arrival_override_reason: Optional[str] = None
+    arrival_overridden_by: Optional[str] = None
+    arrival_overridden_at: Optional[datetime] = None
+    estimated_label: Optional[str] = None
+    source_mode: Optional[str] = None
+    linked_container_charge_id: Optional[int] = None
+    port_storage_accrual_id: Optional[int] = None
     gate_out_date: Optional[date] = None
     empty_return_date: Optional[date] = None
     containers: List[Dict[str, Any]] = Field(default_factory=list)

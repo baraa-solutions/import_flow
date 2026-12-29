@@ -1018,12 +1018,63 @@ def aggregate_demurrage_invoices(
             DemurrageTracking.import_file_id == import_file_id,
             DemurrageTracking.is_active == True,
         )
+        .order_by(DemurrageTracking.tracking_id.desc())
         .all()
     )
 
+    # D18: Preload active PortStorageAccrual container numbers for this import file
+    # so storage is suppressed even for legacy/unlinked DemurrageTracking rows.
+    from modules.port_storage.model import PortStorageAccrual
+
+    accrued_storage_containers: set[str] = {
+        (c_no or "").strip().upper()
+        for (c_no,) in db.query(PortStorageAccrual.container_number)
+        .filter(
+            PortStorageAccrual.import_file_id == import_file_id,
+            PortStorageAccrual.is_active == True,
+        )
+        .all()
+        if (c_no or "").strip()
+    }
+
+    seen_linked_charge_ids: set[int] = set()
+    seen_container_demurrage_keys: set[tuple] = set()
+
     for d in trackings:
-        cost = float(d.total_cost_egp or 0.0)
+        # D18 anti-double-count: skip duplicate tracking linked to an already-counted manual charge
+        linked_cid = getattr(d, "linked_container_charge_id", None)
+        if linked_cid is not None and linked_cid in seen_linked_charge_ids:
+            continue
+
+        # D18 anti-double-count: count only ONE authoritative carrier demurrage source per (file, container)
+        container_nos = [
+            (item.get("container_no") or "").strip().upper()
+            for item in (d.containers or [])
+            if isinstance(item, dict) and (item.get("container_no") or "").strip()
+        ]
+        c_keys = [(import_file_id, c_no, "DEMURRAGE") for c_no in container_nos]
+        overlapping_keys = [k for k in c_keys if k in seen_container_demurrage_keys]
+        if c_keys and len(overlapping_keys) == len(c_keys):
+            continue
+        if overlapping_keys:
+            logger.warning(
+                "Partial container overlap detected on DemurrageTracking %s (file=%s); suppressing duplicate overlapping keys=%s",
+                d.tracking_code,
+                import_file_id,
+                overlapping_keys,
+            )
+            continue
+
+        # D18: When PortStorageAccrual owns port storage (linked OR matching active accrual on same file+container),
+        # subtract ONLY total_storage_egp (preserving non-storage ancillary fees!).
+        has_matching_accrual = bool(container_nos and any(c_no in accrued_storage_containers for c_no in container_nos))
+        storage_owned_externally = (getattr(d, "port_storage_accrual_id", None) is not None) or has_matching_accrual
+        raw_storage_egp = float(d.total_storage_egp or 0.0)
+        storage_egp = 0.0 if storage_owned_externally else raw_storage_egp
         tot_fx = float(d.total_demurrage_fx or 0.0) + float(d.total_detention_fx or 0.0)
+        raw_cost = float(d.total_cost_egp or 0.0)
+        cost = max(0.0, round(raw_cost - raw_storage_egp, 2)) if storage_owned_externally else raw_cost
+
         if cost > 0 or tot_fx > 0:
             inv_no = f"DND-{d.tracking_code}"
             unpriced = False
@@ -1044,10 +1095,10 @@ def aggregate_demurrage_invoices(
                 stored_rate = float(d.exchange_rate or 0.0)
                 if d_ccy == "EGP":
                     d_rate = 1.0
-                    amt_egp = round(cost if cost > 0 else (tot_fx + float(d.total_storage_egp or 0.0)), 2)
+                    amt_egp = round(cost if cost > 0 else (tot_fx + storage_egp), 2)
                 elif stored_rate > 0 and stored_rate != 1.0:
                     d_rate = stored_rate
-                    amt_egp = round(cost if cost > 0 else (tot_fx * d_rate + float(d.total_storage_egp or 0.0)), 2)
+                    amt_egp = round(cost if cost > 0 else (tot_fx * d_rate + storage_egp), 2)
                 else:
                     resolved = _resolve_rate(
                         fx, d_ccy, _as_date(d.discharge_date), inv_no,
@@ -1058,7 +1109,7 @@ def aggregate_demurrage_invoices(
                     else:
                         d_rate = resolved
                         amt_egp = round(
-                            (tot_fx * d_rate + float(d.total_storage_egp or 0.0)) if tot_fx > 0 else cost,
+                            (tot_fx * d_rate + storage_egp) if tot_fx > 0 else cost,
                             2,
                         )
             is_p = (not unpriced) and bool(d.is_pushed_to_settlement or d.status in ("Closed", "Settled"))
@@ -1087,5 +1138,10 @@ def aggregate_demurrage_invoices(
                     notes=f"غرامات تأخير الحاويات بوليصة {d.bill_of_lading_no}",
                 )
             )
+            # Record seen keys ONLY when an invoice row is actually emitted.
+            if linked_cid is not None:
+                seen_linked_charge_ids.add(linked_cid)
+            if c_keys:
+                seen_container_demurrage_keys.update(c_keys)
 
     return invoices

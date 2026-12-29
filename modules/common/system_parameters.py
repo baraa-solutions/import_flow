@@ -53,6 +53,10 @@ DEFAULT_AIR_AWB_WEIGHT_TOLERANCE_PCT = 0.5
 FORM4_BANK_SLA_BUSINESS_DAYS = "FORM4_BANK_SLA_BUSINESS_DAYS"
 DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS = 4
 
+# Route Preference (Batch 5 / PR-5B / D06): minimum historical shipments to recommend a route.
+ROUTE_PREF_MIN_SHIPMENTS = "ROUTE_PREF_MIN_SHIPMENTS"
+DEFAULT_ROUTE_PREF_MIN_SHIPMENTS = 2
+
 # key -> (default value as stored text, description)
 DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     AIR_VOLUMETRIC_KG_PER_CBM: (
@@ -74,6 +78,10 @@ DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     AIR_AWB_WEIGHT_TOLERANCE_PCT: (
         f"{DEFAULT_AIR_AWB_WEIGHT_TOLERANCE_PCT:g}",  # "0.5"
         "Allowed gross / chargeable weight difference (percent) between a draft AWB and the shipment record",
+    ),
+    ROUTE_PREF_MIN_SHIPMENTS: (
+        str(DEFAULT_ROUTE_PREF_MIN_SHIPMENTS),
+        "Minimum historical shipments required to recommend a route preference for a supplier (D06)",
     ),
     # ── Cargo insurance (04-05 shared needs) ──
     "INSURANCE_RATE_ICC_A": ("0.0025", "Cargo insurance base rate, Institute Cargo Clauses A (all risks)"),
@@ -244,6 +252,34 @@ def form4_bank_sla_business_days(db: Optional[Session]) -> int:
             DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS,
         )
         return DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS
+    return int(parsed)
+
+
+def route_pref_min_shipments(db: Optional[Session]) -> int:
+    """Configurable minimum historical shipments required for D06 route recommendation (default 2)."""
+    if db is None:
+        return DEFAULT_ROUTE_PREF_MIN_SHIPMENTS
+    raw = get_parameter(db, ROUTE_PREF_MIN_SHIPMENTS)
+    if raw is None:
+        return DEFAULT_ROUTE_PREF_MIN_SHIPMENTS
+    try:
+        parsed = float(str(raw).strip())
+    except ValueError:
+        logger.warning(
+            "System parameter %s has non-numeric value %r; using default %s",
+            ROUTE_PREF_MIN_SHIPMENTS,
+            raw,
+            DEFAULT_ROUTE_PREF_MIN_SHIPMENTS,
+        )
+        return DEFAULT_ROUTE_PREF_MIN_SHIPMENTS
+    if not math.isfinite(parsed) or parsed < 1 or not parsed.is_integer():
+        logger.warning(
+            "System parameter %s must be a positive integer (got %r); using default %s",
+            ROUTE_PREF_MIN_SHIPMENTS,
+            raw,
+            DEFAULT_ROUTE_PREF_MIN_SHIPMENTS,
+        )
+        return DEFAULT_ROUTE_PREF_MIN_SHIPMENTS
     return int(parsed)
 
 

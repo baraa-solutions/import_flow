@@ -409,5 +409,32 @@ def get_rates_history_endpoint(
     )
 
 
+@router.get(
+    "/arrival-precedence/{import_file_id}",
+    summary="Resolve demurrage arrival date precedence and source metadata (D07)",
+)
+def get_arrival_precedence_endpoint(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("demurrage_detention.view")),
+):
+    from fastapi import HTTPException
+    from modules.import_files.model import ImportFile
+    from .arrival_precedence import resolve_demurrage_arrival_date
+
+    exists = (
+        db.query(ImportFile.import_file_id)
+        .filter(ImportFile.import_file_id == import_file_id, ImportFile.is_active == True)
+        .first()
+    )
+    if not exists:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Import file #{import_file_id} not found.",
+        )
+    resolved = resolve_demurrage_arrival_date(db, import_file_id)
+    return {"import_file_id": import_file_id, **resolved.to_dict()}
+
+
 
 

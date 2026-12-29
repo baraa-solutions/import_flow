@@ -7,6 +7,7 @@ from typing import Dict, Any, List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.errors import CodedHTTPException
 from modules.common.secrets_config import sanitize_log_message
 from modules.integrations.nafeza_client import (
     ExternalTrackingInterface,
@@ -38,6 +39,42 @@ class ContainerTrackingService:
         self.db = db
         self.repo = ContainerTrackingRepository(db)
 
+    def _assert_no_duplicate_tracked_demurrage(
+        self,
+        shipment_id: Optional[int],
+        container_number: str,
+        current_charge_id: Optional[int] = None,
+    ) -> None:
+        """D18: Block manual ContainerDemurrageCharge when an active tracked DemurrageTracking exists."""
+        if not shipment_id or not container_number:
+            return
+        from modules.demurrage_detention.model import DemurrageTracking
+
+        target_no = container_number.strip().upper()
+        active_trackings = (
+            self.db.query(DemurrageTracking)
+            .filter(
+                DemurrageTracking.import_file_id == shipment_id,
+                DemurrageTracking.is_active == True,
+            )
+            .all()
+        )
+        for trk in active_trackings:
+            if current_charge_id is not None and trk.linked_container_charge_id == current_charge_id:
+                continue
+            for item in (trk.containers or []):
+                if isinstance(item, dict) and (item.get("container_no") or "").strip().upper() == target_no:
+                    raise CodedHTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        code="DEMURRAGE_DUPLICATE_MANUAL_AND_TRACKED",
+                        message_ar=(
+                            f"توجد جلسة تتبع أرضيات نشطة ({trk.tracking_code}) "
+                            f"للحاوية {target_no}؛ لا يمكن تسجيل قيد يدوي مكرر."
+                        ),
+                        tracking_code=trk.tracking_code,
+                        container_number=target_no,
+                    )
+
     def create_container(
         self,
         payload: ContainerLifecycleUnitCreate,
@@ -63,6 +100,11 @@ class ContainerTrackingService:
             payload.gross_weight,
             payload.vgm_weight,
         )
+
+        # D18: Prevent manual demurrage entry when active tracked DemurrageTracking already exists
+        # (checked before inserting/flushing the container unit so no orphan row remains on 409).
+        if (payload.daily_demurrage_rate or 0.0) > 0:
+            self._assert_no_duplicate_tracked_demurrage(payload.shipment_id, clean_number)
 
         # 2. Derive status automatically if not explicitly given or changed
         computed_status = payload.status
@@ -136,6 +178,11 @@ class ContainerTrackingService:
                     raise HTTPException(
                         status_code=status.HTTP_409_CONFLICT,
                         detail=f"Container {clean_num} already exists in this shipment.",
+                    )
+                demurrage = self.repo.get_demurrage_by_container_id(container_id)
+                if demurrage and (demurrage.daily_demurrage_rate or 0.0) > 0:
+                    self._assert_no_duplicate_tracked_demurrage(
+                        unit.shipment_id, clean_num, current_charge_id=demurrage.id
                     )
                 unit.container_number = clean_num
 
@@ -225,6 +272,12 @@ class ContainerTrackingService:
             )
 
         demurrage = self.repo.get_demurrage_by_container_id(container_id)
+        # D18: Block manual demurrage charge updates if an unlinked active tracked session exists.
+        self._assert_no_duplicate_tracked_demurrage(
+            unit.shipment_id,
+            unit.container_number,
+            current_charge_id=demurrage.id if demurrage else None,
+        )
         if not demurrage:
             demurrage = ContainerDemurrageCharge(
                 container_id=unit.id,
@@ -263,6 +316,12 @@ class ContainerTrackingService:
             )
 
         demurrage = self.repo.get_demurrage_by_container_id(container_id)
+        # D18: Block manual demurrage charge updates if an unlinked active tracked session exists.
+        self._assert_no_duplicate_tracked_demurrage(
+            unit.shipment_id,
+            unit.container_number,
+            current_charge_id=demurrage.id if demurrage else None,
+        )
         if not demurrage:
             demurrage = ContainerDemurrageCharge(
                 container_id=unit.id,

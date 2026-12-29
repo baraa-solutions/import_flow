@@ -84,3 +84,36 @@ class SupplierRouteIntelligenceResponse(BaseModel):
     executive_recommendation_en: Optional[str] = None
     advisory_points_ar: Optional[List[str]] = None
     advisory_points_en: Optional[List[str]] = None
+
+
+class RouteCandidateItem(BaseModel):
+    rank: int
+    pol: str
+    pod: str
+    shipping_line: str
+    is_direct_route: Optional[bool] = None
+    shipment_count: int
+    avg_transit_days: Optional[float] = None
+    avg_freight_usd: Optional[float] = None
+    avg_clearance_days: Optional[float] = None
+    avg_free_days: Optional[float] = None
+    is_recommended: bool = False
+    reason_code: str
+    reason_en: str
+    reason_ar: str
+
+
+class RoutePreferenceRecommendationResponse(BaseModel):
+    supplier_id: int
+    product_category: Optional[str] = None
+    hs_code_prefix: Optional[str] = None
+    shipment_type: Optional[str] = None
+    status: str  # "RECOMMENDED" | "INSUFFICIENT_DATA"
+    status_label_en: str
+    status_label_ar: str
+    matched_shipments_count: int
+    min_shipments_required: int
+    suggestion_only: bool = True
+    auto_selected: bool = False
+    recommended_route: Optional[RouteCandidateItem] = None
+    candidates: List[RouteCandidateItem] = Field(default_factory=list)

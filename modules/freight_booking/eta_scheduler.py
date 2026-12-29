@@ -315,12 +315,65 @@ def run_eta_tracking_sync(
             new_eta = _naive_utc(tracking_info["eta"])
             raw_track_source = str(tracking_info.get("source") or ETA_SOURCE_TRACKING).strip().upper()
 
+            # D07: Never silently clobber a manual ETA that carries an explicit override reason.
+            # Still log the incoming tracking ETA in shipment_eta_tracking_logs for full auditability.
+            has_manual_override = (
+                (booking.eta_source or "").strip().upper() == ETA_SOURCE_MANUAL
+                and bool((getattr(booking, "eta_override_reason", None) or "").strip())
+            )
+            if has_manual_override:
+                if booking.import_file_id is not None:
+                    db.add(
+                        ShipmentEtaTrackingLog(
+                            booking_id=booking.booking_id,
+                            import_file_id=booking.import_file_id,
+                            tracking_date=now_naive,
+                            vessel_location=tracking_info.get("location"),
+                            previous_eta=old_eta,
+                            current_eta=new_eta,
+                            eta_source=raw_track_source,
+                            delay_days=(
+                                max(0, (new_eta.date() - old_eta.date()).days)
+                                if old_eta is not None
+                                else 0
+                            ),
+                            remarks=f"Tracking ETA from {raw_track_source} logged; manual override preserved",
+                            is_ata_confirmed=False,
+                            confirmed_ata=None,
+                            created_at=now_naive,
+                            created_by=actor,
+                        )
+                    )
+                    try:
+                        db.commit()
+                    except Exception:
+                        db.rollback()
+                        raise
+                unchanged_count += 1
+                results.append(
+                    EtaSchedulerBookingResult(
+                        booking_id=booking.booking_id,
+                        booking_code=booking.booking_code,
+                        action="unchanged",
+                        old_eta=old_eta,
+                        new_eta=old_eta,
+                        eta_source=booking.eta_source,
+                        delta_days=0.0,
+                        reason="Manual ETA override preserved; tracking ETA logged",
+                    )
+                )
+                continue
+
             if old_eta is not None and _minute_key(old_eta) == _minute_key(new_eta):
                 if booking.eta_source != ETA_SOURCE_TRACKING:
                     booking.eta_source = ETA_SOURCE_TRACKING
                     booking.updated_at = now_naive
                     booking.updated_by = actor
-                    db.commit()
+                    try:
+                        db.commit()
+                    except Exception:
+                        db.rollback()
+                        raise
                 unchanged_count += 1
                 results.append(
                     EtaSchedulerBookingResult(

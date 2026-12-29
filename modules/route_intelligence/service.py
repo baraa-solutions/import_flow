@@ -14,10 +14,193 @@ from .schemas import (
     CustomsAndClearanceMemory,
     OperationalNoteItem,
     RouteOperationalNoteCreate,
+    RouteCandidateItem,
+    RoutePreferenceRecommendationResponse,
 )
 from .model import RouteOperationalNote
 from .validators import validate_note_content
 from . import repository
+from modules.common.system_parameters import route_pref_min_shipments
+
+
+def _avg_or_none(values: List[float]) -> Optional[float]:
+    if not values:
+        return None
+    return round(sum(values) / len(values), 2)
+
+
+def recommend_routes_for_supplier_service(
+    db: Session,
+    supplier_id: int,
+    *,
+    product_category: Optional[str] = None,
+    hs_code: Optional[str] = None,
+    shipment_type: Optional[str] = None,
+) -> RoutePreferenceRecommendationResponse:
+    """
+    D06 Route Preference (suggestion only — NEVER auto-selects or mutates any booking/file).
+    Uses real historical observations only; returns INSUFFICIENT_DATA when below ROUTE_PREF_MIN_SHIPMENTS.
+    """
+    supplier = repository.get_supplier_by_id(db, supplier_id)
+    if not supplier:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"المورد رقم #{supplier_id} غير موجود في النظام.",
+        )
+
+    min_required = route_pref_min_shipments(db)
+    hs4_prefix = repository._normalize_hs4(hs_code)
+    records = repository.get_supplier_route_history_records(
+        db,
+        supplier_id,
+        product_category=product_category,
+        hs_code=hs_code,
+        shipment_type=shipment_type,
+    )
+    matched_count = len(records)
+
+    if matched_count < min_required:
+        return RoutePreferenceRecommendationResponse(
+            supplier_id=supplier_id,
+            product_category=product_category,
+            hs_code_prefix=hs4_prefix,
+            shipment_type=shipment_type,
+            status="INSUFFICIENT_DATA",
+            status_label_en="Insufficient Data",
+            status_label_ar="بيانات غير كافية",
+            matched_shipments_count=matched_count,
+            min_shipments_required=min_required,
+            suggestion_only=True,
+            auto_selected=False,
+            recommended_route=None,
+            candidates=[],
+        )
+
+    grouped: Dict[tuple, List[Dict[str, Any]]] = {}
+    for rec in records:
+        key = (
+            rec["pol"].strip().lower(),
+            rec["pod"].strip().lower(),
+            rec["shipping_line"].strip().lower(),
+            rec["is_direct_route"],
+        )
+        grouped.setdefault(key, []).append(rec)
+
+    aggregated: List[Dict[str, Any]] = []
+    for _key, items in grouped.items():
+        first = items[0]
+        aggregated.append(
+            {
+                "pol": first["pol"],
+                "pod": first["pod"],
+                "shipping_line": first["shipping_line"],
+                "is_direct_route": first["is_direct_route"],
+                "shipment_count": len(items),
+                "avg_transit_days": _avg_or_none([x["transit_days"] for x in items if x["transit_days"] is not None]),
+                "avg_freight_usd": _avg_or_none([x["freight_usd"] for x in items if x["freight_usd"] is not None]),
+                "avg_clearance_days": _avg_or_none([x["clearance_days"] for x in items if x["clearance_days"] is not None]),
+                "avg_free_days": _avg_or_none([x["free_days"] for x in items if x["free_days"] is not None]),
+            }
+        )
+
+    aggregated.sort(
+        key=lambda r: (
+            r["avg_transit_days"] if r["avg_transit_days"] is not None else float("inf"),
+            r["avg_freight_usd"] if r["avg_freight_usd"] is not None else float("inf"),
+            -r["shipment_count"],
+            -(r["avg_free_days"] if r["avg_free_days"] is not None else -1.0),
+            r["pol"].lower(),
+            r["pod"].lower(),
+            r["shipping_line"].lower(),
+        )
+    )
+
+    candidates: List[RouteCandidateItem] = []
+    other_transits = [r["avg_transit_days"] for r in aggregated[1:] if r["avg_transit_days"] is not None]
+    other_freights = [r["avg_freight_usd"] for r in aggregated[1:] if r["avg_freight_usd"] is not None]
+
+    for idx, row in enumerate(aggregated):
+        is_rec = idx == 0
+        if is_rec:
+            if (
+                row["avg_transit_days"] is not None
+                and (not other_transits or row["avg_transit_days"] < min(other_transits))
+            ):
+                reason_code = "LOWEST_AVG_TRANSIT"
+                reason_en = (
+                    f"Lowest average transit time ({row['avg_transit_days']} days) "
+                    f"across {row['shipment_count']} historical shipment(s)."
+                )
+                reason_ar = (
+                    f"أقل متوسط مدة إبحار ({row['avg_transit_days']} يوم) "
+                    f"بناءً على {row['shipment_count']} شحنة تاريخية."
+                )
+            elif (
+                row["avg_freight_usd"] is not None
+                and (not other_freights or row["avg_freight_usd"] < min(other_freights))
+            ):
+                reason_code = "LOWEST_AVG_FREIGHT"
+                reason_en = (
+                    f"Lowest average freight cost (${row['avg_freight_usd']:,.2f}) "
+                    f"across {row['shipment_count']} historical shipment(s)."
+                )
+                reason_ar = (
+                    f"أقل متوسط تكلفة نولون (${row['avg_freight_usd']:,.2f}) "
+                    f"بناءً على {row['shipment_count']} شحنة تاريخية."
+                )
+            elif len(aggregated) == 1 or row["shipment_count"] >= max(r["shipment_count"] for r in aggregated):
+                reason_code = "HIGHEST_HISTORY_COUNT"
+                reason_en = (
+                    f"Highest historical shipment count ({row['shipment_count']} shipment(s)) "
+                    "for this supplier and cargo filter."
+                )
+                reason_ar = (
+                    f"أكثر مسار مستخدم تاريخياً ({row['shipment_count']} شحنة) "
+                    "لهذا المورد ونوع البضاعة."
+                )
+            else:
+                reason_code = "BEST_HISTORICAL_OPTION"
+                reason_en = f"Top-ranked historical route across {row['shipment_count']} shipment(s)."
+                reason_ar = f"أفضل مسار تاريخي مرشح بناءً على {row['shipment_count']} شحنة."
+        else:
+            reason_code = "ALTERNATIVE_ROUTE"
+            reason_en = f"Alternative historical route ({row['shipment_count']} shipment(s))."
+            reason_ar = f"مسار بديل تاريخي ({row['shipment_count']} شحنة)."
+
+        candidates.append(
+            RouteCandidateItem(
+                rank=idx + 1,
+                pol=row["pol"],
+                pod=row["pod"],
+                shipping_line=row["shipping_line"],
+                is_direct_route=row["is_direct_route"],
+                shipment_count=row["shipment_count"],
+                avg_transit_days=row["avg_transit_days"],
+                avg_freight_usd=row["avg_freight_usd"],
+                avg_clearance_days=row["avg_clearance_days"],
+                avg_free_days=row["avg_free_days"],
+                is_recommended=is_rec,
+                reason_code=reason_code,
+                reason_en=reason_en,
+                reason_ar=reason_ar,
+            )
+        )
+
+    return RoutePreferenceRecommendationResponse(
+        supplier_id=supplier_id,
+        product_category=product_category,
+        hs_code_prefix=hs4_prefix,
+        shipment_type=shipment_type,
+        status="RECOMMENDED",
+        status_label_en="Recommended",
+        status_label_ar="مسار مرشح",
+        matched_shipments_count=matched_count,
+        min_shipments_required=min_required,
+        suggestion_only=True,
+        auto_selected=False,
+        recommended_route=candidates[0],
+        candidates=candidates,
+    )
 
 
 def add_route_operational_note_service(

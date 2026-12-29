@@ -70,9 +70,19 @@ def create_policy(db: Session, data: dict, user: str = "System") -> DemurragePol
     return policy
 
 
+_CLEARABLE_POLICY_FIELDS = frozenset({
+    "free_days_start_trigger",
+    "include_last_day",
+    "holiday_rule",
+    "source_type",
+    "contract_reference",
+    "notes",
+})
+
+
 def update_policy(db: Session, policy: DemurragePolicy, data: dict, user: str = "System") -> DemurragePolicy:
     for key, val in data.items():
-        if val is not None:
+        if val is not None or key in _CLEARABLE_POLICY_FIELDS:
             setattr(policy, key, val)
     policy.updated_by = user
     policy.updated_at = datetime.now(timezone.utc)

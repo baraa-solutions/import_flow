@@ -113,6 +113,9 @@ def calculate_terminal_storage(
     db: Optional[Session] = None,
     include_xray: bool = True,
     include_scale: bool = True,
+    start_trigger: Optional[str] = None,
+    include_last_day: Optional[bool] = None,
+    holiday_rule: Optional[str] = None,
 ) -> PortStorageBreakdown:
     """
     Core Terminal Storage & Accrual Calculation Engine
@@ -122,6 +125,8 @@ def calculate_terminal_storage(
       - Days 9-15: Tier 2 (7 days max)
       - Days 16+: Penal Tier
     Also adds reefer daily electricity/plugging fees, and fixed terminal inspection/scale fees.
+    When D18 contract/tariff semantics are configured, delegates day-counting to
+    ``modules.demurrage_detention.free_days_calendar.count_chargeable_days``.
     """
     norm_terminal = normalize_terminal_code(terminal_code)
     norm_size = normalize_container_size(container_size)
@@ -134,11 +139,6 @@ def calculate_terminal_storage(
             detail="Valid gate_in_date and current_or_gate_out_date are required.",
         )
     validate_storage_dates(start_date, end_date)
-
-    # In Egyptian port storage, elapsed days are counted inclusively: arrival day is Day 1
-    total_days = (end_date - start_date).days + 1
-    if total_days < 1:
-        total_days = 1
 
     # Lookup rate card from DB if session provided, else use defaults
     rate_card: Optional[PortTerminalRate] = None
@@ -153,6 +153,60 @@ def calculate_terminal_storage(
 
     # Extract rates
     free_days_allowed = rate_card.free_days if rate_card else 3
+
+    # D18: Delegate day-counting to shared free_days_calendar helper when semantics are provided
+    # or present on a matching TerminalStorageRate row; preserve legacy inclusive counting otherwise.
+    eff_trigger = start_trigger
+    eff_include_last = include_last_day
+    eff_holiday_rule = holiday_rule
+    if db is not None and (eff_trigger is None or eff_include_last is None or eff_holiday_rule is None):
+        from modules.demurrage_detention import repository as dd_repo
+
+        dd_terminal = dd_repo.get_terminal_by_code(db, norm_terminal) or dd_repo.find_terminal_for_port(db, norm_terminal)
+        if dd_terminal is not None:
+            dd_rate = dd_repo.get_effective_storage_rate(db, dd_terminal.terminal_id, norm_size, end_date)
+            if dd_rate is not None:
+                eff_trigger = eff_trigger if eff_trigger is not None else dd_rate.free_days_start_trigger
+                eff_include_last = eff_include_last if eff_include_last is not None else dd_rate.include_last_day
+                eff_holiday_rule = eff_holiday_rule if eff_holiday_rule is not None else dd_rate.holiday_rule
+
+    any_semantic_configured = any(
+        val is not None for val in (eff_trigger, eff_include_last, eff_holiday_rule)
+    )
+    if any_semantic_configured:
+        from modules.demurrage_detention.free_days_calendar import (
+            count_chargeable_days,
+            load_holidays_for_range,
+        )
+
+        holidays, empty_years = load_holidays_for_range(db, start_date, end_date)
+        counted = count_chargeable_days(
+            start_date,
+            end_date,
+            free_days_allowed,
+            start_trigger=eff_trigger,
+            include_last_day=eff_include_last,
+            holiday_rule=eff_holiday_rule,
+            holidays=holidays,
+            empty_holiday_years=empty_years,
+        )
+        if counted["status"] != "CALCULATED" or counted["total_elapsed_days"] is None:
+            missing = ", ".join(counted.get("missing_terms") or ["unknown"])
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={
+                    "code": "FREE_DAYS_TERMS_UNDETERMINED",
+                    "message": f"Free days terms are undetermined; missing: {missing}.",
+                    "missing_terms": counted.get("missing_terms") or [],
+                },
+            )
+        total_days = max(0, int(counted["total_elapsed_days"]))
+    else:
+        # In Egyptian port storage, legacy elapsed days are counted inclusively: arrival day is Day 1
+        total_days = (end_date - start_date).days + 1
+        if total_days < 1:
+            total_days = 1
+
     if rate_card:
         tier1_rate = rate_card.tier1_rate_per_day
         tier2_rate = rate_card.tier2_rate_per_day
@@ -376,7 +430,31 @@ def create_storage_accrual_service(db: Session, payload: PortStorageAccrualCreat
         created_by=user,
         updated_by=user,
     )
-    return PortStorageRepository.create_storage_accrual(db, accrual_obj)
+    created = PortStorageRepository.create_storage_accrual(db, accrual_obj)
+    # D18: Back-link any existing active DemurrageTracking matching (import_file_id, container_number)
+    if created.import_file_id and created.container_number:
+        from modules.demurrage_detention.model import DemurrageTracking
+
+        target_cno = created.container_number.strip().upper()
+        active_trackings = (
+            db.query(DemurrageTracking)
+            .filter(
+                DemurrageTracking.import_file_id == created.import_file_id,
+                DemurrageTracking.is_active == True,
+                DemurrageTracking.port_storage_accrual_id.is_(None),
+            )
+            .all()
+        )
+        changed = False
+        for trk in active_trackings:
+            for item in (trk.containers or []):
+                if isinstance(item, dict) and (item.get("container_no") or "").strip().upper() == target_cno:
+                    trk.port_storage_accrual_id = created.accrual_id
+                    changed = True
+                    break
+        if changed:
+            db.commit()
+    return created
 
 
 def list_storage_accruals_service(

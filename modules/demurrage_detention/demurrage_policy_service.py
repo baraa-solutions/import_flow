@@ -196,6 +196,22 @@ def update_demurrage_policy_service(
     repository.update_policy(db, policy, req.model_dump(exclude_unset=True), user=user)
     db.commit()
     db.refresh(policy)
+
+    def _audit_policy_update() -> None:
+        from modules.audit_logs.service import AuditLogService
+
+        AuditLogService(db).log_activity(
+            entity_type="DemurragePolicy",
+            entity_id=policy.policy_id,
+            entity_code=f"{policy.carrier_name}:{policy.container_type}",
+            action="UPDATE",
+            old_data=None,
+            new_data=req.model_dump(mode="json", exclude_unset=True),
+            performed_by=user,
+            changes_summary="Updated demurrage policy / free-days terms",
+        )
+
+    best_effort(db, _audit_policy_update, "AuditLog for DemurragePolicy update")
     return policy
 
 
@@ -546,6 +562,30 @@ def create_terminal_storage_rate_service(
     rate = repository.add_terminal_storage_rate(db, data, user=user)
     db.commit()
     db.refresh(rate)
+
+    def _audit_terminal_rate() -> None:
+        from modules.audit_logs.service import AuditLogService
+
+        AuditLogService(db).log_activity(
+            entity_type="TerminalStorageRate",
+            entity_id=rate.rate_id,
+            entity_code=f"{terminal.terminal_code}:{rate.container_type}",
+            action="CREATE",
+            old_data=None,
+            new_data={
+                "effective_date": rate.effective_date.isoformat(),
+                "free_days": rate.free_days,
+                "free_days_start_trigger": rate.free_days_start_trigger,
+                "include_last_day": rate.include_last_day,
+                "holiday_rule": rate.holiday_rule,
+                "source_type": rate.source_type,
+                "contract_reference": rate.contract_reference,
+            },
+            performed_by=user,
+            changes_summary="Created terminal storage rate card",
+        )
+
+    best_effort(db, _audit_terminal_rate, "AuditLog for TerminalStorageRate create")
     return rate
 
 
@@ -619,6 +659,31 @@ def create_carrier_demurrage_rate_service(
     rate = repository.add_carrier_demurrage_rate(db, data, user=user)
     db.commit()
     db.refresh(rate)
+
+    def _audit_carrier_rate() -> None:
+        from modules.audit_logs.service import AuditLogService
+
+        AuditLogService(db).log_activity(
+            entity_type="CarrierDemurrageRate",
+            entity_id=rate.rate_id,
+            entity_code=f"{carrier.carrier_code}:{rate.container_type}",
+            action="CREATE",
+            old_data=None,
+            new_data={
+                "effective_date": rate.effective_date.isoformat(),
+                "demurrage_free_days_standard": rate.demurrage_free_days_standard,
+                "detention_free_days_standard": rate.detention_free_days_standard,
+                "free_days_start_trigger": rate.free_days_start_trigger,
+                "include_last_day": rate.include_last_day,
+                "holiday_rule": rate.holiday_rule,
+                "source_type": rate.source_type,
+                "contract_reference": rate.contract_reference,
+            },
+            performed_by=user,
+            changes_summary="Created carrier demurrage rate card",
+        )
+
+    best_effort(db, _audit_carrier_rate, "AuditLog for CarrierDemurrageRate create")
     return rate
 
 

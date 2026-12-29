@@ -1,4 +1,5 @@
 from datetime import datetime, timezone, date
+from typing import Optional
 from sqlalchemy import (
     Column,
     Integer,
@@ -59,6 +60,12 @@ class TerminalStorageRate(Base):
     imo_free_days = Column(Integer, default=0, nullable=False)
     imo_rate_multiplier = Column(Float, default=2.0, nullable=False)
     effective_date = Column(Date, nullable=False, index=True)
+    # D18 Free days contract/tariff semantics (nullable for legacy rows -> UNDETERMINED)
+    free_days_start_trigger = Column(String(40), nullable=True)
+    include_last_day = Column(Boolean, nullable=True)
+    holiday_rule = Column(String(40), nullable=True)
+    source_type = Column(String(20), nullable=True)
+    contract_reference = Column(String(150), nullable=True)
     notes = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, index=True, nullable=False)
     
@@ -113,6 +120,12 @@ class CarrierDemurrageRate(Base):
     detention_tiers = Column(JSON, default=list, nullable=False)  # [{from_day, to_day, rate_per_day}]
     currency = Column(String(10), nullable=False)
     effective_date = Column(Date, nullable=False, index=True)
+    # D18 Free days contract/tariff semantics (nullable for legacy rows -> UNDETERMINED)
+    free_days_start_trigger = Column(String(40), nullable=True)
+    include_last_day = Column(Boolean, nullable=True)
+    holiday_rule = Column(String(40), nullable=True)
+    source_type = Column(String(20), nullable=True)
+    contract_reference = Column(String(150), nullable=True)
     notes = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, index=True, nullable=False)
     
@@ -159,6 +172,13 @@ class DemurragePolicy(Base):
         {"from_day": 15, "to_day": None, "rate_per_day": 110.0},
     ], nullable=False)
 
+    # D18 Free days contract/tariff semantics (nullable for legacy rows -> UNDETERMINED)
+    free_days_start_trigger = Column(String(40), nullable=True)
+    include_last_day = Column(Boolean, nullable=True)
+    holiday_rule = Column(String(40), nullable=True)
+    source_type = Column(String(20), nullable=True)
+    contract_reference = Column(String(150), nullable=True)
+
     notes = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, index=True)
     
@@ -189,6 +209,20 @@ class DemurrageTracking(Base):
     port_name = Column(String(100), nullable=False)
 
     discharge_date = Column(Date, nullable=False)  # Date containers discharged from vessel
+    # D07 Arrival date precedence metadata (nullable for legacy rows)
+    arrival_date_source = Column(String(30), nullable=True)
+    arrival_is_estimated = Column(Boolean, nullable=True)
+    arrival_override_reason = Column(Text, nullable=True)
+    arrival_overridden_by = Column(String(100), nullable=True)
+    arrival_overridden_at = Column(DateTime, nullable=True)
+    # D18 Anti-double-count source mode and cross-table references
+    source_mode = Column(String(20), nullable=True)
+    linked_container_charge_id = Column(
+        Integer, ForeignKey("container_demurrage_charges.id", ondelete="SET NULL"), nullable=True
+    )
+    port_storage_accrual_id = Column(
+        Integer, ForeignKey("port_storage_accruals.accrual_id", ondelete="SET NULL"), nullable=True
+    )
     gate_out_date = Column(Date, nullable=True)   # Date container cleared & left port gate
     empty_return_date = Column(Date, nullable=True)  # Date empty container returned to carrier depot
 
@@ -208,6 +242,13 @@ class DemurrageTracking(Base):
     is_pushed_to_settlement = Column(Boolean, default=False, index=True)
     settlement_record_id = Column(Integer, ForeignKey("financial_settlement_records.settlement_id"), nullable=True)
 
+    # D18 Free days contract/tariff semantics (nullable for legacy rows -> UNDETERMINED)
+    free_days_start_trigger = Column(String(40), nullable=True)
+    include_last_day = Column(Boolean, nullable=True)
+    holiday_rule = Column(String(40), nullable=True)
+    source_type = Column(String(20), nullable=True)
+    contract_reference = Column(String(150), nullable=True)
+
     notes = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, index=True)
     
@@ -222,6 +263,10 @@ class DemurrageTracking(Base):
     carrier = relationship("Carrier", backref="trackings", foreign_keys=[carrier_id])
     terminal = relationship("Terminal", backref="trackings", foreign_keys=[terminal_id])
     settlement_record = relationship("LandedCostSettlementRecord", backref="demurrage_trackings", foreign_keys=[settlement_record_id])
+
+    @property
+    def estimated_label(self) -> Optional[str]:
+        return "متوقع" if self.arrival_is_estimated is True else None
 
     @property
     def total_ancillary_usd(self) -> float:

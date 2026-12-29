@@ -2,8 +2,8 @@
 Route & Supplier Intelligence Router (AI-ROUTE-006)
 """
 
-from typing import List
-from fastapi import APIRouter, Depends, status
+from typing import List, Optional
+from fastapi import APIRouter, Depends, Query, status
 from modules.auth.permissions import require_any_permission, require_permission
 from modules.auth.router import get_current_user
 from sqlalchemy.orm import Session
@@ -13,14 +13,38 @@ from .schemas import (
     SupplierRouteIntelligenceResponse,
     OperationalNoteItem,
     RouteOperationalNoteCreate,
+    RoutePreferenceRecommendationResponse,
 )
 from .service import (
     get_supplier_route_intelligence_service,
     add_route_operational_note_service,
+    recommend_routes_for_supplier_service,
 )
 from . import repository
 
 router = APIRouter(prefix="/api/v1/route-intelligence", tags=["Route & Supplier Intelligence"], dependencies=[Depends(get_current_user)])
+
+
+@router.get(
+    "/recommendations",
+    response_model=RoutePreferenceRecommendationResponse,
+    summary="ترشيح أفضل المسارات بناءً على تاريخ المورد ونوع البضاعة (اقتراح فقط - D06)",
+    dependencies=[Depends(require_permission("master_data.view"))],
+)
+def get_route_recommendations_endpoint(
+    supplier_id: int = Query(..., ge=1),
+    product_category: Optional[str] = Query(None),
+    hs_code: Optional[str] = Query(None),
+    shipment_type: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    return recommend_routes_for_supplier_service(
+        db,
+        supplier_id,
+        product_category=product_category,
+        hs_code=hs_code,
+        shipment_type=shipment_type,
+    )
 
 
 @router.get(

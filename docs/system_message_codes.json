@@ -1492,6 +1492,15 @@
       "note"
     ]
   },
+  "DEMURRAGE_DUPLICATE_MANUAL_AND_TRACKED": {
+    "params": [
+      "container_number",
+      "tracking_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "DOCUMENT_FIELDS_INCOMPLETE": {
     "params": [],
     "parts": [
@@ -2665,6 +2674,12 @@
       "note"
     ]
   },
+  "ETA_MANUAL_OVERRIDE_REASON_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "EUR1_NON_PREF_INCLUDED": {
     "params": [
       "hs_code"
@@ -3688,6 +3703,14 @@
       "note"
     ]
   },
+  "FREE_DAYS_TERMS_UNDETERMINED": {
+    "params": [
+      "missing_terms"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "FS_INVOICES_SETTLED": {
     "params": [
       "import_file_code",
@@ -3878,6 +3901,14 @@
   },
   "HANDLING_UNIT_PARENT_INVALID": {
     "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "HOLIDAYS_CALENDAR_EMPTY_FOR_YEAR": {
+    "params": [
+      "year"
+    ],
     "parts": [
       "note"
     ]
@@ -6263,6 +6294,15 @@
     "parts": [
       "title",
       "body"
+    ]
+  },
+  "ROUTE_PREF_INSUFFICIENT_DATA": {
+    "params": [
+      "matched_count",
+      "min_required_count"
+    ],
+    "parts": [
+      "note"
     ]
   },
   "SCENARIO_ITEMS_BOOKED": {

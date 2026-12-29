@@ -180,6 +180,69 @@ def create_demurrage_tracking_service(
         # DD-09: no client default of 50 any more; the bank rate at the discharge date is used
         rate = _resolve_exchange_rate(db, tracking_currency, req.discharge_date)
 
+    # D07: resolve arrival precedence metadata for new tracking sessions (never mutates legacy rows).
+    arrival_meta = None
+    linked_charge_id = None
+    linked_storage_accrual_id = None
+    if req.import_file_id:
+        from .arrival_precedence import resolve_demurrage_arrival_date
+
+        arrival_meta = resolve_demurrage_arrival_date(db, req.import_file_id)
+
+        # D18: auto-link existing active manual ContainerDemurrageCharge / PortStorageAccrual for same container
+        container_nos = {
+            (c.container_no or "").strip().upper()
+            for c in (req.containers or [])
+            if getattr(c, "container_no", None)
+        }
+        if container_nos:
+            from modules.container_tracking.model import ContainerDemurrageCharge, ContainerLifecycleUnit
+            from modules.port_storage.model import PortStorageAccrual
+
+            unit_charges = (
+                db.query(ContainerDemurrageCharge.id, ContainerLifecycleUnit.container_number)
+                .join(ContainerLifecycleUnit, ContainerLifecycleUnit.id == ContainerDemurrageCharge.container_id)
+                .filter(
+                    ContainerLifecycleUnit.shipment_id == req.import_file_id,
+                    ContainerLifecycleUnit.is_deleted == False,
+                    ContainerDemurrageCharge.is_deleted == False,
+                )
+                .all()
+            )
+            matched_charges = [
+                ch_id for ch_id, c_no in unit_charges if (c_no or "").strip().upper() in container_nos
+            ]
+            if matched_charges:
+                linked_charge_id = matched_charges[0]
+                if len(matched_charges) > 1:
+                    logger.warning(
+                        "Multiple manual ContainerDemurrageCharge rows %s matched import_file_id=%s; linked first=%s",
+                        matched_charges,
+                        req.import_file_id,
+                        linked_charge_id,
+                    )
+
+            accruals = (
+                db.query(PortStorageAccrual.accrual_id, PortStorageAccrual.container_number)
+                .filter(
+                    PortStorageAccrual.import_file_id == req.import_file_id,
+                    PortStorageAccrual.is_active == True,
+                )
+                .all()
+            )
+            matched_accruals = [
+                acc_id for acc_id, c_no in accruals if (c_no or "").strip().upper() in container_nos
+            ]
+            if matched_accruals:
+                linked_storage_accrual_id = matched_accruals[0]
+                if len(matched_accruals) > 1:
+                    logger.warning(
+                        "Multiple PortStorageAccrual rows %s matched import_file_id=%s; linked first=%s (settlement aggregator checks all active container accruals)",
+                        matched_accruals,
+                        req.import_file_id,
+                        linked_storage_accrual_id,
+                    )
+
     tracking = DemurrageTracking(
         import_file_id=req.import_file_id,
         import_file_code=file_code,
@@ -190,6 +253,14 @@ def create_demurrage_tracking_service(
         bill_of_lading_no=req.bill_of_lading_no,
         port_name=req.port_name,
         discharge_date=req.discharge_date,
+        arrival_date_source=arrival_meta.source if arrival_meta else None,
+        arrival_is_estimated=arrival_meta.is_estimated if arrival_meta else None,
+        arrival_override_reason=arrival_meta.override_reason if arrival_meta else None,
+        arrival_overridden_by=arrival_meta.overridden_by if arrival_meta else None,
+        arrival_overridden_at=arrival_meta.overridden_at if arrival_meta else None,
+        source_mode="TRACKED",
+        linked_container_charge_id=linked_charge_id,
+        port_storage_accrual_id=linked_storage_accrual_id,
         gate_out_date=req.gate_out_date,
         empty_return_date=req.empty_return_date,
         containers=[{"container_no": c.container_no, "container_type": c.container_type} for c in req.containers],
@@ -211,9 +282,13 @@ def create_demurrage_tracking_service(
         db.expunge_all()
         tracking = DemurrageTracking(**{c: getattr(tracking, c) for c in (
             "import_file_id", "import_file_code", "policy_id", "carrier_id", "terminal_id",
-            "carrier_name", "bill_of_lading_no", "port_name", "discharge_date", "gate_out_date",
-            "empty_return_date", "containers", "ancillary_fees", "total_demurrage_fx",
-            "total_detention_fx", "total_storage_egp", "currency", "exchange_rate", "total_cost_egp", "status", "notes",
+            "carrier_name", "bill_of_lading_no", "port_name", "discharge_date",
+            "arrival_date_source", "arrival_is_estimated", "arrival_override_reason",
+            "arrival_overridden_by", "arrival_overridden_at", "source_mode",
+            "linked_container_charge_id", "port_storage_accrual_id",
+            "gate_out_date", "empty_return_date", "containers", "ancillary_fees",
+            "total_demurrage_fx", "total_detention_fx", "total_storage_egp",
+            "currency", "exchange_rate", "total_cost_egp", "status", "notes",
         )})
         repository.add_tracking(db, tracking, user=user)
         db.commit()

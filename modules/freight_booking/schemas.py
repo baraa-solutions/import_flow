@@ -140,6 +140,7 @@ class ShipmentBookingBase(BaseModel):
     etd: Optional[datetime] = None
     eta: Optional[datetime] = None
     eta_source: Optional[str] = None
+    eta_override_reason: Optional[str] = None
     atd: Optional[datetime] = None
     shipped_on_board_date: Optional[date] = None
     departure_delay_days: Optional[int] = 0
@@ -231,6 +232,7 @@ class ShipmentBookingUpdate(BaseModel):
     etd: Optional[datetime] = None
     eta: Optional[datetime] = None
     eta_source: Optional[str] = None
+    eta_override_reason: Optional[str] = None
     atd: Optional[datetime] = None
     shipped_on_board_date: Optional[date] = None
     departure_delay_days: Optional[int] = None
@@ -333,6 +335,7 @@ class ShipmentBookingResponse(LegacyRowTolerantModel, ShipmentBookingBase):
     booking_confirmation_date: Optional[datetime] = None
     transit_time_days: Optional[int] = 0
     eta_source: Optional[str] = None
+    eta_override_reason: Optional[str] = None
     # Amounts: a legacy NULL stays None (never a fabricated 0.0).
     total_freight_cost_usd: Optional[float] = 0.0
     original_freight_cost_usd: Optional[float] = 0.0
@@ -354,6 +357,7 @@ class ShipmentEtaTrackingLogCreate(BaseModel):
     vessel_location: Optional[str] = Field(None, max_length=200, description="موقع الباخرة الحالي أو الميناء الوسيط")
     current_eta: datetime = Field(..., description="موعد الوصول المتوقع المحدث (Current ETA)")
     eta_source: Optional[str] = Field(None, max_length=40, description="مصدر تحديث موعد الوصول (TRACKING / MANUAL / ESTIMATED)")
+    eta_override_reason: Optional[str] = Field(None, description="سبب التعديل اليدوي عند التجاوز فوق التتبع (D07)")
     remarks: Optional[str] = Field(None, description="ملاحظات التتبع وحالة الطقس أو مسار الملاحة")
 
 

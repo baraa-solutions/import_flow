@@ -78,6 +78,7 @@ class ShipmentBooking(Base):
     etd = Column(DateTime, nullable=True)  # Estimated Time of Departure
     eta = Column(DateTime, nullable=True)  # Estimated Time of Arrival
     eta_source = Column(String(40), nullable=True)  # MANUAL, ESTIMATED, TRACKING
+    eta_override_reason = Column(Text, nullable=True)  # Required when manually overriding tracking ETA (D07)
     atd = Column(DateTime, nullable=True)  # Actual Time of Departure
     ata = Column(DateTime, nullable=True)  # Actual Time of Arrival
     is_ata_confirmed = Column(Boolean, default=False, server_default=text("0"), nullable=False)
