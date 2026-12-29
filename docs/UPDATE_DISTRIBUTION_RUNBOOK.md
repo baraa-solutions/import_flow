@@ -204,19 +204,20 @@ Backend owns the logic (`/api/v1/app-update/*`), Flutter the UI. No route accept
 
 | Step | Route | Permission | Status today |
 |------|-------|------------|--------------|
-| Check (after login, then every 24 h; cache 1 h) | `GET /check?force=` | any logged-in user | **works**. `check_status`: `up_to_date`, `update_available`, `offline`, `invalid_signature`, `disabled` (placeholder key) |
-| Download to `updates\staging\` (hash while streaming, `.part` -> final name) | `POST /download`, `GET /status`, `POST /cancel` | `system.update` (ADMIN) | **works** (frozen, Inno-installed build only; dev mode returns 400) |
-| Apply: re-hash, verified DB backup, `pending_update.json`, launch installer `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1` | `POST /apply` | `system.update` | **not yet: returns 501 "غير متاح بعد"** (plan Phase 5) |
-| USB: verify a `manifest.json` + `.exe` picked from disk, then same apply | `POST /stage-local` | `system.update` | **not yet: 501** |
-| Rollback to the signed `previous` installer + restore the pre-update backup | `POST /rollback` | `system.update` | **not yet: 501** |
-| Post-update result, history | `GET /last-result`, `GET /history` | any user / `system.update` | `last-result` always `none` until Phase 5 |
+| Check (cache up to one hour) | `GET /check?force=` | logged in | 200 with the check result, including offline, invalid-signature and disabled outcomes |
+| Download a verified installer to staging | `POST /download` | `system.update` | 202 starts a job. Poll status for completion. Unsupported dev installs are refused. |
+| Read state / cancel a running download | `GET /status` / `POST /cancel` | logged in / `system.update` | 200 on success. Cancel with no active download returns 409. |
+| Verify the local manifest and installer selected from disk | `POST /stage-local` | `system.update` | 200 with `state=ready`. This only stages the installer. |
+| Apply the staged version | `POST /apply` | `system.update` | 202 with `state=installing`, `backup_file` and `backup_created_at` after verification, verified backup, writing the pending marker and launching Setup. |
+| Restore the last update's backup and launch the signed previous installer | `POST /rollback` | `system.update` | 202 with `state=installing`, `restored_from` and `aside_file`. Requires confirmation and the exact backup name. |
+| Read post-restart result / history | `GET /last-result` / `GET /history` | logged in / `system.update` | 200. Only an authorized updater can acknowledge the client-version check. |
 
-Until Phase 5 lands, installation is the manual procedure in section 8. After Phase 5, the admin clicks the banner ->
-"install now"; the app backs up the DB, closes, the installer runs silently (its own pre-install backup too), and the app restarts.
-
-Plan gates that are still open (update-system-plan.md section 0.5 "Delivery status"): **R5** (backup + `integrity_check` gate
-before apply), **R6** (Alembic migrations at startup) and **R10** (maintenance mode on an unknown `alembic_version`). The plan
-says no installer from this branch goes to the laptop before they land; the CTO decides when that condition is met.
+A 202 response confirms the operation reached the stage shown above. Verify completion after restart
+using `/last-result`, the installed versions, `GET /api/v1/health` and a data check. Verify
+`database.connected=true` and `maintenance_mode=false` even when health returns HTTP 200.
+A 409 can mean the staged version or previous installer is unavailable. A 422 can indicate invalid
+input or a failed integrity check. Stop on a backup, installer or restore failure and preserve the logs.
+See section 9 for manual recovery. Never clear a pending rollback marker to force a restart.
 
 ## 7. Verifying a release (dev machine, never the laptop)
 
@@ -236,7 +237,7 @@ Exit code 0 = OK. The output prints `version`, `build`, `mandatory`, installer p
 
 ## 8. Manual install and USB fallback
 
-Use this for the one-time bootstrap, while `/apply` returns 501, or when the laptop is offline.
+Use this for the one-time bootstrap or if in-app staging or apply is unavailable.
 
 On a dev machine:
 
@@ -259,14 +260,20 @@ On the laptop (no Python, no scripts):
 7. Check: `{app}\backups\pre_install_<old version>_<timestamp>\sorour_logistics.db` exists; the app starts, you can log in, the
    version shown is `<ver>`, and recent records (last shipments / files) are present.
 
-After Phase 5 the same USB pair can be loaded in-app with "update from file" (`POST /stage-local`), which verifies the signature and hash itself.
+On supported installs, stage the verified pair via `POST /stage-local`, then request `POST /apply` for the staged version.
 
 ## 9. Rollback
 
 Prefer **fix forward** (new version, new tag) whenever the database is fine: it loses no data and needs no laptop surgery.
 Clients refuse an older manifest, so rollback never happens through the host.
 
-Rollback is a CTO-only procedure (until `POST /rollback` exists):
+For an authorized in-app rollback, confirm the data-loss window first. The server requires
+`confirm=true`, the exact last-update backup, a matching installed version, the signed previous entry
+and the verified previous installer already on disk. It saves a protected copy of the failed state,
+restores the verified backup, and launches Setup. If Setup fails after restoration, keep the service
+in maintenance. Preserve `rollback_blocked.json` and complete recovery using the matching build.
+
+For a CTO-led manual rollback, use the procedure below.
 
 1. Decide whether the DB must be restored. Restoring the pre-install backup **loses every record entered since the update**.
    If the new version only has a UI/logic bug and the DB is fine, reinstall the previous version and keep the current DB.
@@ -288,6 +295,53 @@ Rollback is a CTO-only procedure (until `POST /rollback` exists):
    - copy the files from `{app}\backups\pre_install_<previous version>_<timestamp>\` (the backup the failed update made) into `{app}`.
    This is the **only** database copy ever made onto the laptop, and it always comes from the laptop's own `backups\` folder.
 6. Start the app, log in, check the version and the data. Keep the `*.failed-*` files until the fix-forward release is installed.
+
+### 9.1 Recovery drill following a failed startup migration
+
+This recovery path is for a **private, offline rehearsal** with an operator and a reviewer.
+No production target, production launcher, network update, production sync or installer is used.
+An actual incident requires a separate authorization, the correct build and a verified recovery point.
+
+1. Record the running version, failing revision, last committed revision and the failure reason from
+   the backend log. Confirm maintenance via the health response. A normal business write must return
+   503. Session handling and the update endpoints remain available. Stop all clients and backend
+   processes for the affected copy. Do not retry the same broken build or edit `alembic_version`.
+2. Identify the *pre-migration* backup from this exact attempt, not simply the newest file. Keep
+   the failed database and its journal/WAL companions together. For a corrupt, in-use or ambiguous
+   target stop and escalate. Never force a restore over a running database.
+3. On the isolated machine verify the original backup against its saved receipt (`.db.json`),
+   the recorded SHA-256, byte count, source database, old revision and target revision. Confirm
+   `PRAGMA integrity_check` returns `ok`. Compare to the incident record held separately. A local
+   receipt alone is not proof against tampering. Stop on a missing receipt or any discrepancy.
+4. With Python 3.12 in a private source clone, supply absolute paths to the disposable failed copy and
+   backup. Point both database environment variables at the isolated target in this shell. Verify the
+   target and source are distinct and inside the approved rehearsal directory before confirming.
+   ```powershell
+   $env:DATABASE_PATH = $isolatedTarget
+   $env:DATABASE_URL = 'sqlite:///' + $isolatedTarget.Replace('\','/')
+   python -m scripts.restore_database --backup "$verifiedBackup" --db "$isolatedTarget" --confirm
+   if ($LASTEXITCODE -ne 0) { throw 'Restore failed. Keep all artifacts and stop.' }
+   ```
+   The restore utility takes its own protected `pre_restore_*` snapshot of the failed target before
+   overwriting it. Preserve both backups. Verify the saved failed state contains the partial changes
+   and the recovered target has the previous revision, original rows and no partial changes.
+5. Run `PRAGMA integrity_check` and `PRAGMA foreign_key_check` on the recovered copy. Require `ok`
+   and zero violations. Restart against that copy in a **new process** with a compatible known-good
+   build. Check health, revision, representative records and a harmless request outside the maintenance
+   allow-list. Recheck both integrity tests and retain the results. If any check fails keep the instance
+   out of service, preserve the evidence and escalate. Never bypass the maintenance flag.
+
+Reproduce the failure, restore and restart using `python -m pytest tests/unit/test_migration_recovery.py -q`
+with the workflow's fresh scratch environment. The test creates its own synthetic data and temporary
+revision chain. One revision commits, the next fails, and the original project head is the recovery
+build. This does not exercise an installed Windows release or authorize recovery on a live database.
+
+**Rehearsal record (2026-12-29, Windows, Python 3.12, SQLite).** The isolated test passed
+against project head `c5d7e9f1a3b6`. The temporary build committed a second note and then
+failed. The business write probe returned 503, the unconfirmed restore was refused, and the
+confirmed restore retained both notes in the safety copy and only the original note in the
+recovered database. The compatible build restarted outside maintenance. The revision matched,
+integrity returned `ok` and no foreign-key violations were reported.
 
 ## 10. Backup before any manual action
 
