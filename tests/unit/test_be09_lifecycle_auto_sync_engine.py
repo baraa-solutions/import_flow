@@ -334,3 +334,150 @@ def test_sync_file_timeline_loads_settlement_and_closure_models(db_session):
     assert snaps["STEP_21"].event_details_json["closure_code"] == "CLS-2026-0001"
 
 
+def test_f32_29_step_06_and_step_10_use_real_booking_columns(db_session):
+    """F32:29: STEP_06 uses booking.status/booking_confirmation_date and STEP_10 uses booking.atd."""
+    booking = ShipmentBooking(
+        booking_code="BKG-F32-29",
+        import_file_id=1,
+        etd=datetime(2026, 10, 10, 8, 0, 0),
+        atd=datetime(2026, 10, 11, 12, 0, 0),
+        booking_confirmation_date=datetime(2026, 10, 6, 9, 0, 0),
+        status="Confirmed",
+        is_active=True,
+    )
+    db_session.add(booking)
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+
+    assert snaps["STEP_06"].status == "COMPLETED"
+    assert snaps["STEP_06"].actual_date == datetime(2026, 10, 6, 9, 0, 0)
+    assert snaps["STEP_06"].event_details_json["baseline_planned_date"] == "2026-10-10"
+    assert snaps["STEP_10"].event_details_json["baseline_planned_date"] == "2026-10-11"
+
+
+def test_f32_29_step_19_uses_grn_code_and_arrival_datetime(db_session):
+    """F32:29: STEP_19 uses WarehouseReceivingRecord.grn_code and arrival_datetime."""
+    from modules.warehouse_receiving.model import WarehouseReceivingRecord
+
+    wh = WarehouseReceivingRecord(
+        grn_code="GRN-2026-0099",
+        import_file_id=1,
+        arrival_datetime=datetime(2026, 11, 5, 14, 30, 0),
+        status="Goods Received",
+        is_active=True,
+    )
+    db_session.add(wh)
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+
+    assert snaps["STEP_19"].event_details_json["grn_number"] == "GRN-2026-0099"
+    assert snaps["STEP_19"].status == "COMPLETED"
+    assert snaps["STEP_19"].actual_date == datetime(2026, 11, 5, 14, 30, 0)
+
+
+def test_f32_29_step_20_uses_total_landed_cost_status_and_date(db_session):
+    """F32:29: STEP_20 uses total_landed_cost_egp, status in ('Approved', 'Closed'), and settlement date."""
+    from modules.financial_settlement.model import LandedCostSettlementRecord
+
+    imp = db_session.query(ImportFile).filter_by(import_file_id=1).first()
+    imp.actual_landed_cost_calculated_at = datetime(2026, 11, 12, 16, 0, 0)
+    settlement = LandedCostSettlementRecord(
+        settlement_code="LCS-2026-0099",
+        import_file_id=1,
+        incoterm_code="FOB",
+        total_landed_cost_egp=250000.0,
+        status="Approved",
+        is_active=True,
+    )
+    db_session.add(settlement)
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+
+    assert snaps["STEP_20"].event_details_json["final_landed_cost"] == 250000.0
+    assert snaps["STEP_20"].status == "COMPLETED"
+    assert snaps["STEP_20"].actual_date == datetime(2026, 11, 12, 16, 0, 0)
+
+
+def test_f32_29_step_20_draft_settlement_stays_open(db_session):
+    """F32:29: Non-locked settlement status (Draft) must not mark STEP_20 COMPLETED."""
+    from modules.financial_settlement.model import LandedCostSettlementRecord
+
+    settlement = LandedCostSettlementRecord(
+        settlement_code="LCS-2026-0100",
+        import_file_id=1,
+        incoterm_code="FOB",
+        total_landed_cost_egp=90000.0,
+        status="Draft",
+        is_active=True,
+    )
+    db_session.add(settlement)
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+
+    assert snaps["STEP_20"].event_details_json["final_landed_cost"] == 90000.0
+    assert snaps["STEP_20"].status != "COMPLETED"
+
+
+def test_f32_29_step_21_uses_closure_status(db_session):
+    """F32:29: STEP_21 uses ImportFileClosureRecord.status instead of nonexistent is_closed."""
+    from modules.file_closure.model import ImportFileClosureRecord
+
+    closure = ImportFileClosureRecord(
+        closure_code="CLS-2026-0099",
+        import_file_id=1,
+        status="Closed",
+        closed_at=datetime(2026, 11, 20, 10, 0, 0),
+        is_active=True,
+    )
+    db_session.add(closure)
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+
+    assert snaps["STEP_21"].status == "COMPLETED"
+    assert snaps["STEP_21"].actual_date == datetime(2026, 11, 20, 10, 0, 0)
+
+
+def test_f32_29_no_nonexistent_model_columns_in_sync_engine():
+    """F32:29: sync_engine.py must not reference any of the 13 nonexistent columns."""
+    import ast
+    from pathlib import Path
+    from modules.warehouse_receiving.model import WarehouseReceivingRecord
+    from modules.financial_settlement.model import LandedCostSettlementRecord
+    from modules.file_closure.model import ImportFileClosureRecord
+
+    model_map = {
+        "imp": ImportFile,
+        "booking": ShipmentBooking,
+        "warehouse": WarehouseReceivingRecord,
+        "settlement": LandedCostSettlementRecord,
+        "closure": ImportFileClosureRecord,
+    }
+    src_path = Path("modules/lifecycle_board/sync_engine.py")
+    tree = ast.parse(src_path.read_text(encoding="utf-8"))
+
+    missing = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr":
+            if len(node.args) >= 2 and isinstance(node.args[0], ast.Name) and isinstance(node.args[1], ast.Constant):
+                var, attr = node.args[0].id, node.args[1].value
+                if var in model_map and isinstance(attr, str) and not hasattr(model_map[var], attr):
+                    missing.append(f"L{node.lineno}: getattr({var}, {attr!r})")
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            var, attr = node.value.id, node.attr
+            if var in model_map and not hasattr(model_map[var], attr):
+                missing.append(f"L{node.lineno}: {var}.{attr}")
+
+    assert missing == [], f"Nonexistent columns referenced: {missing}"
+
+
+
