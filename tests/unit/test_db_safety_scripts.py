@@ -483,13 +483,16 @@ def uat_module(workspace, monkeypatch):
     return module
 
 
-def test_uat_init_creates_a_new_clean_copy(uat_module, workspace):
+def test_uat_init_refuses_without_creating_a_copy(uat_module, workspace, capsys):
+    # Disabled until MASTER_DATA_TABLES is derived from modules.production_sync.sync_policy.
     source = make_operational_db(workspace["tmp"] / "work" / "source.db")
+    source_before = sha256(source)
     uat = workspace["tmp"] / "work" / "uat.db"
-    assert uat_module.main(["--init", "--source", str(source), "--db", str(uat)]) == 0
-    assert count_rows(uat, "projects") == 1  # master table preserved
-    assert count_rows(uat, "import_files") == 0  # operational table wiped
-    assert count_rows(source, "import_files") == 1
+    assert uat_module.main(["--init", "--source", str(source), "--db", str(uat)]) == guard.EXIT_REFUSED
+    assert "DISABLED:" in capsys.readouterr().err
+    assert not uat.exists()
+    assert sha256(source) == source_before
+    assert not (uat.parent / "backups").exists()
     assert_decoys_untouched(workspace)
 
 
@@ -504,25 +507,104 @@ def test_uat_refuses_source_or_live_db_as_target(uat_module, workspace):
     assert_decoys_untouched(workspace)
 
 
-def test_uat_reset_requires_confirm_and_backs_up_the_old_copy(uat_module, workspace):
+def test_uat_reset_refuses_even_with_confirm_without_backup(uat_module, workspace, capsys):
+    # Disabled until MASTER_DATA_TABLES is derived from modules.production_sync.sync_policy.
     source = make_operational_db(workspace["tmp"] / "work" / "source.db")
+    source_before = sha256(source)
     uat = make_operational_db(workspace["tmp"] / "work" / "uat.db")
     before = sha256(uat)
     assert uat_module.main(["--reset", "--source", str(source), "--db", str(uat)]) == guard.EXIT_REFUSED
+    assert "DISABLED:" in capsys.readouterr().err
     assert sha256(uat) == before
-    assert uat_module.main(["--reset", "--source", str(source), "--db", str(uat), "--confirm"]) == 0
-    assert count_rows(uat, "import_files") == 0
-    backups = list((uat.parent / "backups").glob("pre_migration_uat_reset_*.db"))
-    assert len(backups) == 1 and count_rows(backups[0], "import_files") == 1
+    assert sha256(source) == source_before
+    assert uat_module.main(["--reset", "--source", str(source), "--db", str(uat), "--confirm"]) == guard.EXIT_REFUSED
+    assert "DISABLED:" in capsys.readouterr().err
+    assert sha256(uat) == before
+    assert sha256(source) == source_before
+    assert not (uat.parent / "backups").exists()
+    assert_decoys_untouched(workspace)
+
+
+def _file_state(folder):
+    return {p.name: (sha256(p), p.stat().st_mtime_ns) if p.is_file() else None
+            for p in folder.iterdir()}
+
+
+def test_disabled_preparation_refuses_confirmed_writes_and_sync(uat_module, workspace, capsys):
+    clean = importlib.import_module("scripts.prepare_clean_production_database")
+    target = workspace["target"]
+    source = make_operational_db(target.parent / "source.db")
+    bundle = target.parent / "bundle.db"
+    backups = target.parent / "backups"
+    before = _file_state(target.parent)
+
+    with pytest.raises(guard.UnsafeTargetError, match="DISABLED:"):
+        uat_module.reset_uat_database(target, source, confirm=True, backups_dir=backups)
+    with pytest.raises(guard.UnsafeTargetError, match="DISABLED:"):
+        clean.prepare_clean_production_db(target, confirm=True, backups_dir=backups, sync_targets=[bundle])
+    for flag in ("--confirm", "--confirm-live", "--i-understand-this-destroys-data"):
+        assert clean.main(["--db", str(target), flag, "--backups-dir", str(backups),
+                           "--sync-target", str(bundle)]) == guard.EXIT_REFUSED
+        assert "[REFUSED] DISABLED:" in capsys.readouterr().err
+    assert _file_state(target.parent) == before
     assert_decoys_untouched(workspace)
 
 
 def test_uat_status_is_read_only_and_keeps_its_api(uat_module, workspace):
     uat = make_operational_db(workspace["tmp"] / "work" / "uat.db")
-    before = sha256(uat)
+    before = _file_state(uat.parent)
     assert uat_module.status_uat(uat) is False  # operational rows present
-    assert sha256(uat) == before
+    assert _file_state(uat.parent) == before
     assert uat_module.status_uat() is False  # default UAT file missing
+    assert not uat_module.UAT_DB.exists()
+    missing = uat.parent / "absent.db"
+    assert uat_module.main(["--status", "--db", str(missing)]) == 0
+    assert _file_state(uat.parent) == before
+    assert_decoys_untouched(workspace)
+
+
+def test_uat_status_on_closed_wal_copy_cannot_write_or_create_sidecars(uat_module, tmp_path, monkeypatch):
+    folder = tmp_path / "offline"
+    folder.mkdir()
+    uat = folder / "closed #1%.db"
+    conn = sqlite3.connect(uat)
+    try:
+        assert conn.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        conn.execute("CREATE TABLE import_files (id INTEGER PRIMARY KEY)")
+        conn.commit()
+    finally:
+        conn.close()
+    before = _file_state(folder)
+    assert set(before) == {uat.name}
+
+    connect = sqlite3.connect
+
+    def verify_read_only(*args, **kwargs):
+        db = connect(*args, **kwargs)
+        # Verify SQLite itself refuses writes, even if a future status query tries one.
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            db.execute("CREATE TABLE write_probe (id INTEGER)")
+        return db
+
+    monkeypatch.setattr(uat_module.sqlite3, "connect", verify_read_only)
+    assert uat_module.status_uat(uat) is True
+    assert uat_module.main(["--status", "--db", str(uat)]) == 0
+    assert _file_state(folder) == before
+
+
+def test_uat_status_refuses_incomplete_wal_copy_without_touching_it(uat_module, tmp_path):
+    uat = tmp_path / "busy.db"
+    writer = sqlite3.connect(uat)
+    try:
+        assert writer.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        writer.execute("CREATE TABLE import_files (id INTEGER PRIMARY KEY)")
+        writer.commit()
+        assert Path(f"{uat}-wal").is_file()
+        before = _file_state(tmp_path)
+        assert uat_module.status_uat(uat) is False
+        assert _file_state(tmp_path) == before
+    finally:
+        writer.close()
 
 
 # ----------------------------------------------------------------------------
