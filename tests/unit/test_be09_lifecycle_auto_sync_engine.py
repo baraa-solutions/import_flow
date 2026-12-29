@@ -480,4 +480,326 @@ def test_f32_29_no_nonexistent_model_columns_in_sync_engine():
     assert missing == [], f"Nonexistent columns referenced: {missing}"
 
 
+def test_f32_19_step_08_coo_never_uses_pickup_address(db_session):
+    """F32:19: STEP_08_COO must never expose imp.pickup_address as country_of_origin."""
+    imp = db_session.query(ImportFile).filter_by(import_file_id=1).first()
+    imp.pickup_address = "123 Factory St, Milan"
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+    details = snaps["STEP_08_COO"].event_details_json
+
+    assert details["country_of_origin"] is None
+    assert details["country_of_origin_source"] == "UNKNOWN"
+    assert "123 Factory St, Milan" not in details.values()
+
+
+def test_f32_19_step_08_coo_uses_active_coo_session_country_of_origin(db_session):
+    """F32:19: STEP_08_COO reads country_of_origin from the active COO review session."""
+    from modules.import_documentation.model import CertificateOfOriginReviewSession
+
+    imp = db_session.query(ImportFile).filter_by(import_file_id=1).first()
+    imp.pickup_address = "123 Factory St, Milan"
+    db_session.add(
+        CertificateOfOriginReviewSession(
+            coo_review_code="COO-F32-19-01",
+            import_file_id=1,
+            exporter_name="Milan Exports SRL",
+            importer_name="Sorour Logistics Co.",
+            country_of_origin="  Italy  ",
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+    details = snaps["STEP_08_COO"].event_details_json
+
+    assert details["country_of_origin"] == "Italy"
+    assert details["country_of_origin_source"] == "COO_SESSION"
+
+
+def test_f32_19_step_08_coo_falls_back_to_coo_items_when_session_origin_blank(db_session):
+    """F32:19: When session country_of_origin is blank, join distinct active item codes deterministically."""
+    from modules.import_documentation.model import (
+        CertificateOfOriginReviewSession,
+        CooCertificateItem,
+    )
+
+    imp = db_session.query(ImportFile).filter_by(import_file_id=1).first()
+    imp.pickup_address = "123 Factory St, Milan"
+    coo_session = CertificateOfOriginReviewSession(
+        coo_review_code="COO-F32-19-02",
+        import_file_id=1,
+        exporter_name="EU Hub GmbH",
+        importer_name="Sorour Logistics Co.",
+        country_of_origin="   ",
+        is_active=True,
+    )
+    db_session.add(coo_session)
+    db_session.flush()
+
+    db_session.add_all([
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="it",
+            inclusion_status="INCLUDED",
+            line_preferential_status="PREFERENTIAL",
+            is_active=True,
+        ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="DE",
+            inclusion_status="INCLUDED",
+            line_preferential_status="PREFERENTIAL",
+            is_active=True,
+        ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="IT",
+            inclusion_status="INCLUDED",
+            line_preferential_status="PREFERENTIAL",
+            is_active=True,
+        ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="  ",
+            inclusion_status="INCLUDED",
+            line_preferential_status="UNDETERMINED",
+            is_active=True,
+        ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code=None,
+            inclusion_status="NOT_MENTIONED",
+            line_preferential_status="UNDETERMINED",
+            is_active=True,
+        ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="FR",
+            inclusion_status="INCLUDED",
+            line_preferential_status="PREFERENTIAL",
+            is_active=False,
+        ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="ES",
+            inclusion_status="EXPLICITLY_EXCLUDED",
+            line_preferential_status="NON_PREFERENTIAL",
+            is_active=True,
+        ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="PT",
+            inclusion_status="NOT_MENTIONED",
+            line_preferential_status="UNDETERMINED",
+            is_active=True,
+        ),
+    ])
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+    details = snaps["STEP_08_COO"].event_details_json
+
+    assert details["country_of_origin"] == "DE, IT"
+    assert details["country_of_origin_source"] == "COO_ITEMS"
+
+
+def test_f32_19_step_08_coo_ignores_inactive_coo_session(db_session):
+    """F32:19: Soft-deleted/inactive COO sessions must be ignored."""
+    from modules.import_documentation.model import (
+        CertificateOfOriginReviewSession,
+        CooCertificateItem,
+    )
+
+    imp = db_session.query(ImportFile).filter_by(import_file_id=1).first()
+    imp.pickup_address = "123 Factory St, Milan"
+    coo_session = CertificateOfOriginReviewSession(
+        coo_review_code="COO-F32-19-03",
+        import_file_id=1,
+        exporter_name="Old Exporter",
+        importer_name="Sorour Logistics Co.",
+        country_of_origin="Germany",
+        is_active=False,
+    )
+    db_session.add(coo_session)
+    db_session.flush()
+    db_session.add(
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="DE",
+            inclusion_status="INCLUDED",
+            line_preferential_status="PREFERENTIAL",
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+    details = snaps["STEP_08_COO"].event_details_json
+
+    assert details["country_of_origin"] is None
+    assert details["country_of_origin_source"] == "UNKNOWN"
+
+
+def test_f32_19_step_08_coo_prefers_latest_active_session(db_session):
+    """F32:19: Latest active COO review session wins deterministically by coo_review_id DESC."""
+    from modules.import_documentation.model import CertificateOfOriginReviewSession
+
+    db_session.add(
+        CertificateOfOriginReviewSession(
+            coo_review_code="COO-F32-19-04A",
+            import_file_id=1,
+            exporter_name="Spain Co",
+            importer_name="Sorour Logistics Co.",
+            country_of_origin="Spain",
+            is_active=True,
+        )
+    )
+    db_session.flush()
+    db_session.add(
+        CertificateOfOriginReviewSession(
+            coo_review_code="COO-F32-19-04B",
+            import_file_id=1,
+            exporter_name="France Co",
+            importer_name="Sorour Logistics Co.",
+            country_of_origin="France",
+            is_active=True,
+        )
+    )
+    db_session.flush()
+    db_session.add(
+        CertificateOfOriginReviewSession(
+            coo_review_code="COO-F32-19-04C",
+            import_file_id=1,
+            exporter_name="Japan Co",
+            importer_name="Sorour Logistics Co.",
+            country_of_origin="Japan",
+            is_active=False,
+        )
+    )
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+    details = snaps["STEP_08_COO"].event_details_json
+
+    assert details["country_of_origin"] == "France"
+    assert details["country_of_origin_source"] == "COO_SESSION"
+
+
+def test_f32_19_step_08_coo_blank_session_without_items_returns_unknown(db_session):
+    """F32:19: Active COO session with blank origin and no item codes returns None / UNKNOWN."""
+    from modules.import_documentation.model import CertificateOfOriginReviewSession
+
+    db_session.add(
+        CertificateOfOriginReviewSession(
+            coo_review_code="COO-F32-19-05",
+            import_file_id=1,
+            exporter_name="Unknown Exporter",
+            importer_name="Sorour Logistics Co.",
+            country_of_origin="",
+            is_active=True,
+        )
+    )
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+    details = snaps["STEP_08_COO"].event_details_json
+
+    assert details["country_of_origin"] is None
+    assert details["country_of_origin_source"] == "UNKNOWN"
+
+
+def test_f32_19_no_pickup_address_or_exporter_country_in_sync_engine():
+    """F32:19: sync_engine.py must not use pickup_address or foreign_exporter_country."""
+    from pathlib import Path
+
+    sync_path = Path(__file__).resolve().parents[2] / "modules" / "lifecycle_board" / "sync_engine.py"
+    src = sync_path.read_text(encoding="utf-8")
+    assert "pickup_address" not in src
+    assert "foreign_exporter_country" not in src
+
+
+def test_f32_19_resolve_stage_details_default_coo_origin_returns_unknown(db_session):
+    """F32:19: Direct call to _resolve_stage_details for STEP_08_COO defaults to None / UNKNOWN."""
+    imp = db_session.query(ImportFile).filter_by(import_file_id=1).first()
+    imp.pickup_address = "123 Factory St, Milan"
+    _, _, _, details, _ = LifecycleAutoSyncEngine._resolve_stage_details(
+        stage_code="STEP_08_COO",
+        imp=imp,
+        act=None,
+        clearance=None,
+        booking=None,
+        bdoc=None,
+        warehouse=None,
+        settlement=None,
+        closure=None,
+        running_planned_date=datetime(2026, 10, 1),
+    )
+    assert details["country_of_origin"] is None
+    assert details["country_of_origin_source"] == "UNKNOWN"
+
+
+def test_f32_19_resolve_coo_origin_propagates_db_errors():
+    """F32:19: _resolve_coo_origin must not swallow DB or programming errors."""
+    from unittest.mock import MagicMock
+    from sqlalchemy.exc import OperationalError
+
+    broken_db = MagicMock()
+    broken_db.query.side_effect = OperationalError("SELECT 1", {}, Exception("db down"))
+
+    with pytest.raises(OperationalError):
+        LifecycleAutoSyncEngine._resolve_coo_origin(broken_db, import_file_id=1)
+
+
+def test_f32_19_step_08_coo_only_excluded_and_not_mentioned_items_return_unknown(db_session):
+    """F32:19: When all active COO items are EXPLICITLY_EXCLUDED or NOT_MENTIONED, origin stays UNKNOWN."""
+    from modules.import_documentation.model import (
+        CertificateOfOriginReviewSession,
+        CooCertificateItem,
+    )
+
+    coo_session = CertificateOfOriginReviewSession(
+        coo_review_code="COO-F32-19-06",
+        import_file_id=1,
+        exporter_name="Mixed Origin Co",
+        importer_name="Sorour Logistics Co.",
+        country_of_origin="",
+        is_active=True,
+    )
+    db_session.add(coo_session)
+    db_session.flush()
+    db_session.add_all([
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="CN",
+            inclusion_status="EXPLICITLY_EXCLUDED",
+            line_preferential_status="NON_PREFERENTIAL",
+            is_active=True,
+        ),
+        CooCertificateItem(
+            coo_review_id=coo_session.coo_review_id,
+            origin_country_code="TR",
+            inclusion_status="NOT_MENTIONED",
+            line_preferential_status="UNDETERMINED",
+            is_active=True,
+        ),
+    ])
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+    details = snaps["STEP_08_COO"].event_details_json
+
+    assert details["country_of_origin"] is None
+    assert details["country_of_origin_source"] == "UNKNOWN"
+
+
 
