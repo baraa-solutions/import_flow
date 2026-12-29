@@ -30,16 +30,17 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import Engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
-from database import migration_runner
+from database import merge_source_guard, migration_runner
 from database.database import Base, DB_PATH, engine as default_engine
 from database.master_data_sync_service import MasterDataSyncService
-from database.migration_runner import DbState, MigrationResult
+from database.migration_runner import DbState, DbStateReport, MigrationResult
 from utils.db_safety import (
     AUTO_PRE_UPGRADE_PREFIX,
     backups_dir_for,
     enter_maintenance_mode,
     same_file,
     select_prunable,
+    sha256_file,
     sqlite_online_backup,
     unique_backup_name,
     version_file_path,
@@ -288,6 +289,7 @@ class SchemaUpgradeService:
             "tables_added": [],
             "columns_added": [],
             "indexes_added": [],
+            "legacy_air_tables_dropped": [],
             "master_data_summary": {},
             "migration": None,
         }
@@ -320,10 +322,42 @@ class SchemaUpgradeService:
                 return cls._fail("preflight failed: connected database differs from DATABASE_PATH", result)
 
         # 0c. Preflight (read-only): where is this DB relative to the bundled migration scripts?
+        pending_empty_legacy_air_tables: Optional[List[str]] = None
         try:
             report = migration_runner.inspect_db_state(engine_to_use)
         except Exception as exc:  # unreadable / corrupt DB or broken script dir: write nothing
-            return cls._fail(f"preflight failed: cannot determine the database state ({type(exc).__name__}: {exc})", result)
+            # P0-UPGRADE: allow backup-first cleanup ONLY for the exact EMPTY legacy air-freight
+            # table pair on a backed SQLite file. check_merge_source remains strictly unmodified.
+            if (
+                isinstance(exc, RuntimeError)
+                and sqlite
+                and engine_file is not None
+                and "Legacy air freight layout" in str(exc)
+            ):
+                try:
+                    with engine_to_use.connect() as conn:
+                        legacy = merge_source_guard.inspect_empty_legacy_air_freight_layout(conn)
+                except Exception as legacy_exc:
+                    logger.warning("Legacy air freight layout inspection failed: %s", legacy_exc)
+                    legacy = None
+                if legacy is not None:
+                    from_rev = str(legacy["from_revision"])
+                    try:
+                        script = migration_runner._script_directory()
+                        head_rev = migration_runner._single_head(script)
+                        resolved = script.get_revision(from_rev) if from_rev else None
+                        known = resolved is not None and resolved.revision == from_rev
+                    except Exception:
+                        known = False
+                        head_rev = None
+                    if known and head_rev and from_rev != head_rev:
+                        report = DbStateReport(DbState.BEHIND, from_rev, head_rev)
+                        pending_empty_legacy_air_tables = list(legacy["tables"])
+            if pending_empty_legacy_air_tables is None:
+                return cls._fail(
+                    f"preflight failed: cannot determine the database state ({type(exc).__name__}: {exc})",
+                    result,
+                )
         if report.state == DbState.UNKNOWN:
             # R10: a newer (or foreign) schema. No snapshot, no DDL, no master data, no version write.
             result["migration"] = cls._migration_dict(
@@ -386,6 +420,59 @@ class SchemaUpgradeService:
                 return cls._fail(f"pre-migration backup failed ({type(exc).__name__}: {exc})", result)
         migration = MigrationResult(report.state, "none", report.current_revision, report.current_revision, backup_file)
         result["migration"] = cls._migration_dict(migration)
+
+        # 2b. P0-UPGRADE: ONLY after verified backup + receipt exist, drop the exact EMPTY legacy
+        #     air-freight table pair inside one atomic transaction (BEGIN IMMEDIATE on SQLite),
+        #     then re-verify through the unmodified check_merge_source guard before Alembic runs.
+        if pending_empty_legacy_air_tables is not None:
+            if backup is None:
+                return cls._fail(
+                    "legacy air freight cleanup refused: verified pre-migration backup is required",
+                    result,
+                )
+            # Re-verify backup file, receipt, integrity flag, revision match, and sha256 right before DDL.
+            try:
+                receipt_path = backup.path.with_suffix(".db.json")
+                if not backup.path.is_file() or not receipt_path.is_file():
+                    raise RuntimeError("backup file or receipt missing immediately before legacy cleanup")
+                receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+                if (
+                    receipt.get("backup") != backup.path.name
+                    or receipt.get("integrity") != "ok"
+                    or receipt.get("from_revision") != report.current_revision
+                    or receipt.get("to_revision") != report.head_revision
+                    or receipt.get("sha256") != backup.sha256
+                    or sha256_file(backup.path) != backup.sha256
+                ):
+                    raise RuntimeError("pre-migration backup receipt or checksum mismatch before legacy cleanup")
+            except Exception as exc:
+                return cls._fail(
+                    f"legacy air freight cleanup refused: backup verification failed ({type(exc).__name__}: {exc})",
+                    result,
+                )
+            try:
+                # Use connect() (not begin()) so drop_empty_legacy_air_freight_tables controls
+                # BEGIN IMMEDIATE / COMMIT / ROLLBACK directly on SQLite without autocommit.
+                with engine_to_use.connect() as conn:
+                    dropped = merge_source_guard.drop_empty_legacy_air_freight_tables(conn)
+                result["legacy_air_tables_dropped"] = dropped
+                logger.warning(
+                    "Dropped EMPTY legacy air freight tables %s after verified backup %s (sha256=%s).",
+                    dropped, backup.path.name, backup.sha256,
+                )
+                post_drop_report = migration_runner.inspect_db_state(engine_to_use)
+                if post_drop_report.state != DbState.BEHIND or post_drop_report.current_revision != report.current_revision:
+                    return cls._fail(
+                        f"legacy air freight cleanup post-check failed: unexpected state "
+                        f"{post_drop_report.state.value} at {post_drop_report.current_revision}",
+                        result,
+                    )
+            except Exception as exc:
+                return cls._fail(
+                    f"legacy air freight cleanup failed ({type(exc).__name__}: {exc}); "
+                    f"backup: {backup_file or 'none'}",
+                    result,
+                )
 
         # 3. Behind: apply the bundled revisions. A failure is never auto-restored (R8).
         if report.state == DbState.BEHIND:
