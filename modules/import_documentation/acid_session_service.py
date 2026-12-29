@@ -162,6 +162,45 @@ def enrich_acid_response(db: Session, item: AcidRegistrationSession, import_file
 
 
 
+def _sync_acid_to_import_file(
+    db: Session,
+    db_item: AcidRegistrationSession,
+) -> Optional[ImportFile]:
+    """
+    Synchronizes an issued 19-digit ACID number and its dates / execution days onto
+    the linked active ImportFile inside the caller's transaction (F32:24 / BE03-T06).
+
+    Raises HTTP 409 DOC_ACID_CONFLICT before commit if the ImportFile already carries
+    a different 19-digit ACID number. Never commits; the caller owns the single atomic
+    transaction covering both AcidRegistrationSession and ImportFile.
+    """
+    if not db_item.import_file_id:
+        return None
+
+    acid_num = (db_item.acid_number or "").strip()
+    if not (len(acid_num) == 19 and acid_num.isdigit() and acid_num.upper() != "PENDING"):
+        return None
+
+    imp = _get_active_import_file(db, db_item.import_file_id)
+    if not imp:
+        return None
+
+    _check_acid_conflict(db, db_item.import_file_id, acid_num)
+
+    imp.acid_number = acid_num
+    if db_item.requested_date:
+        imp.acid_request_date = db_item.requested_date
+    if db_item.generated_date:
+        imp.acid_issue_date = db_item.generated_date
+    elif db_item.requested_date and not imp.acid_issue_date:
+        imp.acid_issue_date = db_item.requested_date
+    if db_item.expiry_date:
+        imp.acid_expiry_date = db_item.expiry_date
+    if db_item.execution_days is not None:
+        imp.acid_execution_days = db_item.execution_days
+    return imp
+
+
 def _handle_acid_verification_workflow(
     db: Session,
     db_item: AcidRegistrationSession,
@@ -169,46 +208,23 @@ def _handle_acid_verification_workflow(
     previous_ref: Optional[str] = None,
 ) -> None:
     """
-    Central business engine workflow triggered whenever an ACID Registration Session
+    Post-commit follow-up workflow triggered whenever an ACID Registration Session
     is saved or updated with an issued 19-digit ACID number and verified (DC-01 / BP-014):
-    1. Synchronizes ACID details into linked ImportFile (number, dates, execution days).
-    2. Advances ImportFile lifecycle step from STEP_05 to STEP_06 (Booking & Carrier Space Allocation).
-    3. Auto-completes prior pending SmartTasks for extracting ACID registration.
-    4. Dispatches new SmartTask for Logistics Officer to proceed with Freight Booking (BK-01 / STEP_06).
-    5. Emits SystemNotification for LOGISTICS_OFFICER & ALL.
+    1. Advances ImportFile lifecycle step from STEP_05 to STEP_06 (Booking & Carrier Space Allocation).
+    2. Auto-completes prior pending SmartTasks for extracting ACID registration.
+    3. Dispatches new SmartTask for Logistics Officer to proceed with Freight Booking (BK-01 / STEP_06).
+    4. Emits SystemNotification for LOGISTICS_OFFICER & ALL.
 
-    Runs after the session commit: every step is a best-effort follow-up that commits its own work (DOC-11).
-    BE03-T09: Follow-ups 2-5 only fire on transition into the issued state (was not issued before, or reference number changed).
+    ImportFile ACID field synchronization runs atomically inside the session save transaction
+    before commit (F32:24 / BE03-T06). Every remaining step here is a best-effort follow-up
+    that commits its own work after the main commit (DOC-11), preserving payment-gate hold recording.
+    BE03-T09: Follow-ups only fire on transition into the issued state (was not issued before, or reference number changed).
     """
     if not db_item.import_file_id:
         return
 
     acid_num = (db_item.acid_number or "").strip()
     is_issued_acid = len(acid_num) == 19 and acid_num.isdigit() and acid_num.upper() != "PENDING"
-
-    imp = _get_active_import_file(db, db_item.import_file_id)
-    if not imp:
-        return
-    file_id = imp.import_file_id
-
-    # 1. Synchronize to ImportFile
-    if is_issued_acid:
-        _check_acid_conflict(db, db_item.import_file_id, acid_num)
-
-        def _sync_file() -> None:
-            imp.acid_number = acid_num
-            if db_item.requested_date:
-                imp.acid_request_date = db_item.requested_date
-            if db_item.generated_date:
-                imp.acid_issue_date = db_item.generated_date
-            elif db_item.requested_date and not imp.acid_issue_date:
-                imp.acid_issue_date = db_item.requested_date
-            if db_item.expiry_date:
-                imp.acid_expiry_date = db_item.expiry_date
-            if db_item.execution_days is not None:
-                imp.acid_execution_days = db_item.execution_days
-
-        _commit_follow_up(db, _sync_file, "ACID import file sync")
 
     # Only advance lifecycle and dispatch next tasks if it's verified/issued (BE03-T06)
     if not (is_issued_acid and db_item.status in ["Verified", "Discrepancy_Accepted"]):
@@ -221,9 +237,10 @@ def _handle_acid_verification_workflow(
     if prev_was_issued and prev_num == acid_num:
         return
 
-    imp = _get_active_import_file(db, file_id)
+    imp = _get_active_import_file(db, db_item.import_file_id)
     if not imp:
         return
+    file_id = imp.import_file_id
     file_code = imp.import_file_code or imp.custom_file_number or f"IMP-{imp.import_file_id}"
     acid_id = db_item.acid_id
     expiry_date = db_item.expiry_date
@@ -452,36 +469,45 @@ def create_acid_session_service(
             update_data = schema.model_dump(exclude_unset=True)
             for f in repo._SERVER_OWNED_ACID_FIELDS:
                 update_data.pop(f, None)
-            for k, v in update_data.items():
-                if hasattr(existing, k) and v is not None:
-                    setattr(existing, k, v)
-            if user is not None:
-                existing.updated_by = user
-            if hasattr(existing, "set_updated_info"):
-                existing.set_updated_info()
-            _apply_acid_derived_fields(existing)
-
-            db.commit()
+            try:
+                for k, v in update_data.items():
+                    if hasattr(existing, k) and v is not None:
+                        setattr(existing, k, v)
+                if user is not None:
+                    existing.updated_by = user
+                if hasattr(existing, "set_updated_info"):
+                    existing.set_updated_info()
+                _apply_acid_derived_fields(existing)
+                _sync_acid_to_import_file(db, existing)
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
             db.refresh(existing)
 
-            # Trigger ACID verification and synchronization workflow
+            # Trigger post-commit ACID verification follow-ups (lifecycle, smart tasks, notification)
             _handle_acid_verification_workflow(db, existing, previous_status=prev_status, previous_ref=prev_ref)
             return enrich_acid_response(db, existing)
 
-    db_item = repo.create_acid_session(db, schema, commit=False, user=user)
+    try:
+        db_item = repo.create_acid_session(db, schema, commit=False, user=user)
 
-    # DOC-15: no expiry sent -> issue (or request) date + ACID_DEFAULT_VALIDITY_DAYS, the same default the tracker
-    # uses. The column is NOT NULL, so "leave it null" needs a schema change (deferred); never "today" any more.
-    if schema.expiry_date is None:
-        base = db_item.generated_date or db_item.requested_date or date.today()
-        default_expiry = base + timedelta(days=ACID_DEFAULT_VALIDITY_DAYS)
-        if db_item.expiry_date != default_expiry:
-            db_item.expiry_date = default_expiry
-    _apply_acid_derived_fields(db_item)
-    db.commit()
+        # DOC-15: no expiry sent -> issue (or request) date + ACID_DEFAULT_VALIDITY_DAYS, the same default the tracker
+        # uses. The column is NOT NULL, so "leave it null" needs a schema change (deferred); never "today" any more.
+        if schema.expiry_date is None:
+            base = db_item.generated_date or db_item.requested_date or date.today()
+            default_expiry = base + timedelta(days=ACID_DEFAULT_VALIDITY_DAYS)
+            if db_item.expiry_date != default_expiry:
+                db_item.expiry_date = default_expiry
+        _apply_acid_derived_fields(db_item)
+        _sync_acid_to_import_file(db, db_item)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(db_item)
 
-    # Trigger ACID verification and synchronization workflow
+    # Trigger post-commit ACID verification follow-ups (lifecycle, smart tasks, notification)
     _handle_acid_verification_workflow(db, db_item, previous_status=None, previous_ref=None)
 
     return enrich_acid_response(db, db_item)
@@ -548,13 +574,17 @@ def update_acid_session_service(
         else:
             payload_data["requested_date"] = date.today()
 
-    updated = repo.update_acid_session(db, db_item, payload_data, commit=False, user=user)
-
-    _apply_acid_derived_fields(updated)
-    db.commit()
+    try:
+        updated = repo.update_acid_session(db, db_item, payload_data, commit=False, user=user)
+        _apply_acid_derived_fields(updated)
+        _sync_acid_to_import_file(db, updated)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(updated)
 
-    # Trigger ACID verification and synchronization workflow
+    # Trigger post-commit ACID verification follow-ups (lifecycle, smart tasks, notification)
     _handle_acid_verification_workflow(db, updated, previous_status=prev_status, previous_ref=prev_ref)
 
     return enrich_acid_response(db, updated)
