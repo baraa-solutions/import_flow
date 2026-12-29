@@ -179,8 +179,8 @@ def create_warehouse_receiving_service(
     # Core sync, committed together with the GRN: file stage, inland bookings, demurrage port-storage clock.
     imp_file.current_module = "Phase 8 - Warehouse Receiving & Quality Control"
     imp_file.inland_transport_status = "ARRIVED"
-    if not imp_file.inland_actual_arrival_date:
-        imp_file.inland_actual_arrival_date = arrival_dt
+    # OWN-08: warehouse_receiving (GRN) is the authoritative source for warehouse arrival.
+    imp_file.inland_actual_arrival_date = arrival_dt
 
     active_bookings = db.query(InlandTransportBooking).filter(
         InlandTransportBooking.import_file_id == schema.import_file_id,

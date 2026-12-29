@@ -683,11 +683,6 @@ def get_comprehensive_shipment_dossier_service(
     inland_carrier = (inland.carrier_name if inland else None) or imp.inland_carrier_name
     inland_truck = (inland.truck_plate_number if inland else None) or imp.inland_truck_plate_no
     inland_driver = (inland.driver_name if inland else None) or imp.inland_driver_name
-    inland_arrival_str = (
-        inland.actual_arrival_at.isoformat()
-        if inland and inland.actual_arrival_at
-        else (imp.inland_actual_arrival_date.isoformat() if imp.inland_actual_arrival_date else None)
-    )
 
     # 5. Warehouse Receiving Record (active GRNs only, FC-08)
     grns = repo.active_grns(db, import_file_id)
@@ -697,6 +692,14 @@ def get_comprehensive_shipment_dossier_service(
     wh_acc_qty = int(wh.total_accepted_qty or 0) if wh else 0
     wh_short_qty = int(wh.total_shortage_qty or 0) if wh else 0
     wh_dam_qty = int(wh.total_damaged_qty or 0) if wh else 0
+
+    # OWN-08: warehouse_receiving (GRN) is the authoritative source of warehouse arrival.
+    inland_arrival_dt = (
+        (wh.arrival_datetime if wh and wh.arrival_datetime else None)
+        or imp.inland_actual_arrival_date
+        or (inland.actual_arrival_at if inland and inland.actual_arrival_at else None)
+    )
+    inland_arrival_str = inland_arrival_dt.isoformat() if inland_arrival_dt else None
 
     # 6. Landed Cost Settlement Record
     settlement = repo.latest_active_settlement(db, import_file_id)
@@ -1313,14 +1316,22 @@ def get_comprehensive_shipment_dossier_service(
 
     if imp.required_eta:
         req_eta_str = str(imp.required_eta)
-        act_arrival_str = imp.inland_actual_arrival_date.date().isoformat() if imp.inland_actual_arrival_date else (
-            imp.inland_expected_arrival_date.date().isoformat() if imp.inland_expected_arrival_date else None
+        vessel_tracking = (
+            db.query(ShipmentVesselTracking)
+            .filter(
+                ShipmentVesselTracking.import_file_id == import_file_id,
+                ShipmentVesselTracking.is_active == True,
+            )
+            .first()
         )
-        drift = None
-        if imp.inland_actual_arrival_date:
-            drift = (imp.inland_actual_arrival_date.date() - imp.required_eta).days
-        elif imp.inland_expected_arrival_date:
-            drift = (imp.inland_expected_arrival_date.date() - imp.required_eta).days
+        port_arrival_raw = (
+            (clearance.port_arrival_date if clearance and clearance.port_arrival_date else None)
+            or (vessel_tracking.actual_arrival if vessel_tracking and vessel_tracking.actual_arrival else None)
+            or (booking.ata if booking and booking.ata else None)
+        )
+        port_arrival_date = _to_date(port_arrival_raw)
+        act_arrival_str = port_arrival_date.isoformat() if port_arrival_date is not None else None
+        drift = (port_arrival_date - imp.required_eta).days if port_arrival_date is not None else None
 
         if not eta_revisions_log:
             eta_revisions_log.append({

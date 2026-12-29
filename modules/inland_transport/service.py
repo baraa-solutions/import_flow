@@ -490,8 +490,20 @@ def record_warehouse_arrival_service(
     # Sync ImportFile
     imp_file = db.query(ImportFile).filter(ImportFile.import_file_id == booking.import_file_id).first()
     if imp_file:
+        from modules.warehouse_receiving.model import WarehouseReceivingRecord
+        existing_grn = (
+            db.query(WarehouseReceivingRecord.receiving_id)
+            .filter(
+                WarehouseReceivingRecord.import_file_id == booking.import_file_id,
+                WarehouseReceivingRecord.is_active == True,
+                WarehouseReceivingRecord.arrival_datetime.isnot(None),
+            )
+            .first()
+        )
         imp_file.inland_transport_status = "ARRIVED"
-        imp_file.inland_actual_arrival_date = payload.actual_arrival_at
+        # OWN-08: Once a GRN exists, warehouse_receiving owns inland_actual_arrival_date.
+        if not existing_grn:
+            imp_file.inland_actual_arrival_date = payload.actual_arrival_at
         sync_file_inland_fields(db, imp_file)
         set_file_tracking(
             imp_file,
