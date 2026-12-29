@@ -683,11 +683,6 @@ def get_comprehensive_shipment_dossier_service(
     inland_carrier = (inland.carrier_name if inland else None) or imp.inland_carrier_name
     inland_truck = (inland.truck_plate_number if inland else None) or imp.inland_truck_plate_no
     inland_driver = (inland.driver_name if inland else None) or imp.inland_driver_name
-    inland_arrival_str = (
-        inland.actual_arrival_at.isoformat()
-        if inland and inland.actual_arrival_at
-        else (imp.inland_actual_arrival_date.isoformat() if imp.inland_actual_arrival_date else None)
-    )
 
     # 5. Warehouse Receiving Record (active GRNs only, FC-08)
     grns = repo.active_grns(db, import_file_id)
@@ -697,6 +692,14 @@ def get_comprehensive_shipment_dossier_service(
     wh_acc_qty = int(wh.total_accepted_qty or 0) if wh else 0
     wh_short_qty = int(wh.total_shortage_qty or 0) if wh else 0
     wh_dam_qty = int(wh.total_damaged_qty or 0) if wh else 0
+
+    # OWN-08: warehouse_receiving (GRN) is the authoritative source of warehouse arrival.
+    inland_arrival_dt = (
+        (wh.arrival_datetime if wh and wh.arrival_datetime else None)
+        or imp.inland_actual_arrival_date
+        or (inland.actual_arrival_at if inland and inland.actual_arrival_at else None)
+    )
+    inland_arrival_str = inland_arrival_dt.isoformat() if inland_arrival_dt else None
 
     # 6. Landed Cost Settlement Record
     settlement = repo.latest_active_settlement(db, import_file_id)
