@@ -9,8 +9,8 @@ Consolidates patterns previously duplicated across:
 """
 import re
 
-# Egyptian ACID number: 19-digit numeric string
-ACID_PATTERN = re.compile(r'\b(\d{19})\b')
+# Egyptian ACID number: 19-digit ASCII numeric string
+ACID_PATTERN = re.compile(r'\b(\d{19})\b', re.ASCII)
 
 # Egyptian Tax ID: 9-digit (with optional hyphens: XXX-XXX-XXX)
 EGYPTIAN_TAX_ID_PATTERN = re.compile(

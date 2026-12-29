@@ -199,6 +199,9 @@ def find_import_file_by_bl(db: Session, bl_number: str) -> Optional[ImportFile]:
     )
 
 
+AMBIGUOUS_ACID_REASON_PREFIX = "DOC_ACID_AMBIGUOUS:"
+
+
 def find_matching_import_file(
     db: Session,
     bl_number: Optional[str] = None,
@@ -243,7 +246,7 @@ def find_matching_import_file(
             if len(file_matches) == 1:
                 return file_matches[0], f"رقم القيد الجمركي ACID [{clean_acid}]"
             if len(file_matches) > 1:
-                return None, ""
+                return None, f"{AMBIGUOUS_ACID_REASON_PREFIX}{clean_acid}"
 
             # Also search in CustomsDeclarationDraft (exact normalized match, reject ambiguity)
             from modules.import_documentation.model import CustomsDeclarationDraft
@@ -273,7 +276,7 @@ def find_matching_import_file(
                 if file:
                     return file, f"رقم القيد الجمركي ACID [{clean_acid}]"
             elif len(decl_file_ids) > 1:
-                return None, ""
+                return None, f"{AMBIGUOUS_ACID_REASON_PREFIX}{clean_acid}"
 
     # 4. Purchase Order Number (PO)
     if po_number:

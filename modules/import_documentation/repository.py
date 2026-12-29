@@ -258,7 +258,13 @@ def update_acid_session(
         data.pop(field, None)
     if "acid_number" in data and data["acid_number"] is not None:
         from modules.common.acid_rules import normalize_acid_value
-        data["acid_number"] = normalize_acid_value(data["acid_number"]) or "PENDING"
+        norm_acid = normalize_acid_value(data["acid_number"])
+        if norm_acid:
+            data["acid_number"] = norm_acid
+        elif db_item.acid_number:
+            data.pop("acid_number", None)
+        else:
+            data["acid_number"] = "PENDING"
     # Defense-in-depth: do not overwrite NOT NULL fields with None
     if "expiry_date" in data and data["expiry_date"] is None:
         if db_item.expiry_date is not None:

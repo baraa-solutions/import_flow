@@ -528,3 +528,288 @@ def test_bank_link_lookup_emits_doc_acid_ambiguous(db_factory, monkeypatch):
         assert exc.value.detail.get("code") == "DOC_ACID_AMBIGUOUS"
     finally:
         db.close()
+
+
+# ---------------------------------------------------------------------------
+# 5. Review round 1 regressions (2 HIGH + 4 MEDIUM)
+# ---------------------------------------------------------------------------
+
+def test_r1_high1_restore_acid_session_rejects_duplicate_with_409(db_factory):
+    SessionLocal, _ = db_factory
+    db = SessionLocal()
+    try:
+        # Soft-deleted session with issued ACID
+        deleted = acid_session_service.create_acid_session_service(
+            db, _acid_create_schema(1, ASCII_ACID), user="tester"
+        )
+        acid_session_service.soft_delete_acid_session_service(db, deleted.acid_id, user="tester")
+
+        # Another active session takes the same ACID number
+        acid_session_service.create_acid_session_service(
+            db, _acid_create_schema(2, ASCII_ACID), user="tester"
+        )
+
+        # Restoring the deleted session MUST raise HTTP 409 DOC_ACID_CONFLICT, not 500 IntegrityError
+        with pytest.raises(HTTPException) as exc:
+            acid_session_service.restore_acid_session_service(db, deleted.acid_id, user="tester")
+        assert exc.value.status_code == 409
+        assert exc.value.detail.get("code") == "DOC_ACID_CONFLICT"
+        assert exc.value.detail.get("acid_number") == ASCII_ACID
+
+        # Also simulate concurrency race bypassing the pre-check (pre-check patched to no-op)
+        from unittest.mock import patch
+
+        with patch.object(acid_session_service, "validate_no_duplicate_acid_number", return_value=None):
+            with pytest.raises(HTTPException) as exc2:
+                acid_session_service.restore_acid_session_service(db, deleted.acid_id, user="tester")
+        assert exc2.value.status_code == 409
+        assert exc2.value.detail.get("code") == "DOC_ACID_CONFLICT"
+        assert exc2.value.detail.get("acid_number") == ASCII_ACID
+
+        # Confirm the soft-deleted row remains inactive after rollback
+        db.expire_all()
+        row = db.query(AcidRegistrationSession).filter_by(acid_id=deleted.acid_id).one()
+        assert row.is_active is False
+    finally:
+        db.close()
+
+
+def test_r1_high2_alembic_precheck_detects_normalized_duplicates(tmp_path):
+    db_path = tmp_path / "dup_acid_norm.db"
+    _create_minimal_acid_sessions_db(db_path, version_num=PREV_REV)
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute(
+            "INSERT INTO acid_registration_sessions (acid_code, acid_number, import_file_id, is_active) VALUES (?, ?, ?, 1)",
+            ("ACID-2026-AR1", ARABIC_INDIC_ACID, 1),
+        )
+        conn.execute(
+            "INSERT INTO acid_registration_sessions (acid_code, acid_number, import_file_id, is_active) VALUES (?, ?, ?, 1)",
+            ("ACID-2026-AS1", ASCII_ACID, 2),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    cfg = _make_alembic_cfg(db_path)
+    with pytest.raises(RuntimeError, match=r"duplicate active.*5281\*\*\*0014 \(x2\)"):
+        command.upgrade(cfg, MIGRATION_REV)
+
+    # Verify NO rows were modified or deleted
+    conn = sqlite3.connect(str(db_path))
+    try:
+        rows = conn.execute(
+            "SELECT acid_code, acid_number, is_active FROM acid_registration_sessions ORDER BY acid_code"
+        ).fetchall()
+        assert rows == [
+            ("ACID-2026-AR1", ARABIC_INDIC_ACID, 1),
+            ("ACID-2026-AS1", ASCII_ACID, 1),
+        ]
+    finally:
+        conn.close()
+
+
+def test_r1_medium3_upsert_integrity_error_reports_target_acid_not_pending(db_factory):
+    from unittest.mock import patch
+
+    SessionLocal, _ = db_factory
+    db = SessionLocal()
+    try:
+        # Existing PENDING session on import_file_id=1
+        pending = acid_session_service.create_acid_session_service(
+            db, _acid_create_schema(1, "PENDING"), user="tester"
+        )
+        assert pending.acid_number == "PENDING"
+
+        # Active session on import_file_id=2 owns ASCII_ACID
+        acid_session_service.create_acid_session_service(
+            db, _acid_create_schema(2, ASCII_ACID), user="tester"
+        )
+
+        # Force race: bypass Python pre-check so the DB partial unique index raises IntegrityError
+        with patch.object(acid_session_service, "validate_no_duplicate_acid_number", return_value=None):
+            with pytest.raises(HTTPException) as exc:
+                acid_session_service.create_acid_session_service(
+                    db, _acid_create_schema(1, ARABIC_INDIC_ACID), user="tester"
+                )
+        assert exc.value.status_code == 409
+        assert exc.value.detail.get("code") == "DOC_ACID_CONFLICT"
+        assert exc.value.detail.get("acid_number") == ASCII_ACID
+        assert exc.value.detail.get("current_acid_number") == ASCII_ACID
+    finally:
+        db.close()
+
+
+def test_r1_medium4_email_listener_surfaces_ambiguous_acid_and_extracts_unicode_hyphenated(db_factory):
+    from modules.smart_email_listener.model import InboundEmailLog
+    from modules.smart_email_listener.schemas import InboundEmailCreate
+    from modules.smart_email_listener.service import (
+        extract_arrival_notice_data,
+        process_inbound_email_service,
+    )
+
+    # 1. Extraction handles Arabic-Indic, Persian, and hyphenated/spaced ACIDs -> normalized ASCII
+    for raw_label in (
+        f"ACID: {ARABIC_INDIC_ACID}",
+        f"ACID: {PERSIAN_ACID}",
+        f"ACID: {HYPHENATED_ACID}",
+        f"رقم الـ ACID: ٥٢٨١٥-٣٤٣٩١ ٠٢٥٨١-٠٠١٤\nETA: 2026-06-01",
+    ):
+        extracted = extract_arrival_notice_data("Arrival Notice", raw_label)
+        assert extracted["acid_number"] == ASCII_ACID, f"Failed for {raw_label!r}: {extracted}"
+
+    # 2. Ambiguous ACID across two active ImportFiles emits DOC_ACID_AMBIGUOUS (not Unmatched_ACID)
+    SessionLocal, _ = db_factory
+    db = SessionLocal()
+    try:
+        f1 = db.query(ImportFile).filter_by(import_file_id=1).one()
+        f2 = db.query(ImportFile).filter_by(import_file_id=2).one()
+        f1.acid_number = ASCII_ACID
+        f2.acid_number = ASCII_ACID
+        db.commit()
+
+        res = process_inbound_email_service(
+            db,
+            InboundEmailCreate(
+                sender_email="ops@carrier.com",
+                subject="Arrival Notice",
+                body_text=f"Please arrange DO payment. ACID: {ARABIC_INDIC_ACID}",
+            ),
+            user="tester",
+        )
+        assert res.is_matched_file is False
+        log = db.query(InboundEmailLog).order_by(InboundEmailLog.email_id.desc()).first()
+        assert log is not None
+        assert log.msg_code == "DOC_ACID_AMBIGUOUS"
+        assert log.msg_params == {"acid_number": ASCII_ACID}
+        assert log.processing_status != "Unmatched_ACID"
+    finally:
+        db.close()
+
+
+def test_r1_medium5_preexisting_acid_paths_normalize_and_reject_non_ascii_regex():
+    from modules.cargox.validators import CargoXValidators
+    from modules.common.regex_patterns import ACID_PATTERN
+    from modules.smart_document_upload.service import _acid_or_400
+
+    # ACID_PATTERN must enforce ASCII digits only (reject Arabic-Indic/Persian/superscript unnormalized digits)
+    assert ACID_PATTERN.fullmatch(ASCII_ACID) is not None
+    assert ACID_PATTERN.fullmatch(ARABIC_INDIC_ACID) is None
+    assert ACID_PATTERN.fullmatch(PERSIAN_ACID) is None
+    assert ACID_PATTERN.fullmatch(ASCII_ACID[:-1] + "²") is None
+
+    # CargoX validator normalizes Arabic-Indic, Persian, and hyphenated ACIDs and rejects trailing garbage
+    assert CargoXValidators.validate_acid_number(ARABIC_INDIC_ACID) == ASCII_ACID
+    assert CargoXValidators.validate_acid_number(PERSIAN_ACID) == ASCII_ACID
+    assert CargoXValidators.validate_acid_number(HYPHENATED_ACID) == ASCII_ACID
+    with pytest.raises(HTTPException) as exc_cgx:
+        CargoXValidators.validate_acid_number(ASCII_ACID + "abc")
+    assert exc_cgx.value.status_code == 400
+
+    # Smart Document Upload _acid_or_400 normalizes valid forms and rejects invalid/superscript
+    assert _acid_or_400(ARABIC_INDIC_ACID) == ASCII_ACID
+    assert _acid_or_400(PERSIAN_ACID) == ASCII_ACID
+    assert _acid_or_400(HYPHENATED_ACID) == ASCII_ACID
+    with pytest.raises(HTTPException) as exc_sdu:
+        _acid_or_400(ASCII_ACID[:-1] + "²")
+    assert exc_sdu.value.status_code == 400
+
+
+def test_r1_medium5_import_file_lifecycle_normalizes_acid(db_factory):
+    from modules.import_files.import_file_lifecycle_service import (
+        create_import_file_service,
+        update_import_file_service,
+    )
+    from modules.import_files.schemas import ImportFileCreate, ImportFileUpdate
+    from modules.import_requirements.model import ImportRequirementAssessment
+
+    SessionLocal, _ = db_factory
+    db = SessionLocal()
+    try:
+        # Create with Arabic-Indic ACID -> stored normalized
+        created = create_import_file_service(
+            db,
+            ImportFileCreate(
+                custom_file_number="FILE-NORM-001",
+                company_name="Delta Industrial",
+                supplier_name="Shanghai Supplier",
+                shipment_mode="Sea FCL",
+                acid_number=ARABIC_INDIC_ACID,
+                initial_starting_step="STEP_01",
+            ),
+            current_user="tester",
+        )
+        assert created.acid_number == ASCII_ACID
+
+        # Create with placeholder preserves placeholder uppercased
+        created_pending = create_import_file_service(
+            db,
+            ImportFileCreate(
+                custom_file_number="FILE-NORM-002",
+                company_name="Delta Industrial",
+                supplier_name="Shanghai Supplier",
+                shipment_mode="Sea FCL",
+                acid_number="  pending  ",
+                initial_starting_step="STEP_01",
+            ),
+            current_user="tester",
+        )
+        assert created_pending.acid_number == "PENDING"
+
+        # Seed assessment with unnormalized ACID and update file with Persian/hyphenated ACID
+        db.add(
+            ImportRequirementAssessment(
+                assessment_code="ASS-NORM-1",
+                import_file_id=created_pending.import_file_id,
+                hs_code="8477100000",
+                acid_number="OLD",
+            )
+        )
+        db.commit()
+
+        updated = update_import_file_service(
+            db,
+            created_pending.import_file_id,
+            ImportFileUpdate(acid_number=PERSIAN_ACID, version=created_pending.version),
+            actor="tester",
+        )
+        assert updated.acid_number == ASCII_ACID
+
+        assessment = (
+            db.query(ImportRequirementAssessment)
+            .filter_by(import_file_id=created_pending.import_file_id)
+            .one()
+        )
+        assert assessment.acid_number == ASCII_ACID
+    finally:
+        db.close()
+
+
+def test_r1_medium6_update_acid_session_whitespace_does_not_overwrite_issued_acid(db_factory):
+    from modules.import_documentation import repository as doc_repo
+
+    SessionLocal, _ = db_factory
+    db = SessionLocal()
+    try:
+        created = acid_session_service.create_acid_session_service(
+            db, _acid_create_schema(1, ASCII_ACID), user="tester"
+        )
+        assert created.acid_number == ASCII_ACID
+
+        # Service layer rejects whitespace-only or empty acid_number (never overwrites with PENDING)
+        for blank in ("   ", ""):
+            with pytest.raises(HTTPException) as exc:
+                acid_session_service.update_acid_session_service(
+                    db, created.acid_id, AcidRegistrationUpdate(acid_number=blank), user="tester"
+                )
+            assert exc.value.status_code == 400
+
+        row = db.query(AcidRegistrationSession).filter_by(acid_id=created.acid_id).one()
+        assert row.acid_number == ASCII_ACID
+
+        # Repository layer defense-in-depth also does not clobber existing ACID with PENDING
+        doc_repo.update_acid_session(db, row, {"acid_number": "   "}, commit=True, user="tester")
+        db.refresh(row)
+        assert row.acid_number == ASCII_ACID
+    finally:
+        db.close()

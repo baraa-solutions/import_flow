@@ -15,6 +15,8 @@ Notes (OWN-02):
 
 from __future__ import annotations
 
+from collections import Counter
+import re
 from typing import Sequence, Union
 
 from alembic import op
@@ -34,6 +36,22 @@ WHERE_SQL = (
     "AND UPPER(TRIM(acid_number)) NOT IN ('', 'PENDING', 'REQUESTED', 'DRAFT')"
 )
 
+_ARABIC_INDIC_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_ACID_PENDING_VALUES = frozenset({"", "PENDING", "REQUESTED", "DRAFT"})
+
+
+def _normalize_acid_value(value: str | None) -> str:
+    """Self-contained mirror of normalize_acid_value so migration never breaks on app refactors."""
+    if value is None:
+        return ""
+    s = str(value).strip()
+    if not s:
+        return ""
+    upper = s.upper()
+    if upper in _ACID_PENDING_VALUES:
+        return upper
+    return re.sub(r"[\s\-–—]+", "", s.translate(_ARABIC_INDIC_MAP))
+
 
 def _mask_acid(value: str) -> str:
     s = (value or "").strip()
@@ -52,21 +70,29 @@ def upgrade() -> None:
     if INDEX_NAME in existing_indexes:
         return
 
-    # Fail loudly on existing active duplicate issued ACID numbers — never auto-fix or delete rows.
-    dups = bind.execute(
+    # Fail loudly on existing active duplicate issued ACID numbers (after normalization) —
+    # never auto-fix or delete rows.
+    rows = bind.execute(
         sa.text(
             f"""
-            SELECT acid_number, COUNT(*) AS cnt
+            SELECT acid_number
             FROM {TABLE_NAME}
             WHERE {WHERE_SQL}
-            GROUP BY acid_number
-            HAVING COUNT(*) > 1
-            ORDER BY cnt DESC, acid_number
             """
         )
     ).fetchall()
+    counts: Counter[str] = Counter()
+    for (raw_acid,) in rows:
+        norm = _normalize_acid_value(raw_acid)
+        if norm in _ACID_PENDING_VALUES:
+            continue
+        counts[norm] += 1
+    dups = sorted(
+        ((norm, cnt) for norm, cnt in counts.items() if cnt > 1),
+        key=lambda item: (-item[1], item[0]),
+    )
     if dups:
-        summary = ", ".join(f"{_mask_acid(r[0])} (x{r[1]})" for r in dups[:10])
+        summary = ", ".join(f"{_mask_acid(norm)} (x{cnt})" for norm, cnt in dups[:10])
         if len(dups) > 10:
             summary += f", ... (+{len(dups) - 10} more)"
         raise RuntimeError(
@@ -75,6 +101,10 @@ def upgrade() -> None:
             f"no rows were modified or deleted."
         )
 
+    # Note: SQLite lacks a native Arabic-Indic/Persian TRANSLATE() function, so raw SQL writes
+    # bypassing the application cannot be normalized inside the index expression itself.
+    # That gap is mitigated by the Python normalized pre-check above plus ORM/service-layer
+    # normalization (and UPPER/TRIM placeholder filtering in WHERE_SQL).
     op.create_index(
         INDEX_NAME,
         TABLE_NAME,

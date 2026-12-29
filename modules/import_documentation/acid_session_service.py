@@ -496,7 +496,10 @@ def create_acid_session_service(
             for f in repo._SERVER_OWNED_ACID_FIELDS:
                 update_data.pop(f, None)
             if "acid_number" in update_data and update_data["acid_number"] is not None:
-                update_data["acid_number"] = normalize_acid_value(update_data["acid_number"]) or "PENDING"
+                target_acid_num = normalize_acid_value(update_data["acid_number"]) or "PENDING"
+                update_data["acid_number"] = target_acid_num
+            else:
+                target_acid_num = prev_ref
             try:
                 for k, v in update_data.items():
                     if hasattr(existing, k) and v is not None:
@@ -510,7 +513,7 @@ def create_acid_session_service(
                 db.commit()
             except IntegrityError as exc:
                 db.rollback()
-                _raise_on_acid_unique_integrity_error(exc, existing.acid_number)
+                _raise_on_acid_unique_integrity_error(exc, target_acid_num)
                 raise
             except Exception:
                 db.rollback()
@@ -564,7 +567,10 @@ def update_acid_session_service(
         validate_no_duplicate_acid_session(db, schema.import_file_id, current_acid_id=acid_id)
 
     normalized_acid: Optional[str] = None
-    if schema.acid_number:
+    acid_provided = "acid_number" in schema.model_fields_set and schema.acid_number is not None
+    if acid_provided:
+        if not normalize_acid_value(schema.acid_number):
+            raise _bad_request("ACID Number cannot be empty or whitespace-only.")
         normalized_acid = validate_acid_number(schema.acid_number, allow_pending=True)
 
     # BE03-T06: the duplicate-session rule (400) is checked before the file ACID conflict (409).
@@ -575,7 +581,7 @@ def update_acid_session_service(
     if "po_id" in schema.model_fields_set:
         _require_active_po(db, schema.po_id)
 
-    if schema.acid_number or "po_id" in schema.model_fields_set or "import_file_id" in schema.model_fields_set:
+    if acid_provided or "po_id" in schema.model_fields_set or "import_file_id" in schema.model_fields_set:
         _validate_acid_session_importer_tax_match(
             db,
             target_acid_num,
@@ -596,7 +602,7 @@ def update_acid_session_service(
     payload_data = schema.model_dump(exclude_unset=True)
     for f in repo._SERVER_OWNED_ACID_FIELDS:
         payload_data.pop(f, None)
-    if normalized_acid is not None:
+    if acid_provided and normalized_acid is not None:
         payload_data["acid_number"] = normalized_acid
 
     # DOC-15: expiry_date and requested_date are NOT NULL at database level.
@@ -927,10 +933,23 @@ def generate_acid_templates_service(req_data: dict) -> dict:
 
 
 def restore_acid_session_service(db: Session, acid_id: int, user: Optional[str] = None) -> AcidRegistrationResponse:
-    item = repo.restore_acid_session(db, acid_id)
-    if not item:
+    existing = repo.get_acid_session_by_id(db, acid_id, include_inactive=True)
+    if not existing:
         raise not_found(LABEL_ACID_SESSION, acid_id)
-    db.commit()
+    acid_number = existing.acid_number
+    validate_no_duplicate_acid_number(db, acid_number, current_acid_id=existing.acid_id)
+    try:
+        item = repo.restore_acid_session(db, acid_id)
+        if not item:
+            raise not_found(LABEL_ACID_SESSION, acid_id)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        _raise_on_acid_unique_integrity_error(exc, acid_number)
+        raise
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(item)
     return enrich_acid_response(db, item)
 
