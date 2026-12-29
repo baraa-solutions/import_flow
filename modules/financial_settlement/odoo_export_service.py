@@ -23,12 +23,8 @@ from .validators import (
     ensure_journal_balanced,
     ensure_settlement_approved,
 )
+from .landed_cost_engine_service import is_seller_paid_expense
 from .repository import get_settlement_by_id
-
-
-def _is_seller_paid(exp: Dict[str, Any]) -> bool:
-    """Same filter as the landed-cost engine: seller-paid rows are not part of the importer's landed cost."""
-    return bool(exp.get("is_seller_paid", False)) or (exp.get("payer") or "").lower() == "seller"
 
 
 CLEARANCE_PREFIX = "Clearance / "
@@ -142,7 +138,7 @@ def generate_odoo_journal_entry_service(
     total_vendor_vat_egp = 0.0
     if config.import_vat_recoverable:
         for exp in expense_invoices:
-            if _is_seller_paid(exp):
+            if is_seller_paid_expense(exp, incoterm=settlement.incoterm_code):
                 continue
             from .service import row_amount_egp  # no fabricated 1.0 rate for foreign-currency rows
 
@@ -173,7 +169,8 @@ def generate_odoo_journal_entry_service(
             from .service import row_amount_egp
             total_customs_exp = sum(
                 row_amount_egp(exp) for exp in expense_invoices
-                if not _is_seller_paid(exp) and classify_odoo_cost_category(exp.get("category") or "") == "Customs"
+                if not is_seller_paid_expense(exp, incoterm=settlement.incoterm_code)
+                and classify_odoo_cost_category(exp.get("category") or "") == "Customs"
             )
             net_customs_in_landed = total_customs_exp - (total_customs_vat_egp if config.import_vat_recoverable else 0.0)
             if net_customs_in_landed > 0:
@@ -263,7 +260,7 @@ def generate_odoo_journal_entry_service(
     # Categorizes freight, customs, clearance, transport, demurrage, and adjustments. Seller-paid rows are left
     # out exactly like the engine leaves them out of the debited landed cost (FS-14).
     for exp in expense_invoices:
-        if _is_seller_paid(exp):
+        if is_seller_paid_expense(exp, incoterm=settlement.incoterm_code):
             continue
         category = (exp.get("category") or "Other").strip()
         provider = (exp.get("provider_name") or "مقدم الخدمة").strip()

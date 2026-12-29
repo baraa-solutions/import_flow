@@ -18,6 +18,34 @@ EDITABLE_SETTLEMENT_STATUSES = ("Draft", "Calculated")
 # Allocation rule names accepted from clients (review 2 #13); other values are a 422.
 AllocationRule = Literal["Value-Based", "Weight-Based", "Volume-Based", "Equal"]
 
+# Allowed payer values on expense invoices (case-insensitive, F32:18).
+SELLER_PAYER_VALUES = frozenset({"seller", "exporter"})
+IMPORTER_PAYER_VALUES = frozenset({"importer", "buyer"})
+VALID_PAYER_VALUES = SELLER_PAYER_VALUES | IMPORTER_PAYER_VALUES
+
+
+def validate_iso_invoice_date(v: Any) -> Optional[str]:
+    """Validate an entire ISO date (YYYY-MM-DD) or ISO-8601 datetime string."""
+    if v is None:
+        return None
+    if isinstance(v, datetime):
+        return v.date().isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    if not isinstance(v, str):
+        raise ValueError("invoice_date must be an ISO date string (YYYY-MM-DD)")
+    cleaned = v.strip()
+    if not cleaned:
+        return None
+    try:
+        if len(cleaned) == 10:
+            date.fromisoformat(cleaned)
+        else:
+            datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"Invalid invoice_date '{v}'. Expected ISO format YYYY-MM-DD.") from exc
+    return cleaned
+
 
 class SettlementMessage(BaseModel):
     """Language-neutral message (code + params) the client renders; same shape as ``SystemMessageItem``."""
@@ -40,6 +68,12 @@ class ExpenseInvoiceSchema(BaseModel):
     wht_amount_egp: Optional[float] = 0.0
     net_payable_egp: Optional[float] = None
     duty_component: Optional[str] = None
+    payer: Optional[str] = Field(None, description="Importer, Buyer, Seller, or Exporter")
+    is_seller_paid: Optional[bool] = Field(
+        None,
+        description="True when paid by the seller/exporter (excluded from importer landed cost)",
+    )
+    invoice_date: Optional[str] = Field(None, description="ISO invoice date (YYYY-MM-DD)")
 
     @field_validator("currency")
     @classmethod
@@ -50,6 +84,37 @@ class ExpenseInvoiceSchema(BaseModel):
         if len(res) != 3:
             raise ValueError("currency must be 3 characters")
         return res
+
+    @field_validator("payer", mode="before")
+    @classmethod
+    def _validate_payer(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        if not isinstance(v, str):
+            raise ValueError("payer must be a string (Importer, Buyer, Seller, Exporter)")
+        cleaned = v.strip().lower()
+        if cleaned not in VALID_PAYER_VALUES:
+            raise ValueError(
+                f"Invalid payer '{v}'. Allowed values: Importer, Buyer, Seller, Exporter."
+            )
+        return cleaned.title()
+
+    @field_validator("invoice_date", mode="before")
+    @classmethod
+    def _validate_invoice_date(cls, v: Any) -> Optional[str]:
+        return validate_iso_invoice_date(v)
+
+    @model_validator(mode="after")
+    def _validate_payer_consistency(self) -> "ExpenseInvoiceSchema":
+        if self.payer is not None:
+            payer_is_seller = self.payer.lower() in SELLER_PAYER_VALUES
+            if self.is_seller_paid is not None and bool(self.is_seller_paid) != payer_is_seller:
+                raise ValueError(
+                    f"Conflicting payer '{self.payer}' and is_seller_paid={self.is_seller_paid}."
+                )
+            if self.is_seller_paid is None:
+                self.is_seller_paid = payer_is_seller
+        return self
 
     @model_validator(mode="after")
     def _non_negative_unless_adjustment(self) -> "ExpenseInvoiceSchema":
@@ -324,6 +389,8 @@ class AggregatedInvoiceItemSchema(BaseModel):
     components_difference_egp: float = Field(0.0, description="c_duty minus sum of entered customs components")
     actual_duty_source: Optional[str] = Field(None, description="Backend duty source on the underlying CustomsClearanceRecord (None for legacy unverified rows)")
     is_estimated: bool = Field(False, description="Whether this invoice line is an estimated accrual")
+    payer: Optional[str] = Field(None, description="Importer, Buyer, Seller, or Exporter")
+    is_seller_paid: Optional[bool] = Field(None, description="True when paid by the seller/exporter under the shipment Incoterm")
 
 
 class InvoicesPartySummary(BaseModel):

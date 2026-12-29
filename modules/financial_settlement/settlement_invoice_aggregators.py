@@ -33,6 +33,11 @@ from modules.financial_settlement.model import (
 WHT_RATE_NOT_CONFIGURED = "WHT_RATE_NOT_CONFIGURED"
 
 from modules.common import enum_codes
+from modules.common.incoterm_freight_rules import (
+    EXPORTER_PAYS_FREIGHT,
+    is_insurance_included,
+    normalize_incoterm,
+)
 from modules.cargo_insurance.model import CargoInsuranceCertificate
 from modules.customs_clearance.model import ClearanceExpenseInvoice, CustomsClearanceRecord
 from modules.customs_clearance.validators import (
@@ -119,6 +124,13 @@ def aggregate_freight_invoices(
 ) -> List[AggregatedInvoiceItemSchema]:
     """Scans ShipmentBooking records and extracts freight, CFS stripping, and specialized storage invoices."""
     invoices: List[AggregatedInvoiceItemSchema] = []
+    inco = normalize_incoterm(
+        getattr(imp, "incoterm_code", None) or getattr(imp, "incoterm", None)
+    )
+    freight_seller_paid = inco in EXPORTER_PAYS_FREIGHT if inco else None
+    freight_payer = (
+        "Seller" if freight_seller_paid is True else ("Importer" if freight_seller_paid is False else None)
+    )
     bookings = (
         db.query(ShipmentBooking)
         .filter(
@@ -164,6 +176,8 @@ def aggregate_freight_invoices(
                     net_payable_egp=amt_egp,
                     source_module="Freight Booking",
                     notes=f"نولون بوليصة {b.bill_of_lading_no or b.booking_code}",
+                    payer=freight_payer,
+                    is_seller_paid=freight_seller_paid,
                 )
             )
 
@@ -285,9 +299,15 @@ def aggregate_insurance_invoices(
     *,
     preview: bool = False,
     messages: Optional[List[SettlementMessage]] = None,
+    incoterm: Optional[str] = None,
 ) -> List[AggregatedInvoiceItemSchema]:
     """Scans CargoInsuranceCertificate records and builds insurance ledger rows."""
     invoices: List[AggregatedInvoiceItemSchema] = []
+    inco = normalize_incoterm(incoterm)
+    ins_seller_paid = is_insurance_included(inco) if inco else None
+    ins_payer = (
+        "Seller" if ins_seller_paid is True else ("Importer" if ins_seller_paid is False else None)
+    )
     certs = (
         db.query(CargoInsuranceCertificate)
         .filter(
@@ -335,6 +355,8 @@ def aggregate_insurance_invoices(
                     net_payable_egp=amt_egp,
                     source_module="Cargo Insurance",
                     notes=f"وثيقة تأمين بحري تغطية {c.coverage_clause}",
+                    payer=ins_payer,
+                    is_seller_paid=ins_seller_paid,
                 )
             )
 

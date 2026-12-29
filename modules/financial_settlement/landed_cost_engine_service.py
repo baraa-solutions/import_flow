@@ -1,5 +1,6 @@
 import logging
 import math
+import re
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import List, Optional, Dict, Any, Tuple
@@ -31,6 +32,9 @@ from .schemas import (
     SettlementMessage,
     RECALC_ADJUSTMENT_PREFIX,
     CustomsDutyComponentSchema,
+    SELLER_PAYER_VALUES,
+    VALID_PAYER_VALUES,
+    validate_iso_invoice_date,
 )
 from .repository import (
     add_with_new_code,
@@ -74,6 +78,11 @@ from modules.common.system_messages import msg, render_en
 from modules.common.system_parameters import get_float_parameter
 from modules.common.validators import require_active
 from modules.common.file_tracking import set_file_tracking
+from modules.common.incoterm_freight_rules import (
+    EXPORTER_PAYS_FREIGHT,
+    is_insurance_included,
+    normalize_incoterm,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +164,32 @@ def actual_expense_bucket(category: Optional[str], party_type: Optional[str] = N
         return "Demurrage & Storage"
     if any(w in cat_lower for w in ["cfs storage", "cfs_storage", "مستودع الفرز"]):
         return "Demurrage & Storage" 
-    if any(w in cat_lower for w in ["freight", "ocean", "air", "نولون", "شحن"]):
+    if any(
+        w in cat_lower
+        for w in [
+            "inland freight",
+            "local freight",
+            "domestic freight",
+            "شحن داخلي",
+            "تحميل وشحن",
+            "loading waiting",
+            "transport",
+            "truck",
+            "inland",
+            "نقل",
+        ]
+    ):
+        return "Inland Transport"
+    if (
+        any(
+            w in cat_lower
+            for w in ["freight", "shipping", "ocean", "air freight", "airfreight", "air cargo", "نولون", "شحن"]
+        )
+        or (
+            re.search(r"\bair\b", cat_lower)
+            and not any(w in cat_lower for w in ["delivery order", "d/o", "clearance", "broker"])
+        )
+    ):
         return "Freight"
     if any(w in cat_lower for w in ["insurance", "تأمين"]):
         return "Insurance"
@@ -165,8 +199,6 @@ def actual_expense_bucket(category: Optional[str], party_type: Optional[str] = N
         return "VAT & Taxes"
     if any(w in cat_lower for w in ["clearance", "broker", "delivery order", "d/o", "تخليص", "إذن تسليم"]):
         return "Clearance & Port"
-    if any(w in cat_lower for w in ["transport", "truck", "inland", "نقل"]):
-        return "Inland Transport"
     if any(w in cat_lower for w in ["demurrage", "detention", "storage", "أرضيات", "غرامات", "eir"]):
         return "Demurrage & Storage"
     return "Other & Admin"
@@ -233,9 +265,9 @@ def recalc_adjustment_invoice_no(field_name: str) -> str:
     return f"{RECALC_ADJUSTMENT_PREFIX}{field_name}"
 
 
-def _counts_for_field(expense: Dict[str, Any], field_name: str) -> bool:
+def _counts_for_field(expense: Dict[str, Any], field_name: str, incoterm: Optional[str] = None) -> bool:
     """Importer rows of ``field_name``: seller-paid rows are not landed cost, so they never count (review 3 #2)."""
-    return settlement_expense_field(expense) == field_name and not is_seller_paid_expense(expense)
+    return settlement_expense_field(expense) == field_name and not is_seller_paid_expense(expense, incoterm=incoterm)
 
 
 def settlement_field_total(expenses: List[Dict[str, Any]], field_name: str) -> float:
@@ -358,16 +390,25 @@ def calculate_landed_cost_engine(
     Allocates freight, customs duties, brokerage, local transport, and storage expenses
     across items based on Value, Weight, Volume (CBM), or Equal distribution rules.
 
-    Incoterm: the code is only normalised and echoed back. There is no Incoterm-aware exclusion (Q11 backlog):
-    a row is left out only when it is flagged ``is_seller_paid`` or ``payer == "seller"``. Categories outside
+    Incoterm: normalized via the shared Incoterm helper. Explicit ``payer`` / ``is_seller_paid`` flags are
+    validated for conflicts and unknown values (422). When neither flag is specified on an expense row,
+    freight rows under seller-pays-freight Incoterms (``CIF``, ``CFR``, ``CPT``, ``CIP``, ``DAP``, ``DPU``, ``DDP``)
+    and insurance rows under ``CIF`` / ``CIP`` are excluded as seller-paid (ACC3-T14). Categories outside
     the freight / customs / clearance / transport label sets (e.g. "Insurance", "VAT & Taxes") are allocated
     to ``allocated_other_egp``.
     """
-    incoterm_normalized = (incoterm or "FOB").upper().strip()
+    incoterm_normalized = normalize_incoterm(incoterm, default="FOB")
 
     if not items or len(items) == 0:
         # Seller-paid rows are never the importer's cost, with or without items (review 2 #10).
-        importer_total = round(sum(row_amount_egp(e) for e in expenses if not is_seller_paid_expense(e)), 2)
+        importer_total = round(
+            sum(
+                row_amount_egp(e)
+                for e in expenses
+                if not is_seller_paid_expense(e, incoterm=incoterm_normalized)
+            ),
+            2,
+        )
         return {
             "incoterm_code": incoterm_normalized,
             "total_fob_egp": 0.0,
@@ -395,8 +436,8 @@ def calculate_landed_cost_engine(
     total_expenses_egp = 0.0
 
     for exp in expenses:
-        # If marked as seller-paid under CIF/CFR/DDP, do not double-add to importer's expense total
-        if is_seller_paid_expense(exp):
+        # If seller-paid (explicit flag or exporter-pays Incoterm default), do not double-add to importer's expense total
+        if is_seller_paid_expense(exp, incoterm=incoterm_normalized):
             continue
 
         amount_egp = row_amount_egp(exp)
@@ -472,9 +513,107 @@ def _unit_qty(qty: Any) -> float:
     return value if value > 0 else 1.0
 
 
-def is_seller_paid_expense(exp: Dict[str, Any]) -> bool:
-    """Rows the engine leaves out of the importer's cost (and the Odoo journal leaves out of the credits)."""
-    return bool(exp.get("is_seller_paid", False)) or (exp.get("payer") or "").lower() == "seller"
+_NORM_FREIGHT_CATEGORIES = frozenset(c.strip().lower() for c in ENGINE_FREIGHT_CATEGORIES)
+
+
+def _is_freight_expense(exp: Dict[str, Any]) -> bool:
+    category = (exp.get("category") or "").strip()
+    bucket_raw = exp.get("bucket")
+    bucket = bucket_raw.strip() if isinstance(bucket_raw, str) else ""
+    if not bucket:
+        bucket = actual_expense_bucket(category, exp.get("party_type"))
+    return category.lower() in _NORM_FREIGHT_CATEGORIES or bucket.lower() == "freight"
+
+
+def _is_insurance_expense(exp: Dict[str, Any]) -> bool:
+    category = (exp.get("category") or "").strip()
+    bucket_raw = exp.get("bucket")
+    bucket = bucket_raw.strip() if isinstance(bucket_raw, str) else ""
+    if not bucket:
+        bucket = actual_expense_bucket(category, exp.get("party_type"))
+    return bucket.lower() == "insurance"
+
+
+def validate_expense_invoice_date(exp: Dict[str, Any]) -> None:
+    """Validate invoice_date on an expense dict (F32:18). Raises 422 on invalid format."""
+    if "invoice_date" not in exp or exp.get("invoice_date") is None:
+        return
+    try:
+        validate_iso_invoice_date(exp.get("invoice_date"))
+    except ValueError as exc:
+        raise coded_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "SETTLEMENT_INVALID_INVOICE_DATE",
+            str(exc),
+            invoice_date=str(exp.get("invoice_date")),
+        ) from exc
+
+
+def validate_expense_payer(exp: Dict[str, Any]) -> Tuple[Optional[str], Optional[bool]]:
+    """Validate payer, is_seller_paid, and invoice_date on an expense dict (F32:18). Raises 422 on invalid values."""
+    validate_expense_invoice_date(exp)
+    raw_payer = exp.get("payer")
+    norm_payer: Optional[str] = None
+    if raw_payer is not None:
+        if not isinstance(raw_payer, str):
+            raise coded_error(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "SETTLEMENT_INVALID_PAYER",
+                "قيمة الطرف الدافع غير صالحة.",
+                payer=str(raw_payer),
+            )
+        norm_payer = raw_payer.strip().lower()
+        if norm_payer not in VALID_PAYER_VALUES:
+            raise coded_error(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "SETTLEMENT_INVALID_PAYER",
+                f"قيمة الطرف الدافع '{raw_payer}' غير صالحة.",
+                payer=raw_payer,
+            )
+
+    raw_flag = exp.get("is_seller_paid")
+    bool_flag: Optional[bool] = None
+    if raw_flag is not None:
+        if isinstance(raw_flag, bool) or raw_flag in (0, 1):
+            bool_flag = bool(raw_flag)
+        else:
+            raise coded_error(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "SETTLEMENT_INVALID_PAYER",
+                "قيمة is_seller_paid غير صالحة.",
+                is_seller_paid=str(raw_flag),
+            )
+
+    if norm_payer is not None and bool_flag is not None:
+        payer_is_seller = norm_payer in SELLER_PAYER_VALUES
+        if payer_is_seller != bool_flag:
+            raise coded_error(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "SETTLEMENT_PAYER_CONFLICT",
+                f"تعارض بين payer='{raw_payer}' و is_seller_paid={bool_flag}.",
+                payer=raw_payer,
+                is_seller_paid=bool_flag,
+            )
+
+    return norm_payer, bool_flag
+
+
+def is_seller_paid_expense(exp: Dict[str, Any], incoterm: Optional[str] = None) -> bool:
+    """Rows the engine leaves out of the importer's cost (and the Odoo journal leaves out of the credits).
+    Validates payer/is_seller_paid consistency (422 on unknown or contradictory values).
+    When neither flag is set, exporter-pays Incoterms exclude freight (and CIF/CIP also exclude insurance)."""
+    norm_payer, bool_flag = validate_expense_payer(exp)
+    if bool_flag is not None:
+        return bool_flag
+    if norm_payer is not None:
+        return norm_payer in SELLER_PAYER_VALUES
+    if incoterm:
+        inco = normalize_incoterm(incoterm)
+        if inco in EXPORTER_PAYS_FREIGHT and _is_freight_expense(exp):
+            return True
+        if is_insurance_included(inco) and _is_insurance_expense(exp):
+            return True
+    return False
 
 
 # ==============================================================================
@@ -763,6 +902,7 @@ def _derive_expense_egp(expenses: List[Dict[str, Any]]) -> None:
 def _validate_client_expenses(expenses: List[Dict[str, Any]]) -> None:
     """Run after ``_resolve_client_expense_rates``: every row then has a positive rate."""
     for e in expenses:
+        validate_expense_payer(e)
         if (e.get("invoice_no") or "").startswith(RECALC_ADJUSTMENT_PREFIX):
             continue
         amount = max(float(e.get("amount_fx") or 0.0), float(e.get("amount_egp") or 0.0))
