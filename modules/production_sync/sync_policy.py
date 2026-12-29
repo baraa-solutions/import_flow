@@ -115,6 +115,7 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     # Never overwritten on dev->prod (INSERT OR IGNORE); wiped on clean prod reset
     # (users is re-seeded to the single default admin by reset_clean_production_db.py).
     "acid_registration_sessions": SyncPolicy.OPERATIONAL,
+    "action_block_overrides": SyncPolicy.OPERATIONAL,
     "air_operation_records": SyncPolicy.OPERATIONAL,
     "air_operation_review_sessions": SyncPolicy.OPERATIONAL,
     "air_shipment_records": SyncPolicy.OPERATIONAL,
@@ -171,6 +172,8 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     "demurrage_trackings": SyncPolicy.OPERATIONAL,
     "discrepancy_rectification_tickets": SyncPolicy.OPERATIONAL,
     "docs_customs_approval_sessions": SyncPolicy.OPERATIONAL,
+    "document_readiness_clearances": SyncPolicy.OPERATIONAL,
+    "document_readiness_waivers": SyncPolicy.OPERATIONAL,
     "draft_awb_review_sessions": SyncPolicy.OPERATIONAL,
     "draft_bl_review_sessions": SyncPolicy.OPERATIONAL,
     "egs_code_mappings": SyncPolicy.OPERATIONAL,

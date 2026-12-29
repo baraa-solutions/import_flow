@@ -2998,4 +2998,39 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'CC_CLEARANCE_NOT_FOUND': {
     'note': 'سجل التخليص الجمركي غير موجود.',
   },
+  'DOC_READINESS_CLEARANCE_ISSUED': {
+    'title': 'تم إصدار إذن جاهزية المستندات: {clearance_code}',
+    'body': 'تم اعتماد جميع المستندات المطلوبة نهائياً للملف {import_file_code}. صدر إذن الرفع للمورد {clearance_code} بدون استثناء.',
+  },
+  'DOC_READINESS_CLEARANCE_EXCEPTION_ISSUED': {
+    'title': 'تم إصدار إذن جاهزية المستندات باستثناء: {clearance_code}',
+    'body': 'تم إصدار استثناء جاهزية {clearance_code} للملف {import_file_code} بموافقة المديرين {approved_by_1} و {approved_by_2}. السبب: {reason}.',
+  },
+  'DOC_READINESS_CLEARANCE_REVOKED': {
+    'title': 'تم إلغاء إذن جاهزية المستندات: {clearance_code}',
+    'body': 'تم إلغاء الإذن {clearance_code} للملف {import_file_code} بسبب تعديل بعد الاعتماد: {reason}.',
+  },
+  'DOC_READINESS_CLEARANCE_BLOCKED': {
+    'note': 'إذن جاهزية المستندات محظور للملف {import_file_code}. مستندات ناقصة أو غير معتمدة: {blocking_docs}.',
+  },
+  'DOC_READINESS_WAIVER_REASON_REQUIRED': {
+    'note': 'يلزم إدخال سبب لا يقل عن 5 أحرف لتعليم المستند {doc_key} كـ غير منطبق.',
+  },
+  'DOC_READINESS_WAIVER_MANAGER_REQUIRED': {
+    'note': 'يتطلب إعفاء المستند {doc_key} موافقة مدير بصلاحية التجاوز لأن النظام يعتبره مطلوباً.',
+  },
+  'DOC_READINESS_DUAL_MANAGER_REQUIRED': {
+    'note': 'إصدار إذن الجاهزية بالاستثناء يتطلب مديرين نشطين مختلفين بصلاحية التجاوز وسبباً لا يقل عن 5 أحرف.',
+  },
+  'D25_ACTION_BLOCKED_BY_POLICY': {
+    'note': 'الإجراء {action_type} محظور بسياسة الحوكمة على الملف {import_file_code}. أسباب المنع: {blocking_reasons}.',
+  },
+  'D25_OVERRIDE_REASON_REQUIRED': {
+    'note': 'يلزم إدخال مبرر لا يقل عن 5 أحرف لتجاوز حظر السياسة للإجراء {action_type}.',
+  },
+  'D25_FOLLOW_UP_TASK': {
+    'title': 'استكمال متطلبات تجاوز السياسة: {action_type} ({import_file_code})',
+    'body': 'قام المدير {approved_by} بتجاوز حظر السياسة للإجراء {action_type} على الملف {import_file_code}. السبب: {reason}. البنود المعلّقة: {blocking_reasons}.',
+    'note': 'مهمة استكمال تلقائية لتجاوز السياسة D25 للإجراء {action_type}.',
+  },
 };

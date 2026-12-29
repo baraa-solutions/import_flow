@@ -659,10 +659,32 @@ def authorize_customs_broker_service(
     db: Session,
     payload: CustomsBrokerAuthorizationSubmit,
     user: str = SYSTEM_USER,
+    actor: Optional[Any] = None,
 ) -> CustomsClearanceRecord:
     """BP-027 / CS-01: broker delegation on the record + ImportFile sync (progress >= 80%), then the CS-01 tasks,
     the CS-02 task, a notification, the optional mandate letter and the STEP_12 -> STEP_13 board advance."""
     _require_import_file(db, payload.import_file_id, "ملف الشحنة الاستيرادية المطلوب غير موجود أو محذوف.")
+
+    from modules.common.action_blocking_policy import (
+        enforce_or_override_action_block,
+        get_clearance_block_reasons_for_file,
+    )
+    d25_reasons = get_clearance_block_reasons_for_file(db, payload.import_file_id)
+    if d25_reasons:
+        enforce_or_override_action_block(
+            db,
+            import_file_id=payload.import_file_id,
+            action_type="START_CLEARANCE",
+            entity_type="CustomsClearanceRecord",
+            entity_id=None,
+            blocking_reasons=d25_reasons,
+            actor_user=actor,
+            manager_override=bool(getattr(payload, "manager_override", False)),
+            override_reason=getattr(payload, "override_reason", None),
+            follow_up_owner=getattr(payload, "follow_up_owner", None),
+            follow_up_due_date=getattr(payload, "follow_up_due_date", None),
+            commit=False,
+        )
 
     from modules.external_service_providers.model import ExternalServiceProvider
     broker = (
@@ -1957,10 +1979,31 @@ def register_customs_declaration_46_service(
     db: Session,
     payload: CustomsDeclaration46Submit,
     user: str = SYSTEM_USER,
+    actor: Optional[Any] = None,
 ) -> CustomsClearanceRecord:
     """CS-03: Form 46 on the record, ImportFile sync (form46_*, progress >= 86%), then tasks, notification and
     the STEP_13 -> STEP_14/15 board advance."""
     imp_file = _require_import_file(db, payload.import_file_id)
+    from modules.common.action_blocking_policy import (
+        enforce_or_override_action_block,
+        get_clearance_block_reasons_for_file,
+    )
+    d25_reasons = get_clearance_block_reasons_for_file(db, payload.import_file_id)
+    if d25_reasons:
+        enforce_or_override_action_block(
+            db,
+            import_file_id=payload.import_file_id,
+            action_type="START_CLEARANCE",
+            entity_type="CustomsClearanceRecord",
+            entity_id=None,
+            blocking_reasons=d25_reasons,
+            actor_user=actor,
+            manager_override=bool(getattr(payload, "manager_override", False)),
+            override_reason=getattr(payload, "override_reason", None),
+            follow_up_owner=getattr(payload, "follow_up_owner", None),
+            follow_up_due_date=getattr(payload, "follow_up_due_date", None),
+            commit=False,
+        )
     from modules.bank_form4.exemption_service import validate_form4_clearance_gate
     validate_form4_clearance_gate(db, imp_file)
     existing_rec = repo.get_active_clearance_for_file(db, payload.import_file_id)

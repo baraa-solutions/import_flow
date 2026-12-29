@@ -1308,6 +1308,38 @@
       "note"
     ]
   },
+  "D25_ACTION_BLOCKED_BY_POLICY": {
+    "params": [
+      "action_type",
+      "blocking_reasons",
+      "import_file_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "D25_FOLLOW_UP_TASK": {
+    "params": [
+      "action_type",
+      "approved_by",
+      "blocking_reasons",
+      "import_file_code",
+      "reason"
+    ],
+    "parts": [
+      "title",
+      "body",
+      "note"
+    ]
+  },
+  "D25_OVERRIDE_REASON_REQUIRED": {
+    "params": [
+      "action_type"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "DAILY_REPORT_FAILED": {
     "params": [
       "error"
@@ -2344,6 +2376,71 @@
   "DOC_PO_RECONCILIATION_UPDATED": {
     "params": [
       "session_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_READINESS_CLEARANCE_BLOCKED": {
+    "params": [
+      "blocking_docs",
+      "import_file_code"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_READINESS_CLEARANCE_EXCEPTION_ISSUED": {
+    "params": [
+      "approved_by_1",
+      "approved_by_2",
+      "clearance_code",
+      "import_file_code",
+      "reason"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "DOC_READINESS_CLEARANCE_ISSUED": {
+    "params": [
+      "clearance_code",
+      "import_file_code"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "DOC_READINESS_CLEARANCE_REVOKED": {
+    "params": [
+      "clearance_code",
+      "import_file_code",
+      "reason"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "DOC_READINESS_DUAL_MANAGER_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_READINESS_WAIVER_MANAGER_REQUIRED": {
+    "params": [
+      "doc_key"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "DOC_READINESS_WAIVER_REASON_REQUIRED": {
+    "params": [
+      "doc_key"
     ],
     "parts": [
       "note"

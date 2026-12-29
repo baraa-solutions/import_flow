@@ -643,6 +643,18 @@ class SupplierInvoicesService:
 
         try:
             self.db.add(inv)
+            self.db.flush()
+            if inv.import_file_id:
+                from modules.import_documentation.readiness_clearance_service import (
+                    invalidate_readiness_clearance_for_file,
+                )
+                invalidate_readiness_clearance_for_file(
+                    self.db,
+                    inv.import_file_id,
+                    reason=f"Supplier invoice {inv.invoice_number} created",
+                    actor=actor,
+                    commit=False,
+                )
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
@@ -743,6 +755,7 @@ class SupplierInvoicesService:
                 incoterm_override=data["incoterm_code"] if "incoterm_code" in data else None,
             )
 
+            old_import_file_id = inv.import_file_id
             cas_update(
                 self.db,
                 SupplierInvoice,
@@ -755,6 +768,19 @@ class SupplierInvoicesService:
                 current_user_name=actor,
                 not_found_detail={"code": "SUPPLIER_INVOICE_NOT_FOUND", "message": "Supplier invoice not found."},
             )
+            eff_file_id = data.get("import_file_id") if "import_file_id" in data else old_import_file_id
+            for fid in {old_import_file_id, eff_file_id}:
+                if fid:
+                    from modules.import_documentation.readiness_clearance_service import (
+                        invalidate_readiness_clearance_for_file,
+                    )
+                    invalidate_readiness_clearance_for_file(
+                        self.db,
+                        fid,
+                        reason=f"Supplier invoice {inv.invoice_number} updated",
+                        actor=actor,
+                        commit=False,
+                    )
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
@@ -808,6 +834,17 @@ class SupplierInvoicesService:
                 current_user_name=actor,
                 not_found_detail={"code": "SUPPLIER_INVOICE_NOT_FOUND", "message": "Supplier invoice not found."},
             )
+            if inv.import_file_id:
+                from modules.import_documentation.readiness_clearance_service import (
+                    invalidate_readiness_clearance_for_file,
+                )
+                invalidate_readiness_clearance_for_file(
+                    self.db,
+                    inv.import_file_id,
+                    reason=f"Supplier invoice {inv.invoice_number} deleted",
+                    actor=actor,
+                    commit=False,
+                )
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -1484,6 +1521,17 @@ class SupplierInvoicesService:
                     "approved_at": now,
                 },
             )
+            if inv.import_file_id:
+                from modules.import_documentation.readiness_clearance_service import (
+                    invalidate_readiness_clearance_for_file,
+                )
+                invalidate_readiness_clearance_for_file(
+                    self.db,
+                    inv.import_file_id,
+                    reason=f"Supplier invoice {inv.invoice_number} approved",
+                    actor=actor,
+                    commit=False,
+                )
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()

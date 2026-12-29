@@ -506,6 +506,18 @@ def create_review(db: Session, payload: DraftAwbReviewCreate, user: str) -> Draf
     )
     session.awb_review_code = generate_reference_code(db, DraftAwbReviewSession, REVIEW_CODE_PREFIX, id_field="awb_review_id")
     repository.add(db, session)
+    db.flush()
+    if session.import_file_id:
+        from modules.import_documentation.readiness_clearance_service import (
+            invalidate_readiness_clearance_for_file,
+        )
+        invalidate_readiness_clearance_for_file(
+            db,
+            session.import_file_id,
+            reason=f"Draft AWB review {session.awb_review_code} created",
+            actor=user,
+            commit=False,
+        )
     db.commit()
     db.refresh(session)
     return session
@@ -547,6 +559,18 @@ def decide_review(db: Session, awb_review_id: int, payload: DraftAwbReviewDecisi
     session.approved_at = datetime.now(timezone.utc)
     session.decision_notes = payload.notes
     session.updated_by = actor
+    db.flush()
+    if session.import_file_id:
+        from modules.import_documentation.readiness_clearance_service import (
+            invalidate_readiness_clearance_for_file,
+        )
+        invalidate_readiness_clearance_for_file(
+            db,
+            session.import_file_id,
+            reason=f"Draft AWB review {session.awb_review_code} decided ({session.status})",
+            actor=actor,
+            commit=False,
+        )
     db.commit()
     db.refresh(session)
     return session

@@ -844,3 +844,177 @@ class InvoiceBLMatchSession(Base):
     updated_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
 
+READINESS_DOC_KEYS = (
+    "COC_COI",
+    "HBL_MBL",
+    "EUR1",
+    "COO",
+    "COMMERCIAL_INVOICE",
+    "PACKING_LIST",
+    "E_INVOICE",
+)
+
+READINESS_CLEARANCE_STATUSES = (
+    "ISSUED",
+    "BLOCKED",
+    "EXCEPTION_ISSUED",
+    "REVOKED",
+)
+
+D25_ACTION_TYPES = (
+    "START_CLEARANCE",
+    "APPROVE_PAYMENT",
+    "CLOSE_FILE",
+)
+
+
+class DocumentReadinessClearance(Base):
+    """D19: 7-document readiness & supplier upload clearance snapshot (PR-6B)."""
+
+    __tablename__ = "document_readiness_clearances"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('ISSUED','BLOCKED','EXCEPTION_ISSUED','REVOKED')",
+            name="ck_drc_status",
+        ),
+        CheckConstraint(
+            "approved_by_2 IS NULL OR (approved_by_1 IS NOT NULL AND LOWER(approved_by_1) <> LOWER(approved_by_2))",
+            name="ck_drc_distinct_managers",
+        ),
+    )
+
+    clearance_id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, index=True
+    )
+    clearance_code: Mapped[str] = mapped_column(
+        String(50), unique=True, index=True, nullable=False
+    )
+    import_file_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("import_files.import_file_id", ondelete="CASCADE", name="fk_drc_import_file_id"),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    required_docs_snapshot: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    manifest_files_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    supplier_message_draft: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_exception: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("0")
+    )
+    exception_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    approved_by_1: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    approved_by_1_role: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    approved_by_2: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    approved_by_2_role: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    revoked_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    source_version_fingerprint: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("1"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    created_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=True,
+    )
+    updated_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+
+class DocumentReadinessWaiver(Base):
+    """D19: Reasoned 'NOT_APPLICABLE' waiver for one of the 7 readiness documents (PR-6B)."""
+
+    __tablename__ = "document_readiness_waivers"
+    __table_args__ = (
+        CheckConstraint(
+            "doc_key IN ('COC_COI','HBL_MBL','EUR1','COO','COMMERCIAL_INVOICE','PACKING_LIST','E_INVOICE')",
+            name="ck_drw_doc_key",
+        ),
+    )
+
+    waiver_id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, index=True
+    )
+    import_file_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("import_files.import_file_id", ondelete="CASCADE", name="fk_drw_import_file_id"),
+        nullable=False,
+        index=True,
+    )
+    doc_key: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    system_considers_required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("1")
+    )
+    requested_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    approved_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    approved_by_role: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    revoked_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("1"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    created_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=True,
+    )
+    updated_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+
+class ActionBlockOverride(Base):
+    """D25: Audited manager override record for a blocked decision/action with linked completion SmartTask (PR-6B)."""
+
+    __tablename__ = "action_block_overrides"
+    __table_args__ = (
+        CheckConstraint(
+            "action_type IN ('START_CLEARANCE','APPROVE_PAYMENT','CLOSE_FILE')",
+            name="ck_abo_action_type",
+        ),
+    )
+
+    override_id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, index=True
+    )
+    import_file_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("import_files.import_file_id", ondelete="CASCADE", name="fk_abo_import_file_id"),
+        nullable=False,
+        index=True,
+    )
+    action_type: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    entity_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    blocking_reasons_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    override_reason: Mapped[str] = mapped_column(Text, nullable=False)
+    approved_by: Mapped[str] = mapped_column(String(100), nullable=False)
+    approved_by_role: Mapped[str] = mapped_column(String(50), nullable=False)
+    follow_up_task_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("smart_tasks.task_id", ondelete="RESTRICT", name="fk_abo_follow_up_task_id"),
+        nullable=False,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+

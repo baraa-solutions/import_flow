@@ -140,10 +140,37 @@ def close_import_file_service(
         enforce_payment_pathway_gate(db, imp_file, closing=True)
         # FC-01: the server gate decides; Level 1 blocks, Level 2 allows Closed With Pending Items.
         gate = evaluate_file_closure_gate(db, imp_file)
+        d25_overridden = False
         if not gate.can_close:
-            raise closure_blocked_error(gate)
+            # D01 hard Level-1 block: po_installments_open can NEVER be overridden by D25.
+            if "po_installments_open" in gate.blocking_keys:
+                raise closure_blocked_error(gate)
+            if getattr(schema, "manager_override", False):
+                from modules.common.action_blocking_policy import enforce_or_override_action_block
+                enforce_or_override_action_block(
+                    db,
+                    import_file_id=imp_file.import_file_id,
+                    action_type="CLOSE_FILE",
+                    entity_type="ImportFileClosureRecord",
+                    entity_id=None,
+                    blocking_reasons=gate.blocking_reasons,
+                    actor_user=actor,
+                    manager_override=True,
+                    override_reason=override_reason,
+                    follow_up_owner=getattr(schema, "follow_up_owner", None),
+                    follow_up_due_date=getattr(schema, "follow_up_due_date", None),
+                    commit=False,
+                )
+                d25_overridden = True
+            else:
+                raise closure_blocked_error(gate)
         checklist = gate.checklist
-        if gate.warnings:
+        if d25_overridden:
+            target_status = CLOSURE_STATUS_CLOSED_PENDING
+            file_target_status = FILE_STATUS_CLOSED_PENDING
+            pending_items = list(gate.blocking_reasons) + list(gate.warnings)
+            closure_level = "WITH_PENDING_ITEMS"
+        elif gate.warnings:
             target_status = CLOSURE_STATUS_CLOSED_PENDING
             file_target_status = FILE_STATUS_CLOSED_PENDING
             pending_items = list(gate.warnings)

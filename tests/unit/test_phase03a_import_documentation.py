@@ -180,10 +180,14 @@ APPROVE_ROUTES = {
     ("POST", "/coo/{review_id}/material-exception"),
     ("POST", "/inspection/{review_id}/material-exception"),
     ("POST", "/invoice-bl/sessions/{session_id}/material-exception"),
+    ("POST", "/readiness-clearance/issue"),
+    ("POST", "/readiness-clearance/exception"),
+    ("POST", "/readiness-clearance/waivers"),
+    ("DELETE", "/readiness-clearance/waivers/{waiver_id}"),
 }
 VIEW_POST_ROUTES = {
     "/acid/parse-text", "/acid/compare", "/acid/templates", "/draft-bl/compare", "/coo/compare",
-    "/inspection/compare", "/cross-match-certificates",
+    "/inspection/compare", "/cross-match-certificates", "/action-block-overrides/evaluate",
 }
 
 

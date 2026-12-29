@@ -1366,3 +1366,137 @@ def run_unified_document_comparison(
         raw_text=payload.raw_text,
         document_id=payload.document_id,
     )
+
+
+# --- 8. BATCH 6B: D19 7-DOCUMENT READINESS CLEARANCE & D25 ACTION BLOCK OVERRIDES ---
+from modules.import_documentation.schemas import (
+    ActionBlockEvaluateRequest,
+    ReadinessClearanceExceptionRequest,
+    ReadinessClearanceIssueRequest,
+    ReadinessWaiverCreateRequest,
+)
+
+
+@router.get("/readiness-clearance/{import_file_id}", status_code=status.HTTP_200_OK)
+def get_readiness_clearance(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    from modules.import_documentation.readiness_clearance_service import evaluate_document_readiness
+    return evaluate_document_readiness(db, import_file_id)
+
+
+@router.post("/readiness-clearance/issue", status_code=status.HTTP_201_CREATED)
+def issue_readiness_clearance(
+    payload: ReadinessClearanceIssueRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    from modules.import_documentation.readiness_clearance_service import issue_readiness_clearance_service
+    return issue_readiness_clearance_service(
+        db,
+        import_file_id=payload.import_file_id,
+        actor_user=current_user,
+    )
+
+
+@router.post("/readiness-clearance/exception", status_code=status.HTTP_201_CREATED)
+def issue_readiness_clearance_exception(
+    payload: ReadinessClearanceExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    from modules.import_documentation.readiness_clearance_service import (
+        issue_readiness_clearance_exception_service,
+    )
+    return issue_readiness_clearance_exception_service(
+        db,
+        import_file_id=payload.import_file_id,
+        actor_user=current_user,
+        approver_2_user_id=payload.approver_2_user_id,
+        approver_2_username=payload.approver_2_username,
+        exception_reason=payload.exception_reason,
+    )
+
+
+@router.post("/readiness-clearance/waivers", status_code=status.HTTP_201_CREATED)
+def create_readiness_waiver(
+    payload: ReadinessWaiverCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    from modules.import_documentation.readiness_clearance_service import create_readiness_waiver_service
+    return create_readiness_waiver_service(
+        db,
+        import_file_id=payload.import_file_id,
+        doc_key=payload.doc_key,
+        reason=payload.reason,
+        actor_user=current_user,
+    )
+
+
+@router.delete("/readiness-clearance/waivers/{waiver_id}", status_code=status.HTTP_200_OK)
+def revoke_readiness_waiver(
+    waiver_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    from modules.import_documentation.readiness_clearance_service import revoke_readiness_waiver_service
+    return revoke_readiness_waiver_service(db, waiver_id, actor_user=current_user)
+
+
+@router.post("/action-block-overrides/evaluate", status_code=status.HTTP_200_OK)
+def evaluate_action_block_override(
+    payload: ActionBlockEvaluateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    """Strictly read-only D25 policy evaluation (never mutates DB or creates overrides/tasks)."""
+    from fastapi import HTTPException
+    from modules.common.action_blocking_policy import get_clearance_block_reasons_for_file
+    from modules.import_documentation.readiness_clearance_service import evaluate_document_readiness
+    from modules.import_files.model import ImportFile
+
+    imp_file = (
+        db.query(ImportFile)
+        .filter(ImportFile.import_file_id == payload.import_file_id, ImportFile.is_active == True)  # noqa: E712
+        .first()
+    )
+    if imp_file is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Import file not found.")
+
+    if payload.action_type == "CLOSE_FILE":
+        from modules.file_closure.file_closure_audit_service import evaluate_file_closure_gate
+        gate = evaluate_file_closure_gate(db, imp_file)
+        overridable = "po_installments_open" not in gate.blocking_keys
+        return {
+            "allowed": len(gate.blocking_reasons) == 0,
+            "overridable": overridable,
+            "action_type": payload.action_type,
+            "import_file_id": payload.import_file_id,
+            "blocking_keys": list(gate.blocking_keys),
+            "blocking_reasons": list(gate.blocking_reasons),
+        }
+
+    # Align 100% with actual D25 runtime enforcement (BLOCKED / REVOKED / STALE clearances only;
+    # valid non-stale ISSUED/EXCEPTION_ISSUED clearances and files with no clearance row report allowed=True).
+    blocking_reasons = get_clearance_block_reasons_for_file(db, payload.import_file_id)
+
+    return {
+        "allowed": len(blocking_reasons) == 0,
+        "overridable": True,
+        "action_type": payload.action_type,
+        "import_file_id": payload.import_file_id,
+        "blocking_reasons": blocking_reasons,
+    }
+
+
+@router.get("/action-block-overrides/{import_file_id}", status_code=status.HTTP_200_OK)
+def get_action_block_overrides(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+):
+    from modules.common.action_blocking_policy import list_action_block_overrides_for_file
+    return list_action_block_overrides_for_file(db, import_file_id)

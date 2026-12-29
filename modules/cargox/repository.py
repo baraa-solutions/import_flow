@@ -238,6 +238,18 @@ class CargoXStandardInvoiceRepository:
     @staticmethod
     def create(db: Session, session: "CargoXStandardInvoiceReviewSession") -> "CargoXStandardInvoiceReviewSession":
         db.add(session)
+        db.flush()
+        if session.import_file_id:
+            from modules.import_documentation.readiness_clearance_service import (
+                invalidate_readiness_clearance_for_file,
+            )
+            invalidate_readiness_clearance_for_file(
+                db,
+                session.import_file_id,
+                reason=f"CargoX e-invoice session {session.session_code} created",
+                actor=session.created_by or "SYSTEM",
+                commit=False,
+            )
         db.commit()
         db.refresh(session)
         return session
@@ -245,6 +257,18 @@ class CargoXStandardInvoiceRepository:
     @staticmethod
     def update(db: Session, session: "CargoXStandardInvoiceReviewSession") -> "CargoXStandardInvoiceReviewSession":
         session.updated_at = datetime.now(timezone.utc)
+        db.flush()
+        if session.import_file_id:
+            from modules.import_documentation.readiness_clearance_service import (
+                invalidate_readiness_clearance_for_file,
+            )
+            invalidate_readiness_clearance_for_file(
+                db,
+                session.import_file_id,
+                reason=f"CargoX e-invoice session {session.session_code} updated",
+                actor=session.updated_by or "SYSTEM",
+                commit=False,
+            )
         db.commit()
         db.refresh(session)
         return session

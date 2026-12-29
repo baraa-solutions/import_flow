@@ -189,6 +189,15 @@ def upload_shipment_document_version_service(
         doc.updated_at = datetime.now(timezone.utc)
         if user is not None:
             doc.updated_by = user
+        from modules.import_documentation.readiness_clearance_service import (
+            reset_approved_sessions_for_document_change,
+        )
+        reset_approved_sessions_for_document_change(
+            db,
+            doc,
+            reason=f"New document version v{next_version} uploaded for '{doc.doc_name}'",
+            actor=user or SYSTEM_ACTOR,
+        )
         db.commit()
         db.refresh(ver)
     except Exception:
@@ -233,6 +242,15 @@ def rollback_shipment_document_version_service(
     doc.updated_at = datetime.now(timezone.utc)
     if user is not None:
         doc.updated_by = user
+    from modules.import_documentation.readiness_clearance_service import (
+        reset_approved_sessions_for_document_change,
+    )
+    reset_approved_sessions_for_document_change(
+        db,
+        doc,
+        reason=f"Document '{doc.doc_name}' rolled back to version v{target.version_number}",
+        actor=user or SYSTEM_ACTOR,
+    )
     db.commit()
     db.refresh(updated)
     return _format_doc_version_response(updated)
