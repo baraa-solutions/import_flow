@@ -1241,3 +1241,151 @@ def test_alembic_upgrade_downgrade_roundtrip_preserves_rows_and_checks(tmp_path:
         assert conn.execute(text("SELECT COUNT(*) FROM supplier_refunds WHERE refund_code='REF-2026-001'")).scalar_one() == 1
 
     engine.dispose()
+
+
+def test_legacy_null_settlement_type_cannot_auto_close_or_bypass_approval(env):
+    """FIX-05: Uncategorized (settlement_type IS NULL) refunds must never auto-close or bypass D02 approval."""
+    from modules.supplier_refunds.service import summary_for_file
+
+    client: TestClient = env["client"]
+    db = env["db"]
+    log_h = env["headers"]["logistics"]
+    fin_h = env["headers"]["finance"]
+
+    refund_id = _create_refund(env, actor="System", amount=2000.0)
+    row = db.query(SupplierRefund).filter(SupplierRefund.refund_id == refund_id).one()
+    assert row.settlement_type is None
+    notif_id = row.alert_notification_id
+    task_id = row.smart_task_id
+    assert notif_id is not None and task_id is not None
+
+    # 1. Full /receive (received_amount == amount, close_refund=False) must NOT auto-close
+    r_full = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/receive",
+        json={"received_amount": 2000.0, "close_refund": False, "notes": "Full wire received"},
+        headers=log_h,
+    )
+    assert r_full.status_code == 200
+    assert r_full.json()["status"] == "RECEIVED"
+    assert r_full.json()["closed_date"] is None
+    assert r_full.json()["settlement_type"] is None
+
+    # 2. /receive with close_refund=True must STILL NOT auto-close (field tolerated for backwards compat)
+    r_flag = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/receive",
+        json={
+            "received_amount": 2000.0,
+            "close_refund": True,
+            "notes": "Attempt legacy close_refund flag",
+            "expected_version": r_full.json()["version"],
+        },
+        headers=log_h,
+    )
+    assert r_flag.status_code == 200
+    assert r_flag.json()["status"] == "RECEIVED"
+    assert r_flag.json()["closed_date"] is None
+    assert r_flag.json()["settlement_type"] is None
+
+    # Alert & SmartTask remain open
+    db.expire_all()
+    notif = db.query(SystemNotification).filter(SystemNotification.notification_id == notif_id).one()
+    task = db.query(SmartTask).filter(SmartTask.task_id == task_id).one()
+    assert notif.is_read is False
+    assert task.status == "Pending"
+
+    # 3. summary_for_file and closure precheck still count uncategorized RECEIVED refund as open
+    summary = summary_for_file(db, env["imp1"].import_file_id)
+    assert summary["open_count"] == 1
+    assert summary["open_amount_by_currency"] == {"USD": 2000.0}
+    pre = get_closure_precheck_service(db, env["imp1"].import_file_id)
+    assert pre.checklist_status["supplier_refunds_settled"] is False
+    assert len(pre.open_supplier_refunds) == 1
+
+    # 4. /close without settlement_type / finance approval is REJECTED (both logistics & finance)
+    for headers in (log_h, fin_h):
+        r_close_null = client.post(
+            f"/api/v1/supplier-refunds/{refund_id}/close",
+            json={"notes": "Try legacy close", "expected_version": r_flag.json()["version"]},
+            headers=headers,
+        )
+        assert r_close_null.status_code == 422
+        assert r_close_null.json()["detail"]["code"] == "SUPPLIER_REFUND_SETTLEMENT_REQUIRED"
+
+    db.expire_all()
+    still_open = db.query(SupplierRefund).filter(SupplierRefund.refund_id == refund_id).one()
+    assert still_open.status == "RECEIVED"
+    assert still_open.closed_date is None
+    assert still_open.settlement_type is None
+
+    # 5. Properly proposed + attached + SoD-approved D02 refund still closes cleanly
+    r_up = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/attachment",
+        files={"file": ("swift_evidence.pdf", b"%PDF-1.4\nok", "application/pdf")},
+        params={"expected_version": r_flag.json()["version"]},
+        headers=log_h,
+    )
+    assert r_up.status_code == 200
+    r_prop = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/propose-settlement",
+        json={"settlement_type": "REFUND", "expected_version": r_up.json()["version"]},
+        headers=log_h,
+    )
+    assert r_prop.status_code == 200
+
+    # Before finance approval, /close is still refused with SUPPLIER_REFUND_APPROVAL_REQUIRED
+    r_close_unapproved = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/close",
+        json={"expected_version": r_prop.json()["version"]},
+        headers=fin_h,
+    )
+    assert r_close_unapproved.status_code == 422
+    assert r_close_unapproved.json()["detail"]["code"] == "SUPPLIER_REFUND_APPROVAL_REQUIRED"
+
+    r_app = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/approve-settlement",
+        json={"notes": "Approved per bank credit", "expected_version": r_prop.json()["version"]},
+        headers=fin_h,
+    )
+    assert r_app.status_code == 200
+    assert r_app.json()["status"] == "CLOSED"
+    assert r_app.json()["is_finance_approved"] is True
+    assert r_app.json()["closed_date"] is not None
+
+    summary_after = summary_for_file(db, env["imp1"].import_file_id)
+    assert summary_after["open_count"] == 0
+    assert summary_after["open_amount_by_currency"] == {}
+
+    db.expire_all()
+    assert db.query(SystemNotification).filter(SystemNotification.notification_id == notif_id).one().is_read is True
+    assert db.query(SmartTask).filter(SmartTask.task_id == task_id).one().status == "Completed"
+
+
+def test_legacy_null_settlement_type_with_finance_approved_at_still_blocked(env):
+    """Defensive: even a malformed row with settlement_type IS NULL and finance_approved_at set stays open and cannot /close."""
+    from modules.supplier_refunds.service import summary_for_file
+
+    client: TestClient = env["client"]
+    db = env["db"]
+    fin_h = env["headers"]["finance"]
+
+    refund_id = _create_refund(env, actor="System", amount=750.0)
+    row = db.query(SupplierRefund).filter(SupplierRefund.refund_id == refund_id).one()
+    row.status = "RECEIVED"
+    row.received_amount = 750.0
+    row.received_date = date.today()
+    row.settlement_type = None
+    row.finance_approved_at = datetime.now(timezone.utc)
+    row.finance_approved_by = "legacy_user"
+    db.commit()
+
+    summary = summary_for_file(db, env["imp1"].import_file_id)
+    assert summary["open_count"] == 1
+    assert summary["open_amount_by_currency"] == {"USD": 750.0}
+
+    r_close = client.post(
+        f"/api/v1/supplier-refunds/{refund_id}/close",
+        json={"notes": "Attempt close without settlement_type"},
+        headers=fin_h,
+    )
+    assert r_close.status_code == 422
+    assert r_close.json()["detail"]["code"] == "SUPPLIER_REFUND_SETTLEMENT_REQUIRED"
