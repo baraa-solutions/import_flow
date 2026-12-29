@@ -66,7 +66,13 @@ def classify_odoo_cost_category(category: str) -> str:
         return CLEARANCE_CATEGORY_ODOO[upper_text]
 
     cat_lower = text.lower()
-    if "customs" in cat_lower or "duty" in cat_lower or "vat" in cat_lower:
+    if (
+        "customs" in cat_lower
+        or "duty" in cat_lower
+        or "vat" in cat_lower
+        or cat_lower == "taxes"
+        or "schedule tax" in cat_lower
+    ):
         return "Customs"
     if "freight" in cat_lower or "shipping" in cat_lower:
         return "Freight"
@@ -143,13 +149,19 @@ def generate_odoo_journal_entry_service(
             from .service import row_amount_egp  # no fabricated 1.0 rate for foreign-currency rows
 
             amt = row_amount_egp(exp)
+            if amt == 0:
+                continue
             duty_comp = exp.get("duty_component")
-            cat = (exp.get("category") or "").strip()
-            if duty_comp in ("vat_amount", "schedule_tax_amount") or (cat == "VAT" and duty_comp):
+            # Schedule Tax (ضريبة الجدول) is non-recoverable; only customs VAT (vat_amount)
+            # is recoverable customs input VAT, and must not also add vat_amount_egp.
+            if duty_comp == "vat_amount":
                 total_customs_vat_egp += amt
-            v_vat = float(exp.get("vat_amount_egp") or 0.0)
-            if v_vat > 0:
-                total_vendor_vat_egp += v_vat
+            elif duty_comp == "schedule_tax_amount":
+                continue
+            else:
+                v_vat = float(exp.get("vat_amount_egp") or 0.0)
+                if v_vat > 0:
+                    total_vendor_vat_egp += v_vat
 
     total_vat_input = round(total_customs_vat_egp + total_vendor_vat_egp, 2)
 
@@ -222,16 +234,17 @@ def generate_odoo_journal_entry_service(
             )
         )
 
-    # 1b. DEBIT: Recoverable Import & Vendor VAT Input (ACC2-T13)
-    if config.import_vat_recoverable and total_vat_input > 0:
+    # 1b. Recoverable Import & Vendor VAT Input (ACC2-T13)
+    # Debit when positive; credit when negative (downward VAT adjustment) to keep double-entry balanced.
+    if config.import_vat_recoverable and total_vat_input != 0:
         lines.append(
             OdooJournalLineItem(
                 account_code=config.vat_input_account_code,
                 account_name=config.vat_input_account_name,
                 partner_name="مصلحة الضرائب المصرية",
                 label=f"ضريبة القيمة المضافة مدخلات قابلة للخصم (VAT Input) - ملف {file_code}",
-                debit=total_vat_input,
-                credit=0.0,
+                debit=total_vat_input if total_vat_input > 0 else 0.0,
+                credit=-total_vat_input if total_vat_input < 0 else 0.0,
                 currency="EGP",
                 analytic_account=project_name,
                 cost_category="Tax",
