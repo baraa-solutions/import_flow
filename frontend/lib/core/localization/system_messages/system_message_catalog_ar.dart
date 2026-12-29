@@ -910,6 +910,21 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'D05_WAITING_INVALID_TERM': {
     'note': 'قيمة شرط انتظار التحميل غير صالحة للحقل {field}.',
   },
+  'ROUTE_PREF_INSUFFICIENT_DATA': {
+    'note': 'بيانات غير كافية لترشيح المسار ({matched_count}/{min_required_count} شحنة).',
+  },
+  'ETA_MANUAL_OVERRIDE_REASON_REQUIRED': {
+    'note': 'يجب كتابة سبب واضح عند تعديل موعد الوصول المتوقع يدوياً فوق بيانات التتبع.',
+  },
+  'DEMURRAGE_DUPLICATE_MANUAL_AND_TRACKED': {
+    'note': 'توجد جلسة تتبع أرضيات نشطة ({tracking_code}) للحاوية {container_number}؛ لا يمكن تسجيل قيد يدوي مكرر.',
+  },
+  'FREE_DAYS_TERMS_UNDETERMINED': {
+    'note': 'شروط الأيام الحرة غير محددة؛ البنود الناقصة: {missing_terms}.',
+  },
+  'HOLIDAYS_CALENDAR_EMPTY_FOR_YEAR': {
+    'note': 'لا توجد إجازات مسجلة في تقويم العطلات البنكية لسنة {year}؛ تم الاحتساب دون استبعاد إجازات لتلك السنة.',
+  },
   'NOTIF_CERTIFICATE_EXPIRING': {
     'title': 'شهادة قاربت على الانتهاء: {cert_type} ({holder_name})',
     'body': 'شهادة {cert_type} رقم {cert_number} الخاصة بـ {holder_name} متبقي عليها {days_left} يوماً وتنتهي بتاريخ {expiry_date}. يرجى التجديد قبل الانتهاء.',

@@ -391,6 +391,52 @@ class TestBE45LegacyRows:
         """))
         db_session.commit()
 
+        # Simulate Alembic migration a3b5c7d9e1f4 adding D07/D18 nullable columns onto pre-existing legacy rows
+        pr5b_add_columns = [
+            "ALTER TABLE demurrage_trackings ADD COLUMN arrival_date_source VARCHAR(30)",
+            "ALTER TABLE demurrage_trackings ADD COLUMN arrival_is_estimated BOOLEAN",
+            "ALTER TABLE demurrage_trackings ADD COLUMN arrival_override_reason TEXT",
+            "ALTER TABLE demurrage_trackings ADD COLUMN arrival_overridden_by VARCHAR(100)",
+            "ALTER TABLE demurrage_trackings ADD COLUMN arrival_overridden_at DATETIME",
+            "ALTER TABLE demurrage_trackings ADD COLUMN source_mode VARCHAR(20)",
+            "ALTER TABLE demurrage_trackings ADD COLUMN linked_container_charge_id INTEGER",
+            "ALTER TABLE demurrage_trackings ADD COLUMN port_storage_accrual_id INTEGER",
+            "ALTER TABLE demurrage_trackings ADD COLUMN free_days_start_trigger VARCHAR(40)",
+            "ALTER TABLE demurrage_trackings ADD COLUMN include_last_day BOOLEAN",
+            "ALTER TABLE demurrage_trackings ADD COLUMN holiday_rule VARCHAR(40)",
+            "ALTER TABLE demurrage_trackings ADD COLUMN source_type VARCHAR(20)",
+            "ALTER TABLE demurrage_trackings ADD COLUMN contract_reference VARCHAR(150)",
+        ]
+        for stmt in pr5b_add_columns:
+            db_session.execute(text(stmt))
+        db_session.commit()
+
+        raw_row = db_session.execute(text("""
+            SELECT arrival_date_source, arrival_is_estimated, arrival_override_reason,
+                   arrival_overridden_by, arrival_overridden_at, source_mode,
+                   linked_container_charge_id, port_storage_accrual_id,
+                   free_days_start_trigger, include_last_day, holiday_rule,
+                   source_type, contract_reference
+            FROM demurrage_trackings
+            WHERE tracking_code = 'TRK-LEGACY-001'
+        """)).mappings().one()
+        for nullable_col in (
+            "arrival_date_source",
+            "arrival_is_estimated",
+            "arrival_override_reason",
+            "arrival_overridden_by",
+            "arrival_overridden_at",
+            "source_mode",
+            "linked_container_charge_id",
+            "port_storage_accrual_id",
+            "free_days_start_trigger",
+            "include_last_day",
+            "holiday_rule",
+            "source_type",
+            "contract_reference",
+        ):
+            assert raw_row[nullable_col] is None
+
         res = client.get("/api/v1/demurrage-detention/trackings")
         assert res.status_code == 200
         data = res.json()
@@ -402,3 +448,14 @@ class TestBE45LegacyRows:
         assert legacy_item["total_cost_egp"] is None
         assert legacy_item["total_demurrage_fx"] is None
         assert legacy_item["notes"] == "x"
+        for nullable_col in (
+            "arrival_date_source",
+            "arrival_is_estimated",
+            "arrival_override_reason",
+            "arrival_overridden_by",
+            "arrival_overridden_at",
+            "source_mode",
+            "linked_container_charge_id",
+            "port_storage_accrual_id",
+        ):
+            assert legacy_item[nullable_col] is None

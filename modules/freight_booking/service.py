@@ -20,7 +20,7 @@ from modules.freight_booking.schemas import (
 )
 import modules.freight_booking.repository as repo
 import modules.freight_booking.validators as validators
-from modules.common.errors import best_effort
+from modules.common.errors import CodedHTTPException, best_effort
 from modules.common.system_messages import msg, render_en
 from modules.common.file_tracking import set_file_tracking
 from modules.common.clock import cairo_today
@@ -829,11 +829,79 @@ def update_booking_service(db: Session, booking_id: int, payload: ShipmentBookin
     update_data = payload.model_dump(mode="json", exclude_unset=True, exclude_none=True)
     old_data = {k: getattr(booking, k, None) for k in update_data.keys()}
     prev_eta_cmp = _strip_tz(booking.eta)
+    prev_eta_source = booking.eta_source
+
+    # D07: Manual ETA override checks (reject after confirmed ATA; require reason over tracking ETA;
+    # clear stale override reason when reverting to TRACKING or matching current tracking ETA).
+    manual_override_audit: Optional[dict] = None
+    clear_stale_override_reason = False
+    if (
+        booking.is_ata_confirmed
+        and (
+            ("eta" in payload.model_fields_set and payload.eta is not None)
+            or (
+                "eta_override_reason" in payload.model_fields_set
+                and bool((payload.eta_override_reason or "").strip())
+            )
+        )
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot override ETA after actual arrival (ATA) has been confirmed.",
+        )
+
+    if "eta" in payload.model_fields_set and payload.eta is not None:
+        intended_source = (
+            payload.eta_source.strip().upper()
+            if ("eta_source" in payload.model_fields_set and payload.eta_source)
+            else ETA_SOURCE_MANUAL
+        )
+        new_eta_cmp = _strip_tz(payload.eta)
+        if intended_source == ETA_SOURCE_TRACKING:
+            if "eta_override_reason" not in payload.model_fields_set or not (payload.eta_override_reason or "").strip():
+                clear_stale_override_reason = True
+        elif intended_source == ETA_SOURCE_MANUAL:
+            from modules.demurrage_detention.arrival_precedence import get_latest_tracking_eta_from_db
+
+            trk_info = get_latest_tracking_eta_from_db(
+                db, booking_id=booking.booking_id, import_file_id=booking.import_file_id
+            )
+            trk_eta = _strip_tz(trk_info.get("eta")) if trk_info else None
+            if trk_eta is not None and (
+                new_eta_cmp.replace(second=0, microsecond=0) != trk_eta.replace(second=0, microsecond=0)
+            ):
+                supplied_reason = (payload.eta_override_reason or "").strip()
+                if not supplied_reason:
+                    raise CodedHTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        code="ETA_MANUAL_OVERRIDE_REASON_REQUIRED",
+                        message_ar="يجب كتابة سبب واضح عند تعديل موعد الوصول المتوقع يدوياً فوق بيانات التتبع.",
+                    )
+                manual_override_audit = {
+                    "old_tracking_eta": trk_eta.isoformat(),
+                    "old_booking_eta": prev_eta_cmp.isoformat() if prev_eta_cmp else None,
+                    "old_eta_source": prev_eta_source,
+                    "new_eta": new_eta_cmp.isoformat(),
+                    "reason": supplied_reason,
+                }
+            elif trk_eta is not None and not (payload.eta_override_reason or "").strip():
+                clear_stale_override_reason = True
+    elif (
+        "eta_source" in payload.model_fields_set
+        and (payload.eta_source or "").strip().upper() == ETA_SOURCE_TRACKING
+        and not (payload.eta_override_reason or "").strip()
+    ):
+        clear_stale_override_reason = True
 
     repo.apply_booking_update(booking, payload, user=user)
+    if clear_stale_override_reason:
+        booking.eta_override_reason = None
     if "eta" in payload.model_fields_set and payload.eta is not None:
         if ("eta_source" not in payload.model_fields_set or not payload.eta_source) and _strip_tz(payload.eta) != prev_eta_cmp:
             booking.eta_source = ETA_SOURCE_MANUAL
+        if manual_override_audit is not None:
+            booking.eta_source = ETA_SOURCE_MANUAL
+            booking.eta_override_reason = manual_override_audit["reason"]
     elif (
         {"etd", "atd", "transit_time_days", "total_transit_days"} & payload.model_fields_set
         and (booking.eta is None or booking.eta_source == ETA_SOURCE_ESTIMATED)
@@ -844,10 +912,40 @@ def update_booking_service(db: Session, booking_id: int, payload: ShipmentBookin
         booking.eta_source = ETA_SOURCE_ESTIMATED
     calculate_transit_time_and_costs(booking, db=db)
     _sync_import_file_with_booking(db, booking, _tracking_step_for(booking))
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(booking)
 
     _run_pending_followups(db, booking)
+    if manual_override_audit is not None:
+        def _log_eta_override() -> None:
+            from modules.audit_logs.service import AuditLogService
+
+            AuditLogService(db).log_activity(
+                entity_type="ShipmentBooking",
+                entity_id=booking.booking_id,
+                entity_code=booking.booking_code,
+                action="ETA_MANUAL_OVERRIDE",
+                old_data={
+                    "tracking_eta": manual_override_audit["old_tracking_eta"],
+                    "eta": manual_override_audit["old_booking_eta"],
+                    "eta_source": manual_override_audit["old_eta_source"],
+                },
+                new_data={
+                    "eta": manual_override_audit["new_eta"],
+                    "eta_source": ETA_SOURCE_MANUAL,
+                    "eta_override_reason": manual_override_audit["reason"],
+                    "performed_by": user,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                },
+                performed_by=user,
+                changes_summary=manual_override_audit["reason"],
+            )
+
+        best_effort(db, _log_eta_override, "AuditLog for ETA manual override")
     best_effort(db, _log_audit, "AuditLog for ShipmentBooking update", db, booking, "UPDATE", user, update_data, old_data)
     db.refresh(booking)
     return booking
@@ -1137,17 +1235,72 @@ def create_eta_tracking_log_service(
         delay_days = max(0, (current_eta_date - booking_eta_date).days)
 
     resolved_source = (payload.eta_source or ETA_SOURCE_TRACKING).strip().upper()
-    # If ATA not yet confirmed, update current ETA on booking
+    manual_override_audit: Optional[dict] = None
+    now_utc = datetime.now(timezone.utc)
+    actor = user or "system"
+    has_manual_override = (
+        (booking.eta_source or "").strip().upper() == ETA_SOURCE_MANUAL
+        and bool((booking.eta_override_reason or "").strip())
+    )
+
+    if resolved_source == ETA_SOURCE_MANUAL and not booking.is_ata_confirmed:
+        from modules.demurrage_detention.arrival_precedence import get_latest_tracking_eta_from_db
+
+        trk_info = get_latest_tracking_eta_from_db(
+            db, booking_id=booking.booking_id, import_file_id=booking.import_file_id
+        )
+        trk_eta = _strip_tz(trk_info.get("eta")) if trk_info else None
+        new_eta_cmp = _strip_tz(payload.current_eta)
+        if trk_eta is not None and (
+            new_eta_cmp.replace(second=0, microsecond=0) != trk_eta.replace(second=0, microsecond=0)
+        ):
+            reason = (payload.eta_override_reason or "").strip()
+            if not reason:
+                raise CodedHTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    code="ETA_MANUAL_OVERRIDE_REASON_REQUIRED",
+                    message_ar="يجب كتابة سبب واضح عند تعديل موعد الوصول المتوقع يدوياً فوق بيانات التتبع.",
+                )
+            booking.eta_override_reason = reason
+            manual_override_audit = {
+                "old_tracking_eta": trk_eta.isoformat(),
+                "old_booking_eta": _strip_tz(previous_eta).isoformat() if previous_eta else None,
+                "old_eta_source": booking.eta_source,
+                "new_eta": new_eta_cmp.isoformat(),
+                "reason": reason,
+            }
+        elif (payload.eta_override_reason or "").strip():
+            booking.eta_override_reason = payload.eta_override_reason.strip()
+        elif trk_eta is not None:
+            # Manual ETA matches tracking ETA and no new reason supplied -> clear stale override reason.
+            booking.eta_override_reason = None
+    elif (
+        resolved_source == ETA_SOURCE_MANUAL
+        and booking.is_ata_confirmed
+        and bool((payload.eta_override_reason or "").strip())
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot override ETA after actual arrival (ATA) has been confirmed.",
+        )
+
+    # If ATA not yet confirmed, update current ETA on booking — UNLESS a manual override is active
+    # and the incoming entry is from tracking.
     if not booking.is_ata_confirmed:
-        booking.eta = payload.current_eta
-        booking.eta_source = ETA_SOURCE_MANUAL if resolved_source == ETA_SOURCE_MANUAL else ETA_SOURCE_TRACKING
-        if delay_days > 0:
-            booking.departure_delay_days = (booking.departure_delay_days or 0) + delay_days
+        if resolved_source != ETA_SOURCE_MANUAL and has_manual_override:
+            pass
+        else:
+            booking.eta = payload.current_eta
+            booking.eta_source = ETA_SOURCE_MANUAL if resolved_source == ETA_SOURCE_MANUAL else ETA_SOURCE_TRACKING
+            booking.updated_by = actor
+            booking.updated_at = now_utc
+            if delay_days > 0:
+                booking.departure_delay_days = (booking.departure_delay_days or 0) + delay_days
 
     log = ShipmentEtaTrackingLog(
         booking_id=payload.booking_id,
         import_file_id=payload.import_file_id,
-        tracking_date=datetime.now(timezone.utc),
+        tracking_date=now_utc,
         vessel_location=payload.vessel_location,
         previous_eta=previous_eta,
         current_eta=payload.current_eta,
@@ -1156,12 +1309,43 @@ def create_eta_tracking_log_service(
         remarks=payload.remarks,
         is_ata_confirmed=False,
         confirmed_ata=None,
-        created_at=datetime.now(timezone.utc),
+        created_at=now_utc,
         created_by=user,
     )
     db.add(log)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(log)
+
+    if manual_override_audit is not None:
+        def _log_eta_log_override() -> None:
+            from modules.audit_logs.service import AuditLogService
+
+            AuditLogService(db).log_activity(
+                entity_type="ShipmentBooking",
+                entity_id=booking.booking_id,
+                entity_code=booking.booking_code,
+                action="ETA_MANUAL_OVERRIDE",
+                old_data={
+                    "tracking_eta": manual_override_audit["old_tracking_eta"],
+                    "eta": manual_override_audit["old_booking_eta"],
+                    "eta_source": manual_override_audit["old_eta_source"],
+                },
+                new_data={
+                    "eta": manual_override_audit["new_eta"],
+                    "eta_source": ETA_SOURCE_MANUAL,
+                    "eta_override_reason": manual_override_audit["reason"],
+                    "performed_by": actor,
+                    "timestamp": now_utc.isoformat(),
+                },
+                performed_by=actor,
+                changes_summary=manual_override_audit["reason"],
+            )
+
+        best_effort(db, _log_eta_log_override, "AuditLog for ETA tracking log manual override")
 
     # Proactively sync 25-stage master timeline
     from modules.lifecycle_board.sync_engine import LifecycleAutoSyncEngine
@@ -1215,7 +1399,11 @@ def confirm_ata_service(
         created_by=user,
     )
     db.add(log)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(log)
 
     # Sync timeline

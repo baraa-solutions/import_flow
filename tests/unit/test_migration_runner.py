@@ -423,7 +423,9 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> d0e2f4a6b8c1 (batch 4 stage 1 origin preferential status, EUR.1/CoO items, and whitelist inputs)
     # -> e1f3a5b7c9d2 (batch 4 stage 2 consultation approval snapshot, claim exemption resolution, declaration lock & adjustments)
     # -> f2a4b6c8d0e3 (batch 5 stage 1 D04 pre-shipment inspection & D05 loading waiting / detention)
-    assert script.get_revision(HEAD_REVISION).down_revision == "e1f3a5b7c9d2"
+    # -> a3b5c7d9e1f4 (batch 5 stage 2 D07 arrival precedence & D18 free days contract/tariff)
+    assert script.get_revision(HEAD_REVISION).down_revision == "f2a4b6c8d0e3"
+    assert script.get_revision("f2a4b6c8d0e3").down_revision == "e1f3a5b7c9d2"
     assert script.get_revision("e1f3a5b7c9d2").down_revision == "d0e2f4a6b8c1"
     assert script.get_revision("d0e2f4a6b8c1").down_revision == "c9d1e3f5a7b0"
     assert script.get_revision("c9d1e3f5a7b0").down_revision == "b8c0d2e4f6a9"

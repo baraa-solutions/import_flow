@@ -949,6 +949,22 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "D05_WAITING_INVALID_TERM": {
         "note": "Invalid loading waiting term value for {field}.",
     },
+    # ── Batch 5 Stage 2 (PR-5B): D06 Route Preference, D07 ETA Precedence, D18 Free Days ──
+    "ROUTE_PREF_INSUFFICIENT_DATA": {
+        "note": "Insufficient historical data for route preference ({matched_count}/{min_required_count} shipments).",
+    },
+    "ETA_MANUAL_OVERRIDE_REASON_REQUIRED": {
+        "note": "A manual override reason is required when overriding a tracking ETA.",
+    },
+    "DEMURRAGE_DUPLICATE_MANUAL_AND_TRACKED": {
+        "note": "Active tracked demurrage session {tracking_code} already exists for container {container_number}; manual charge cannot be duplicated.",
+    },
+    "FREE_DAYS_TERMS_UNDETERMINED": {
+        "note": "Free days terms are undetermined; missing: {missing_terms}.",
+    },
+    "HOLIDAYS_CALENDAR_EMPTY_FOR_YEAR": {
+        "note": "No registered Cairo bank holidays found for year {year}; holiday exclusion used zero holidays for that year.",
+    },
     # ── Observability alerts / daily report ─────────────────────────────────────
     "ALERT_BACKUP_OVERDUE": {
         "title": "Backup overdue or missing",
