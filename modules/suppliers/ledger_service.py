@@ -524,8 +524,10 @@ def payment_currency_and_amount(req) -> Tuple[str, float]:
         ccy = (req.swift_transferred_currency or req.currency_code or "").strip().upper()
         return ccy, float(net)
     if req.swift_transferred_amount is not None:
+        from modules.financial_approval.validators import payment_principal_foreign_amount
+
         ccy = (req.swift_transferred_currency or req.currency_code or "").strip().upper()
-        return ccy, float(req.swift_transferred_amount or 0.0)
+        return ccy, float(payment_principal_foreign_amount(req))
     return (req.currency_code or "").strip().upper(), float(req.requested_amount or 0.0)
 
 
@@ -577,14 +579,31 @@ def _payment_drafts(db: Session, supplier_id: int, files_by_id: Dict[int, object
         is_advance = pathway == "ADVANCE_PAYMENT" or (req.payment_type or "").strip().lower().startswith("advance")
         net_val = getattr(req, "net_received_amount", None)
         gross_val = getattr(req, "gross_transferred_amount", None) or req.swift_transferred_amount
+        paid_rate = getattr(req, "paid_exchange_rate", None)
+        from modules.financial_approval.validators import is_our_commission_bundled
+
         if net_val is not None and gross_val is not None and float(gross_val) > 0 and float(net_val) != float(gross_val):
-            paid_rate = getattr(req, "paid_exchange_rate", None)
             if paid_rate is not None and float(paid_rate) > 0:
                 egp = float(net_val) * float(paid_rate)
             elif req.paid_amount_egp is not None:
                 egp = float(req.paid_amount_egp) * (float(net_val) / float(gross_val))
             else:
                 egp = req.requested_amount_egp
+        elif is_our_commission_bundled(
+            swift_charge_bearer=getattr(req, "swift_charge_bearer", None),
+            swift_transferred_amount=getattr(req, "swift_transferred_amount", None),
+            swift_currency=req.swift_transferred_currency or req.currency_code,
+            gross_transferred_amount=getattr(req, "gross_transferred_amount", None),
+            our_bank_commission_amount=getattr(req, "our_bank_commission_amount", None),
+            our_bank_commission_currency=getattr(req, "our_bank_commission_currency", None),
+        ):
+            # FIX-06 (OWN-01): Always post net supplier principal in EGP, never bundled OUR bank fees.
+            # When paid_exchange_rate is present, derive principal * paid_rate (handles both pre- and post-FIX-06 rows).
+            # When paid_exchange_rate is absent, use paid_amount_egp directly (no double-subtraction / prorating).
+            if paid_rate is not None and float(paid_rate) > 0:
+                egp = float(amount) * float(paid_rate)
+            else:
+                egp = req.paid_amount_egp if req.paid_amount_egp is not None else req.requested_amount_egp
         else:
             egp = req.paid_amount_egp if req.paid_amount_egp is not None else req.requested_amount_egp
         drafts.append(LedgerDraft(

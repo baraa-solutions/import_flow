@@ -84,6 +84,7 @@ from modules.financial_approval.validators import (
     compute_swift_gross_fees_net,
     fa_error,
     is_advance_payment,
+    is_our_commission_bundled,
     normalize_payment_type,
     require_budget_approvable,
     require_known_currency,
@@ -243,12 +244,17 @@ def _ref_pattern(token: str) -> "re.Pattern[str]":
 # FX RATES (no hard-coded fallback: FA-04)
 # ==============================================================================
 
-def _commercial_rate_to_egp(db: Session, currency_code: Optional[str]) -> Optional[float]:
-    """Latest commercial rate of ``currency_code`` to EGP (1.0 for EGP / the base currency), or None."""
+def _commercial_rate_to_egp(
+    db: Session, currency_code: Optional[str], target_date: Optional[date] = None
+) -> Optional[float]:
+    """Latest commercial rate of ``currency_code`` to EGP as of ``target_date`` (default today),
+    1.0 for EGP / base currency, or None."""
     from modules.common.enum_codes import normalize_currency
     from modules.currencies.repository import CurrencyRepository
 
-    code = normalize_currency(currency_code or "USD")
+    if not currency_code or not str(currency_code).strip():
+        return None
+    code = normalize_currency(currency_code)
     if not isinstance(code, str) or not code.strip():
         return None
     if code.strip().upper() == "EGP":
@@ -259,7 +265,7 @@ def _commercial_rate_to_egp(db: Session, currency_code: Optional[str]) -> Option
         return None
     if currency.is_base_currency:
         return 1.0
-    latest = curr_repo.get_latest_rate(currency.currency_id, target_date=date.today())
+    latest = curr_repo.get_latest_rate(currency.currency_id, target_date=target_date or date.today())
     if latest is not None and latest.commercial_rate:
         return float(latest.commercial_rate)
     return None
@@ -691,6 +697,42 @@ def _apply_d03_reconciliation_fields(
 ) -> None:
     """Validate and persist D03 charge bearer, gross/fee/net split, and variance reason."""
     norm_swift_bearer = require_valid_charge_bearer(swift_charge_bearer, "swift_charge_bearer")
+    comm_ccy_norm = (our_bank_commission_currency or swift_currency or item.currency_code or "").strip().upper() or None
+    transfer_ccy_norm = (swift_currency or item.currency_code or "").strip().upper() or None
+    # FIX-06 (OWN-01): Manual OUR entry where transferred_amount == requested_amount + our_bank_commission_amount
+    # (same currency) and gross/net/supplier_fee were omitted -> split principal vs bank commission automatically.
+    if (
+        norm_swift_bearer == "OUR"
+        and gross_transferred_amount is None
+        and net_received_amount is None
+        and supplier_deducted_fee_amount is None
+        and our_bank_commission_amount is not None
+        and float(our_bank_commission_amount) > 0
+        and comm_ccy_norm is not None
+        and comm_ccy_norm == transfer_ccy_norm
+        and item.requested_amount is not None
+        and float(item.requested_amount) > 0
+        and abs((float(transferred_amount) - float(our_bank_commission_amount)) - float(item.requested_amount)) < 0.01
+    ):
+        gross_transferred_amount = round(float(item.requested_amount), 2)
+        net_received_amount = round(float(item.requested_amount), 2)
+        supplier_deducted_fee_amount = 0.0
+    elif (
+        norm_swift_bearer == "OUR"
+        and gross_transferred_amount is not None
+        and net_received_amount is None
+        and (supplier_deducted_fee_amount is None or float(supplier_deducted_fee_amount) == 0.0)
+        and is_our_commission_bundled(
+            swift_charge_bearer=norm_swift_bearer,
+            swift_transferred_amount=transferred_amount,
+            swift_currency=transfer_ccy_norm,
+            gross_transferred_amount=gross_transferred_amount,
+            our_bank_commission_amount=our_bank_commission_amount,
+            our_bank_commission_currency=comm_ccy_norm,
+        )
+    ):
+        net_received_amount = round(float(gross_transferred_amount), 2)
+        supplier_deducted_fee_amount = 0.0
     amounts = compute_swift_gross_fees_net(
         transferred_amount,
         gross_transferred_amount=gross_transferred_amount,
@@ -744,6 +786,8 @@ def _finalize_commission_egp(db: Session, item: PaymentRequestSession) -> None:
         item.our_bank_commission_egp = 0.0
         return
     comm_ccy = (item.our_bank_commission_currency or item.swift_transferred_currency or item.currency_code or "").strip().upper()
+    if not comm_ccy:
+        raise _fx_missing(None)
     if comm_ccy == "EGP":
         item.our_bank_commission_egp = round(comm_amt, 2)
         return
@@ -751,9 +795,11 @@ def _finalize_commission_egp(db: Session, item: PaymentRequestSession) -> None:
     if comm_ccy == transfer_ccy and item.paid_exchange_rate and float(item.paid_exchange_rate) > 0:
         item.our_bank_commission_egp = round(comm_amt * float(item.paid_exchange_rate), 2)
         return
-    rate = _commercial_rate_to_egp(db, comm_ccy)
+    rate = _commercial_rate_to_egp(db, comm_ccy, target_date=item.swift_receipt_date)
     if rate and rate > 0:
         item.our_bank_commission_egp = round(comm_amt * float(rate), 2)
+        return
+    raise _fx_missing(comm_ccy)
 
 
 @dataclass
@@ -784,7 +830,10 @@ def _mark_paid(db: Session, item: PaymentRequestSession, swift_reference_no: Opt
     item.status = PAYMENT_PAID
     item.swift_reference_no = swift_ref
 
-    # Realised payment in EGP and exchange rate (ACC2-T07)
+    # Realised payment in EGP and exchange rate (ACC2-T07).
+    # FIX-06 (OWN-01): When an OUR transfer bundles our_bank_commission inside transferred_amount
+    # (e.g. MT103 :32A: = :33B: + :71G:), derive paid_rate from the full transfer/debit, but record
+    # paid_amount_egp as the supplier principal only (bank commission is booked separately).
     if swift_debit_amount_egp is not None and float(swift_debit_amount_egp) > 0 and amount > 0:
         paid_rate = float(swift_debit_amount_egp) / amount
         paid_egp = round(float(swift_debit_amount_egp), 2)
@@ -796,6 +845,16 @@ def _mark_paid(db: Session, item: PaymentRequestSession, swift_reference_no: Opt
         fx = SettlementFx(db, "commercial")
         paid_rate = fx.rate(currency, r_date)
         paid_egp = round(amount * paid_rate, 2)
+
+    if is_our_commission_bundled(
+        swift_charge_bearer=item.swift_charge_bearer,
+        swift_transferred_amount=amount,
+        swift_currency=currency,
+        gross_transferred_amount=item.gross_transferred_amount,
+        our_bank_commission_amount=item.our_bank_commission_amount,
+        our_bank_commission_currency=item.our_bank_commission_currency,
+    ):
+        paid_egp = round(float(item.gross_transferred_amount) * paid_rate, 2)
 
     item.paid_exchange_rate = paid_rate
     item.paid_amount_egp = paid_egp
@@ -960,6 +1019,7 @@ def execute_payment_service(
         currency_code=db_item.swift_transferred_currency or db_item.currency_code,
         updated_by=current_user_name,
     )
+    _finalize_commission_egp(db, db_item)
     db.commit()
     return _finish_paid(db, event)
 
@@ -1076,7 +1136,6 @@ def smart_reconcile_swift_service(
                            updated_by=current_user_name)
         _finalize_commission_egp(db, db_item)
     else:
-        _finalize_commission_egp(db, db_item)
         db_item.version = (db_item.version or 1) + 1
         db_item.updated_at = _now()
         db_item.updated_by = resolve_actor(current_user_name)

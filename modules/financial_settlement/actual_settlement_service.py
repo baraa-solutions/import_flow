@@ -276,6 +276,8 @@ def aggregate_shipment_invoices_service(
         .all()
     )
 
+    from modules.financial_approval.validators import payment_principal_egp, payment_principal_foreign_amount
+
     paid_fc_by_curr: Dict[str, float] = {}
     for req in paid_supplier_reqs:
         c_code = (req.swift_transferred_currency or req.currency_code or "").strip().upper()
@@ -284,7 +286,7 @@ def aggregate_shipment_invoices_service(
             if net_amt is not None:
                 amt = float(net_amt)
             else:
-                amt = float(req.swift_transferred_amount if req.swift_transferred_amount is not None else (req.requested_amount or 0.0))
+                amt = float(payment_principal_foreign_amount(req))
             paid_fc_by_curr[c_code] = paid_fc_by_curr.get(c_code, 0.0) + amt
 
     file_has_supplier_reqs = (
@@ -397,7 +399,7 @@ def aggregate_shipment_invoices_service(
     # variance are part of the actual landed cost, allocated like other overheads (Value-Based).
     invoices.extend(_trade_finance_cost_invoices(db, import_file_id))
     # D03: Separate our bank commission (OUR) from supplier goods payment.
-    invoices.extend(_swift_bank_commission_invoices(paid_supplier_reqs, fx=fx))
+    invoices.extend(_swift_bank_commission_invoices(paid_supplier_reqs, fx=fx, preview=preview, messages=messages))
 
     # Zero double-counting guarantee: the goods value is in the ledger exactly once (qJZNzixC).
     ensure_no_fob_double_count(invoices, valuation)
@@ -501,11 +503,12 @@ def aggregate_shipment_invoices_service(
     else:
         reported_rate = 0.0
 
-    # Realised FX difference on supplier payments (ACC2-T07): sum(paid_amount_egp) - sum(paid FC x invoice rate)
+    # Realised FX difference on supplier payments (ACC2-T07): sum(principal paid EGP) - sum(paid FC x invoice rate)
     fx_diff_egp: Optional[float] = None
-    paid_reqs_with_debit = [r for r in paid_supplier_reqs if r.paid_amount_egp is not None]
-    if paid_reqs_with_debit:
-        total_paid_debit_egp = sum(float(r.paid_amount_egp) for r in paid_reqs_with_debit)
+    paid_principal_egps = [payment_principal_egp(r) for r in paid_supplier_reqs]
+    paid_principal_egps = [v for v in paid_principal_egps if v is not None]
+    if paid_principal_egps:
+        total_paid_debit_egp = sum(float(v) for v in paid_principal_egps)
         fx_diff_egp = round(total_paid_debit_egp - allocated_goods_egp_at_inv_rate, 2)
 
     from modules.supplier_refunds.service import summary_for_file as supplier_refund_summary_for_file
@@ -635,44 +638,81 @@ def _trade_finance_cost_invoices(db: Session, import_file_id: int) -> List[Aggre
 def _swift_bank_commission_invoices(
     paid_supplier_reqs: List[Any],
     fx: Optional[SettlementFx] = None,
+    *,
+    preview: bool = False,
+    messages: Optional[List[SettlementMessage]] = None,
 ) -> List[AggregatedInvoiceItemSchema]:
-    """D03: Emit our_bank_commission_egp (or converted amount) as a separate bank commission expense line."""
+    """D03 / FIX-06: Emit our_bank_commission_egp (or converted amount) as a separate bank commission expense line.
+    Never silently drops a positive foreign-currency commission whose FX rate is missing."""
     rows: List[AggregatedInvoiceItemSchema] = []
     for req in paid_supplier_reqs:
         comm_egp_raw = getattr(req, "our_bank_commission_egp", None)
         comm_amt_raw = getattr(req, "our_bank_commission_amount", None)
-        comm_egp: Optional[float] = None
-        if comm_egp_raw is not None and float(comm_egp_raw) > 0:
-            comm_egp = round(float(comm_egp_raw), 2)
-        elif comm_amt_raw is not None and float(comm_amt_raw) > 0:
-            comm_ccy = (
-                getattr(req, "our_bank_commission_currency", None)
-                or req.swift_transferred_currency
-                or req.currency_code
-                or "EGP"
-            ).strip().upper()
-            if comm_ccy == "EGP":
-                comm_egp = round(float(comm_amt_raw), 2)
-            elif getattr(req, "paid_exchange_rate", None) and comm_ccy == (req.swift_transferred_currency or req.currency_code or "").strip().upper():
-                comm_egp = round(float(comm_amt_raw) * float(req.paid_exchange_rate), 2)
-            elif fx is not None:
-                rate = fx.rate_or_none(comm_ccy, req.swift_receipt_date)
-                if rate and rate > 0:
-                    comm_egp = round(float(comm_amt_raw) * float(rate), 2)
-        if not comm_egp or comm_egp <= 0:
-            continue
         comm_ccy_disp = (
             getattr(req, "our_bank_commission_currency", None)
             or req.swift_transferred_currency
             or req.currency_code
             or "EGP"
         ).strip().upper()
-        comm_fc = round(float(comm_amt_raw), 2) if (comm_amt_raw is not None and float(comm_amt_raw) > 0) else comm_egp
         bearer_label = (getattr(req, "swift_charge_bearer", None) or getattr(req, "charge_bearer", None) or "").strip().upper()
         cat_ar = f"عمولة بنكية لتحويل سويفت ({bearer_label})" if bearer_label else "عمولة بنكية لتحويل سويفت"
+        inv_no = f"COMM-{req.swift_reference_no or req.payment_code}"
+        comm_egp: Optional[float] = None
+        if comm_egp_raw is not None and float(comm_egp_raw) > 0:
+            comm_egp = round(float(comm_egp_raw), 2)
+        elif comm_amt_raw is not None and float(comm_amt_raw) > 0:
+            if comm_ccy_disp == "EGP":
+                comm_egp = round(float(comm_amt_raw), 2)
+            elif (
+                getattr(req, "paid_exchange_rate", None) is not None
+                and float(req.paid_exchange_rate) > 0
+                and comm_ccy_disp == (req.swift_transferred_currency or req.currency_code or "").strip().upper()
+            ):
+                comm_egp = round(float(comm_amt_raw) * float(req.paid_exchange_rate), 2)
+            elif fx is not None:
+                try:
+                    rate = fx.rate(comm_ccy_disp, req.swift_receipt_date, item_ref=inv_no)
+                except HTTPException as exc:
+                    if not preview or not isinstance(exc.detail, dict) or exc.detail.get("code") != SETTLEMENT_FX_RATE_MISSING:
+                        raise
+                    if messages is not None:
+                        params = {k: v for k, v in exc.detail.items() if k not in ("code", "message", "message_en")}
+                        messages.append(SettlementMessage(code=SETTLEMENT_FX_RATE_MISSING, params=params, severity="warning"))
+                    comm_fc = round(float(comm_amt_raw), 2)
+                    rows.append(AggregatedInvoiceItemSchema(
+                        invoice_id=f"SWF-COMM-{req.payment_id}",
+                        invoice_no=inv_no,
+                        invoice_date=str(req.swift_receipt_date or req.request_date or cairo_today()),
+                        party_type="BANK",
+                        party_type_ar="البنك",
+                        party_name=req.bank_name or "بنك السويفت",
+                        category="Bank & Financing Charges",
+                        category_ar=cat_ar,
+                        currency=comm_ccy_disp,
+                        exchange_rate=None,
+                        amount_fc=comm_fc,
+                        amount_egp=None,
+                        paid_amount_egp=0.0,
+                        remaining_amount_egp=None,
+                        payment_status="UNPAID",
+                        payment_reference=req.swift_reference_no or req.payment_code,
+                        withholding_tax_rate=0.0,
+                        withholding_tax_amount_egp=0.0,
+                        net_payable_egp=None,
+                        source_module="SWIFT Bank Commission",
+                        notes=f"Separate bank commission for payment {req.payment_code} ({bearer_label or 'SWIFT'}) — missing FX rate",
+                    ))
+                    continue
+                if rate and rate > 0:
+                    comm_egp = round(float(comm_amt_raw) * float(rate), 2)
+            else:
+                raise fx_rate_missing_error(comm_ccy_disp, req.swift_receipt_date or cairo_today(), item_ref=inv_no)
+        if not comm_egp or comm_egp <= 0:
+            continue
+        comm_fc = round(float(comm_amt_raw), 2) if (comm_amt_raw is not None and float(comm_amt_raw) > 0) else comm_egp
         rows.append(AggregatedInvoiceItemSchema(
             invoice_id=f"SWF-COMM-{req.payment_id}",
-            invoice_no=f"COMM-{req.swift_reference_no or req.payment_code}",
+            invoice_no=inv_no,
             invoice_date=str(req.swift_receipt_date or req.request_date or cairo_today()),
             party_type="BANK",
             party_type_ar="البنك",

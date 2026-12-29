@@ -661,7 +661,6 @@ def reconcile_reviewed_batch_service(
         event = _mark_paid(db, db_item, swift_ref, amount, currency, receipt_date=receipt_date, updated_by=actor)
         _finalize_commission_egp(db, db_item)
     else:
-        _finalize_commission_egp(db, db_item)
         db_item.version = (db_item.version or 1) + 1
         db_item.updated_at = _now()
         db_item.updated_by = actor

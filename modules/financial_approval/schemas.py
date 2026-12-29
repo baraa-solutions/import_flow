@@ -140,7 +140,15 @@ class SwiftReconciliationRequest(BaseModel):
     swift_receipt_date: date = Field(..., description="Date SWIFT was received from the bank")
     swift_transferred_amount: float = Field(..., gt=0.0, description="Actual transferred amount according to SWIFT")
     swift_transferred_currency: str = Field(..., min_length=3, max_length=10)
-    swift_debit_amount_egp: Optional[float] = Field(default=None, gt=0.0, description="Actual bank debit amount in EGP (ACC2-T07)")
+    swift_debit_amount_egp: Optional[float] = Field(
+        default=None,
+        gt=0.0,
+        description=(
+            "Actual bank debit amount in EGP corresponding to swift_transferred_amount (ACC2-T07). "
+            "When an OUR debit includes a same-currency bank fee, pass principal + fee in swift_transferred_amount "
+            "and principal in gross_transferred_amount."
+        ),
+    )
     swift_reconciliation_notes: Optional[str] = None
     swift_charge_bearer: Optional[str] = Field(default=None, max_length=10, description="MT103 :71A: OUR, SHA, or BEN")
     charge_bearer_ocr_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
@@ -487,7 +495,15 @@ class SmartSwiftReconcileRequest(BaseModel):
     swift_code: Optional[str] = None
     iban_account_no: Optional[str] = None
     swift_reconciliation_notes: Optional[str] = None
-    swift_debit_amount_egp: Optional[float] = Field(default=None, gt=0.0)
+    swift_debit_amount_egp: Optional[float] = Field(
+        default=None,
+        gt=0.0,
+        description=(
+            "Actual bank debit amount in EGP corresponding to swift_transferred_amount. "
+            "When an OUR debit includes a same-currency bank fee, pass principal + fee in swift_transferred_amount "
+            "and principal in gross_transferred_amount."
+        ),
+    )
     swift_charge_bearer: Optional[str] = Field(default=None, max_length=10)
     charge_bearer_ocr_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     charge_bearer_needs_review: Optional[bool] = None
