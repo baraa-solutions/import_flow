@@ -453,7 +453,8 @@ def _auth_headers(user: User) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_supplier_refund_lifecycle_rbac_and_settlement_closure_visibility(db):
+def test_supplier_refund_lifecycle_rbac_and_settlement_closure_visibility(db, tmp_path, monkeypatch):
+    monkeypatch.setattr("modules.supplier_refunds.service.app_base_dir", lambda: tmp_path)
     imp = db.query(ImportFile).first()
     viewer = _make_user(db, "viewer_u", "AUDITOR_VIEWER")
     manager = _make_user(db, "fin_mgr", "FINANCE_OFFICER")
@@ -597,11 +598,39 @@ def test_supplier_refund_lifecycle_rbac_and_settlement_closure_visibility(db):
         assert r_part.json()["status"] == "RECEIVED"
         assert r_part.json()["received_amount"] == 1500.0
 
-        # Close -> CLOSED
-        r_close = client.post(
+        # Close without D02 settlement proposal / finance approval must be rejected
+        r_close_blocked = client.post(
             f"/api/v1/supplier-refunds/{refund_id}/close",
             json={"notes": "Balance waived per credit memo"},
             headers=manager_headers,
+        )
+        assert r_close_blocked.status_code == 422
+        assert r_close_blocked.json()["detail"]["code"] == "SUPPLIER_REFUND_SETTLEMENT_REQUIRED"
+
+        # Still open in Financial Settlement & File Closure precheck
+        agg_mid = aggregate_shipment_invoices_service(db, imp.import_file_id)
+        assert agg_mid.supplier_refunds_open_count == 1
+        precheck_mid = get_closure_precheck_service(db, imp.import_file_id)
+        assert precheck_mid.checklist_status["supplier_refunds_settled"] is False
+        assert len(precheck_mid.open_supplier_refunds) == 1
+
+        # Complete proper D02 flow: upload evidence + propose as fin_mgr, approve as gm_u (SoD)
+        r_up = client.post(
+            f"/api/v1/supplier-refunds/{refund_id}/attachment",
+            files={"file": ("swift_refund.pdf", b"%PDF-1.4\nok", "application/pdf")},
+            headers=manager_headers,
+        )
+        assert r_up.status_code == 200
+        r_prop = client.post(
+            f"/api/v1/supplier-refunds/{refund_id}/propose-settlement",
+            json={"settlement_type": "REFUND", "expected_version": r_up.json()["version"]},
+            headers=manager_headers,
+        )
+        assert r_prop.status_code == 200
+        r_close = client.post(
+            f"/api/v1/supplier-refunds/{refund_id}/approve-settlement",
+            json={"notes": "Approved after bank verification", "expected_version": r_prop.json()["version"]},
+            headers=gm_headers,
         )
         assert r_close.status_code == 200
         assert r_close.json()["status"] == "CLOSED"

@@ -620,15 +620,11 @@ def receive_supplier_refund_service(
             if req_by is None:
                 req_by = actor
 
+        # Recording receipt never auto-closes a refund (even if settlement_type is NULL or
+        # payload.close_refund is True); closure requires D02 settlement proposal, evidence,
+        # and finance approval with SoD via /approve-settlement.
         new_status = REFUND_RECEIVED
         closed_date = item.closed_date
-        # Preserve legacy auto-close only when no D02 settlement proposal exists;
-        # once a D02 settlement is proposed, closure must go through /approve-settlement (SoD).
-        if item.settlement_type is None and (
-            payload.close_refund or payload.received_amount >= float(item.amount or 0.0)
-        ):
-            new_status = REFUND_CLOSED
-            closed_date = rec_date
 
         values = {
             "received_amount": payload.received_amount,
@@ -658,8 +654,6 @@ def receive_supplier_refund_service(
                 row, frozenset({REFUND_DUE, REFUND_REQUESTED, REFUND_RECEIVED}), "receive"
             ),
         )
-        if new_status == REFUND_CLOSED:
-            close_surplus_alert_and_task(db, item, actor=actor, cancelled=False)
         db.commit()
         refreshed = _get_refund(db, refund_id)
     except Exception:
@@ -690,7 +684,9 @@ def close_supplier_refund_service(
     try:
         item = _get_refund(db, refund_id)
         require_refund_status(item, frozenset({REFUND_RECEIVED}), "close")
-        if item.settlement_type is not None and item.finance_approved_at is None:
+        if not item.settlement_type:
+            raise sr_error(422, "SUPPLIER_REFUND_SETTLEMENT_REQUIRED")
+        if item.finance_approved_at is None:
             raise sr_error(422, "SUPPLIER_REFUND_APPROVAL_REQUIRED", refund_code=item.refund_code)
         old_snap = _snapshot(item)
         now = _now()
@@ -1000,7 +996,7 @@ def summary_for_file(db: Session, import_file_id: int) -> Dict[str, Any]:
         i
         for i in items
         if i.status in (REFUND_DUE, REFUND_REQUESTED)
-        or (i.status == REFUND_RECEIVED and i.finance_approved_at is None)
+        or (i.status == REFUND_RECEIVED and (not i.settlement_type or i.finance_approved_at is None))
     ]
     by_currency: Dict[str, float] = {}
     for i in open_items:
