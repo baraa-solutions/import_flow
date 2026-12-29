@@ -486,6 +486,13 @@ def parse_swift_mt103_text(raw_text: str) -> Dict[str, Any]:
     # 8d. Receiver's Charges (Field :71G)
     receiver_charges_currency, receiver_charges_amount = _extract_ccy_amount_tag(text, "71G")
 
+    # 8e. SWIFT MT103 Rule C7 direction check:
+    # :71F: applies to BEN/SHA (deducted from transfer amount); :71G: applies to OUR (due from sender).
+    if charge_details == "OUR" and any(float(item["amount"]) > 0 for item in sender_charges_items):
+        charge_bearer_needs_review = True
+    elif charge_details in ("SHA", "BEN") and receiver_charges_amount is not None and receiver_charges_amount > 0:
+        charge_bearer_needs_review = True
+
     # 9. Issuing / Sender Bank SWIFT from Header (Block 1)
     sender_bank_swift = None
     header_match = re.search(r'[\{\(]1:[A-Z0-9]{3}([A-Z0-9]{8,12})', raw_text)
@@ -679,8 +686,8 @@ def extract_swift_fields_breakdown(raw_text: str) -> Dict[str, Any]:
         {
             "field_key": "sender_charges_amount",
             "swift_field_code": ":71F",
-            "label_en": "Sender's Charges Amount (71F)",
-            "label_ar": "مبلغ مصاريف المرسل (71F)",
+            "label_en": "Sender's Charges Amount (71F - Deducted from Transfer)",
+            "label_ar": "مبلغ مصاريف البنك المرسل المخصومة من التحويل (71F)",
             "raw_ocr_text": " | ".join(item["raw"] for item in (parsed.get("sender_charges_items") or [])),
             "parsed_value": str(parsed.get("sender_charges_amount")) if parsed.get("sender_charges_amount") is not None else "",
             "confidence_score": 0.95 if parsed.get("sender_charges_amount") is not None else 0.0,
@@ -689,8 +696,8 @@ def extract_swift_fields_breakdown(raw_text: str) -> Dict[str, Any]:
         {
             "field_key": "sender_charges_currency",
             "swift_field_code": ":71F",
-            "label_en": "Sender's Charges Currency (71F)",
-            "label_ar": "عملة مصاريف المرسل (71F)",
+            "label_en": "Sender's Charges Currency (71F - Deducted from Transfer)",
+            "label_ar": "عملة مصاريف البنك المرسل المخصومة من التحويل (71F)",
             "raw_ocr_text": " | ".join(item["raw"] for item in (parsed.get("sender_charges_items") or [])),
             "parsed_value": parsed.get("sender_charges_currency") or "",
             "confidence_score": 0.95 if parsed.get("sender_charges_currency") else 0.0,
@@ -699,8 +706,8 @@ def extract_swift_fields_breakdown(raw_text: str) -> Dict[str, Any]:
         {
             "field_key": "receiver_charges_amount",
             "swift_field_code": ":71G",
-            "label_en": "Receiver's Charges Amount (71G)",
-            "label_ar": "مبلغ مصاريف المستفيد (71G)",
+            "label_en": "Receiver's Charges Amount (71G - Due from Sender)",
+            "label_ar": "مبلغ مصاريف البنك المستلم على حساب المرسل (71G)",
             "raw_ocr_text": find_raw_snippet(r'(?mi)^\s*:?71G[^\n]*', str(parsed.get("receiver_charges_amount") if parsed.get("receiver_charges_amount") is not None else "")),
             "parsed_value": str(parsed.get("receiver_charges_amount")) if parsed.get("receiver_charges_amount") is not None else "",
             "confidence_score": 0.95 if parsed.get("receiver_charges_amount") is not None else 0.0,
@@ -709,8 +716,8 @@ def extract_swift_fields_breakdown(raw_text: str) -> Dict[str, Any]:
         {
             "field_key": "receiver_charges_currency",
             "swift_field_code": ":71G",
-            "label_en": "Receiver's Charges Currency (71G)",
-            "label_ar": "عملة مصاريف المستفيد (71G)",
+            "label_en": "Receiver's Charges Currency (71G - Due from Sender)",
+            "label_ar": "عملة مصاريف البنك المستلم على حساب المرسل (71G)",
             "raw_ocr_text": find_raw_snippet(r'(?mi)^\s*:?71G[^\n]*', parsed.get("receiver_charges_currency") or ""),
             "parsed_value": parsed.get("receiver_charges_currency") or "",
             "confidence_score": 0.95 if parsed.get("receiver_charges_currency") else 0.0,
