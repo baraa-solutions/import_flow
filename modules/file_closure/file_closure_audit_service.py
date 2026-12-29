@@ -62,7 +62,11 @@ def _parse_date(value: Any) -> Optional[datetime]:
 
 def _is_open_supplier_refund(item: Dict[str, Any]) -> bool:
     st = item.get("status")
-    return st in ("DUE", "REQUESTED") or (st == "RECEIVED" and not item.get("finance_approved_at"))
+    return (
+        st in ("DUE", "REQUESTED")
+        or (st == "RECEIVED" and not item.get("finance_approved_at"))
+        or not item.get("settlement_type")
+    )
 
 
 def _closure_facts(db: Session, imp: ImportFile) -> Tuple[ClosureFacts, Optional[object]]:

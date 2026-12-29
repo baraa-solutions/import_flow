@@ -59,6 +59,12 @@ class SupplierRefundsNotifier extends StateNotifier<AsyncValue<List<SupplierRefu
     return updated;
   }
 
+  /// Records a bank receipt for a supplier refund.
+  ///
+  /// The optional [closeRefund] parameter is retained only for caller
+  /// compatibility and is intentionally omitted from the request payload:
+  /// backend D02 never auto-closes on `/receive`; closure requires a
+  /// settlement proposal, evidence, and finance approval with SoD.
   Future<SupplierRefundModel> receiveRefund(
     int refundId, {
     required double receivedAmount,
@@ -71,7 +77,6 @@ class SupplierRefundsNotifier extends StateNotifier<AsyncValue<List<SupplierRefu
       data: {
         'received_amount': receivedAmount,
         if (receivedDate != null) 'received_date': receivedDate,
-        'close_refund': closeRefund,
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       },
     );
@@ -80,6 +85,11 @@ class SupplierRefundsNotifier extends StateNotifier<AsyncValue<List<SupplierRefu
     return updated;
   }
 
+  /// Requests explicit closure for an already D02-approved `RECEIVED` refund.
+  ///
+  /// Errors from the backend (e.g. 422 `SUPPLIER_REFUND_SETTLEMENT_REQUIRED`
+  /// when `settlement_type` is null, or `SUPPLIER_REFUND_APPROVAL_REQUIRED`
+  /// when not finance-approved) propagate to the caller without mutating state.
   Future<SupplierRefundModel> closeRefund(int refundId, {String? notes}) async {
     final res = await _dio.post(
       '${ApiConstants.baseUrl}/supplier-refunds/$refundId/close',
