@@ -2,6 +2,11 @@ from typing import Optional, List, Dict, Any, Literal
 from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
+from modules.customs_clearance.validators import (
+    DUTY_SOURCE_ENGINE_ESTIMATE,
+    DUTY_SOURCE_LOCAL_ESTIMATE,
+    DUTY_SOURCE_NAFEZA_ACTUAL,
+)
 
 # Master list of Incoterms codes accepted across the settlement engine (BE09-T14)
 MASTER_INCOTERM_CODES = {
@@ -22,6 +27,27 @@ AllocationRule = Literal["Value-Based", "Weight-Based", "Volume-Based", "Equal"]
 SELLER_PAYER_VALUES = frozenset({"seller", "exporter"})
 IMPORTER_PAYER_VALUES = frozenset({"importer", "buyer"})
 VALID_PAYER_VALUES = SELLER_PAYER_VALUES | IMPORTER_PAYER_VALUES
+
+# Canonical actual landed-cost bucket names emitted by actual_expense_bucket / BUCKET_ENGINE_CATEGORY.
+VALID_EXPENSE_BUCKETS = frozenset({
+    "Freight",
+    "Insurance",
+    "Customs Duty",
+    "VAT & Taxes",
+    "Clearance & Port",
+    "Inland Transport",
+    "Demurrage & Storage",
+    "Other & Admin",
+})
+
+# Client-supplied duty_source values allowed on ExpenseInvoiceSchema; LOCAL_ESTIMATE is backend-owned.
+ALLOWED_CLIENT_DUTY_SOURCES = frozenset({
+    DUTY_SOURCE_NAFEZA_ACTUAL,
+    DUTY_SOURCE_ENGINE_ESTIMATE,
+})
+
+# Tolerance for comparing paired tax fields (vat_amount vs vat_amount_egp, wht_amount vs wht_amount_egp).
+_TAX_MATCH_TOLERANCE_EGP = 0.01
 
 
 def validate_iso_invoice_date(v: Any) -> Optional[str]:
@@ -55,6 +81,8 @@ class SettlementMessage(BaseModel):
 
 
 class ExpenseInvoiceSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     invoice_no: str
     category: str = Field(..., description="Freight, Customs Duty, Brokerage, Local Transport, Storage, Insurance, Other")
     provider_name: str
@@ -64,8 +92,8 @@ class ExpenseInvoiceSchema(BaseModel):
     exchange_rate: Optional[float] = Field(None, gt=0.0)
     amount_egp: float = 0.0
     allocation_rule: AllocationRule = Field("Value-Based", description="Value-Based, Weight-Based, Volume-Based, Equal")
-    vat_amount_egp: Optional[float] = 0.0
-    wht_amount_egp: Optional[float] = 0.0
+    vat_amount_egp: Optional[float] = Field(0.0, ge=0.0, allow_inf_nan=False)
+    wht_amount_egp: Optional[float] = Field(0.0, ge=0.0, allow_inf_nan=False)
     net_payable_egp: Optional[float] = None
     duty_component: Optional[str] = None
     payer: Optional[str] = Field(None, description="Importer, Buyer, Seller, or Exporter")
@@ -74,6 +102,20 @@ class ExpenseInvoiceSchema(BaseModel):
         description="True when paid by the seller/exporter (excluded from importer landed cost)",
     )
     invoice_date: Optional[str] = Field(None, description="ISO invoice date (YYYY-MM-DD)")
+    # Legitimate internal metadata keys preserved on round-trip from backend-generated rows (M6 / F32:18).
+    is_recalc_adjustment: Optional[bool] = None
+    bucket: Optional[str] = None
+    source_category: Optional[str] = None
+    category_code: Optional[str] = None
+    party_type: Optional[str] = None
+    source_module: Optional[str] = None
+    duty_source: Optional[str] = None
+    invoice_code: Optional[str] = None
+    description: Optional[str] = None
+    note: Optional[str] = None
+    notes: Optional[str] = None
+    vat_amount: Optional[float] = Field(None, ge=0.0, allow_inf_nan=False)
+    wht_amount: Optional[float] = Field(None, ge=0.0, allow_inf_nan=False)
 
     @field_validator("currency")
     @classmethod
@@ -104,6 +146,39 @@ class ExpenseInvoiceSchema(BaseModel):
     def _validate_invoice_date(cls, v: Any) -> Optional[str]:
         return validate_iso_invoice_date(v)
 
+    @field_validator("note")
+    @classmethod
+    def _reject_auto_fetched_note_prefix(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v.strip().lower().startswith("auto-fetched"):
+            raise ValueError(
+                "note cannot start with the reserved backend prefix 'Auto-fetched'."
+            )
+        return v
+
+    @field_validator("bucket")
+    @classmethod
+    def _validate_bucket(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in VALID_EXPENSE_BUCKETS:
+            raise ValueError(
+                f"Invalid bucket '{v}'. Allowed values: {', '.join(sorted(VALID_EXPENSE_BUCKETS))}."
+            )
+        return v
+
+    @field_validator("duty_source")
+    @classmethod
+    def _validate_duty_source(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        if v == DUTY_SOURCE_LOCAL_ESTIMATE:
+            raise ValueError(
+                f"duty_source '{DUTY_SOURCE_LOCAL_ESTIMATE}' is backend-owned and cannot be set by clients."
+            )
+        if v not in ALLOWED_CLIENT_DUTY_SOURCES:
+            raise ValueError(
+                f"Invalid duty_source '{v}'. Allowed values: {', '.join(sorted(ALLOWED_CLIENT_DUTY_SOURCES))}."
+            )
+        return v
+
     @model_validator(mode="after")
     def _validate_payer_consistency(self) -> "ExpenseInvoiceSchema":
         if self.payer is not None:
@@ -114,6 +189,42 @@ class ExpenseInvoiceSchema(BaseModel):
                 )
             if self.is_seller_paid is None:
                 self.is_seller_paid = payer_is_seller
+        return self
+
+    @model_validator(mode="after")
+    def _validate_recalc_flag(self) -> "ExpenseInvoiceSchema":
+        if self.is_recalc_adjustment is True and not (self.invoice_no or "").startswith(RECALC_ADJUSTMENT_PREFIX):
+            raise ValueError(
+                f"is_recalc_adjustment=True is only allowed on '{RECALC_ADJUSTMENT_PREFIX}*' rows."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_tax_field_consistency(self) -> "ExpenseInvoiceSchema":
+        currency = (self.currency or "EGP").strip().upper()
+        rate = self.exchange_rate
+        for raw_field, egp_field in (
+            ("vat_amount", "vat_amount_egp"),
+            ("wht_amount", "wht_amount_egp"),
+        ):
+            if raw_field in self.model_fields_set and egp_field in self.model_fields_set:
+                raw_val = getattr(self, raw_field)
+                egp_val = getattr(self, egp_field)
+                if raw_val is None or egp_val is None:
+                    continue
+                if currency == "EGP":
+                    if abs(raw_val - egp_val) > _TAX_MATCH_TOLERANCE_EGP:
+                        raise ValueError(
+                            f"Conflicting {raw_field}={raw_val} and {egp_field}={egp_val} for EGP invoice."
+                        )
+                elif rate is not None and rate > 0:
+                    matches_egp = abs(raw_val - egp_val) <= _TAX_MATCH_TOLERANCE_EGP
+                    matches_fx = abs(raw_val * rate - egp_val) <= _TAX_MATCH_TOLERANCE_EGP
+                    if not (matches_egp or matches_fx):
+                        raise ValueError(
+                            f"Conflicting {raw_field}={raw_val} and {egp_field}={egp_val} "
+                            f"for {currency} invoice at exchange_rate={rate}."
+                        )
         return self
 
     @model_validator(mode="after")
