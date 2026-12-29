@@ -95,6 +95,7 @@ POLICY_BLOCK = "BLOCK"
 MONEY_EPS = 0.005
 LEDGER_CODE_PREFIX = "SLE"
 WARNING_FILE_NOT_VALUED = "SUPPLIER_LEDGER_FILE_NOT_VALUED"
+WARNING_INSTRUMENT_FX_MISSING = "SUPPLIER_LEDGER_INSTRUMENT_FX_MISSING"
 
 _DIRECTION_ORDER = {CREDIT: 0, DEBIT: 1, MEMO: 2}
 # Explicit "N days" first (so "Plan 30 / 60 days" -> 60 and "T/T in 2 installments, 90 days" -> 90), then
@@ -745,7 +746,17 @@ def collect_ledger_drafts(db: Session, supplier: Supplier) -> Tuple[List[LedgerD
                 continue
             if itype == "CAD" and istatus not in ("ACCEPTED", "SETTLED"):
                 continue
-            rate = _instrument_settlement_rate(ins, ccy) or _file_rate(lines, ccy) or fx.rate_or_none(ccy, ins.issue_date) or 0.0
+            rate = _instrument_settlement_rate(ins, ccy) or _file_rate(lines, ccy) or fx.rate_or_none(ccy, ins.issue_date)
+            if not rate or rate <= 0:
+                warnings.append({
+                    "code": WARNING_INSTRUMENT_FX_MISSING,
+                    "import_file_id": imp.import_file_id,
+                    "import_file_code": imp.import_file_code,
+                    "finance_instrument_id": ins.id,
+                    "currency": ccy,
+                    "reason": "FX_RATE_MISSING",
+                })
+                continue
             drafts.append(LedgerDraft(
                 source_key=f"FIN:{ins.id}:COMMIT",
                 entry_type=LC_COMMITTED if itype == "LC" else CAD_ACCEPTED,

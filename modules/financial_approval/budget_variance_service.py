@@ -10,6 +10,7 @@ Status transitions are server-owned (validators); coded errors use plain ``{code
 import base64
 import binascii
 import logging
+import math
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -541,7 +542,12 @@ def update_import_budget_service(
     inv_currency = changes.get("invoice_currency", db_item.invoice_currency)
     frt_foreign = changes.get("freight_cost_foreign", db_item.freight_cost_foreign) or 0.0
     frt_currency = changes.get("freight_currency", db_item.freight_currency)
-    rate = changes.get("exchange_rate", db_item.exchange_rate) or 1.0
+    rate = changes.get("exchange_rate", db_item.exchange_rate)
+    if rate is None or rate <= 0:
+        if (inv_currency or "").strip().upper() == "EGP":
+            rate = 1.0
+        elif inv_foreign > 0 or frt_foreign > 0:
+            rate = _require_rate(db, inv_currency)
 
     if inv_foreign > 0 or frt_foreign > 0:
         calc_inv_egp, calc_frt_egp = _budget_egp_amounts(
@@ -821,13 +827,30 @@ def _threshold_setting(db: Session) -> Optional[BudgetVarianceSetting]:
 
 
 def get_variance_threshold_service(db: Session) -> float:
-    """Configured variance threshold percentage (5.0 when missing or invalid)."""
+    """Configured variance threshold percentage (5.0 when not configured)."""
     setting = _threshold_setting(db)
-    if setting and setting.setting_value:
+    if setting and setting.setting_value is not None and str(setting.setting_value).strip() != "":
         try:
-            return float(setting.setting_value)
-        except ValueError:
-            return DEFAULT_VARIANCE_THRESHOLD
+            val = float(setting.setting_value)
+        except ValueError as exc:
+            logger.exception(
+                "Corrupt variance threshold setting %s=%r",
+                VARIANCE_THRESHOLD_KEY,
+                setting.setting_value,
+            )
+            raise ValueError(
+                f"Invalid variance threshold setting '{VARIANCE_THRESHOLD_KEY}': {setting.setting_value!r}"
+            ) from exc
+        if not math.isfinite(val):
+            logger.error(
+                "Non-finite variance threshold setting %s=%r",
+                VARIANCE_THRESHOLD_KEY,
+                setting.setting_value,
+            )
+            raise ValueError(
+                f"Invalid non-finite variance threshold setting '{VARIANCE_THRESHOLD_KEY}': {setting.setting_value!r}"
+            )
+        return val
     return DEFAULT_VARIANCE_THRESHOLD
 
 

@@ -94,8 +94,24 @@ class TestNafezaIntegration:
         assert len(saved_agreements) >= 3
 
     def test_sync_customs_exchange_rates_engine(self, db_session):
+        from fastapi import HTTPException
+
         client = NafezaIntegrationClient(mode="MOCK")
-        res = client.sync_official_customs_exchange_rates(db_session)
+        # Without explicit rates_override, sync must fail closed (never seed hard-coded fallback rates).
+        with pytest.raises(HTTPException) as exc:
+            client.sync_official_customs_exchange_rates(db_session)
+        assert exc.value.status_code == 503
+
+        explicit_rates = {
+            "USD": 48.6500,
+            "EUR": 53.2500,
+            "GBP": 63.4000,
+            "CNY": 6.8200,
+            "SAR": 12.9700,
+            "AED": 13.2500,
+            "JPY": 0.3250,
+        }
+        res = client.sync_official_customs_exchange_rates(db_session, rates_override=explicit_rates)
 
         assert res.status == "SUCCESS"
         assert res.synced_count >= 7
@@ -127,8 +143,22 @@ class TestNafezaIntegration:
         assert get_res.status_code == 200
         assert get_res.json()["hs_code"] == "8415820010"
 
-        # 3. Sync exchange rates via API
-        sync_res = client.post("/api/v1/integrations/nafeza/exchange-rates/sync")
+        # 3. Sync exchange rates via API (fails closed without explicit rates_override)
+        sync_empty = client.post("/api/v1/integrations/nafeza/exchange-rates/sync")
+        assert sync_empty.status_code == 503
+
+        sync_res = client.post(
+            "/api/v1/integrations/nafeza/exchange-rates/sync",
+            json={
+                "USD": 48.65,
+                "EUR": 53.25,
+                "GBP": 63.40,
+                "CNY": 6.82,
+                "SAR": 12.97,
+                "AED": 13.25,
+                "JPY": 0.325,
+            },
+        )
         assert sync_res.status_code == 200
         assert sync_res.json()["synced_count"] >= 7
 

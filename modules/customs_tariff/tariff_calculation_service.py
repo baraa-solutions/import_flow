@@ -55,15 +55,20 @@ def _round(value: Any) -> Decimal:
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def _parse_decimal(raw: str, default: str = "0.00") -> Decimal:
-    """Helper to safely parse string/numeric inputs into Decimal without binary float rounding errors."""
-    try:
-        val = str(raw).strip()
-        if not val:
-            return Decimal(default)
-        return Decimal(val)
-    except Exception:
+def _parse_decimal(raw: Any, default: str = "0.00") -> Decimal:
+    """Parse string/numeric inputs into Decimal without binary float rounding errors."""
+    if raw is None:
         return Decimal(default)
+    val = str(raw).strip()
+    if not val:
+        return Decimal(default)
+    try:
+        parsed = Decimal(val)
+    except Exception as exc:
+        raise ValueError(f"Invalid decimal value for tariff calculation: {raw!r}") from exc
+    if not parsed.is_finite():
+        raise ValueError(f"Non-finite decimal value for tariff calculation: {raw!r}")
+    return parsed
 
 
 def _allocate(total: Decimal, weights: List[Decimal]) -> List[Decimal]:

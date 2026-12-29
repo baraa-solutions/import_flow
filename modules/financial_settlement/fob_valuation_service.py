@@ -513,10 +513,18 @@ def ensure_no_fob_double_count(ledger_rows: Sequence[Any], valuation: FobValuati
 # ── Database resolution ─────────────────────────────────────────────────────────
 
 def _float(value: Any) -> float:
-    try:
-        return float(value or 0.0)
-    except (TypeError, ValueError):
+    if value is None or (isinstance(value, str) and value.strip() == ""):
         return 0.0
+    if isinstance(value, bool):
+        raise ValueError(f"Invalid boolean value for FOB valuation: {value!r}")
+    try:
+        import math
+        parsed = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid numeric value for FOB valuation: {value!r}") from exc
+    if not math.isfinite(parsed):
+        raise ValueError(f"Non-finite numeric value for FOB valuation: {value!r}")
+    return parsed
 
 
 def _fx_error_message(exc: HTTPException) -> Optional[SettlementMessage]:

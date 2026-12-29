@@ -893,10 +893,7 @@ def get_comprehensive_shipment_dossier_service(
 
     # 9. FX Reconciliation (Customs vs Commercial Bank)
     from modules.financial_settlement.service import get_shipment_fx_reconciliation
-    try:
-        fx_recon = get_shipment_fx_reconciliation(db, import_file_id)
-    except Exception:
-        fx_recon = None
+    fx_recon = get_shipment_fx_reconciliation(db, import_file_id)
 
     # 10. Operational Timeline Events & SLA tracking
     form4_req = imp.form4_request_date

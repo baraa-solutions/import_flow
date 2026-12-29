@@ -469,7 +469,8 @@ def get_approved_booking_freight_service(db: Session, import_file_id: int) -> di
             try:
                 from modules.currencies.service import CurrencyService
                 curr_svc = CurrencyService(db)
-                rate_used = curr_svc._get_rate_to_egp("USD", rate_type="CUSTOMS")
+                rate_used, _rate_date, _rate_id = curr_svc._get_rate_to_egp("USD", rate_type="CUSTOMS")
+                rate_used = float(rate_used) if rate_used is not None else None
             except (HTTPException, SQLAlchemyError, ValueError) as exc:
                 logger.exception("Customs currency rate lookup failed for import_file_id=%s: %s", import_file_id, exc)
                 raise HTTPException(

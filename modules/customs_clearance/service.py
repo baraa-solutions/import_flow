@@ -9,6 +9,7 @@ Every mutating service follows one order (06-07 plan CL-12 / CL-13):
 import hashlib
 import json
 import logging
+import os
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, TypeVar
@@ -1687,8 +1688,12 @@ def process_nafeza_bank_link_message_service(
             parsed_body = json.loads(raw_body)
             if isinstance(parsed_body, dict) and (parsed_body.get("mock") is True or parsed_body.get("is_mock") is True):
                 body_flagged_mock = True
-        except Exception:
-            pass
+        except (TypeError, ValueError) as exc:
+            logger.warning("Malformed JSON in Nafeza bank-link webhook raw_body: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Malformed JSON body in Nafeza bank-link request.",
+            ) from exc
     sig_clean_upper = (signature_header or "").strip().upper()
     sig_flagged_mock = sig_clean_upper.startswith("MOCK") or sig_clean_upper.startswith("SIMULATED")
     is_mock_request = bool(payload.is_mock or body_flagged_mock or sig_flagged_mock)
@@ -1892,7 +1897,12 @@ def sync_nafeza_bank_link_from_external_service(
     existing_record = repo.get_active_clearance_for_file(db, imp_file.import_file_id)
     _validate_bank_link_file_eligible(existing_record, imp_file)
     mock_allowed = is_mock_bank_link_allowed(db=db)
-    resolved_client = client or get_external_tracking_client(db=db)
+    if client is not None:
+        resolved_client = client
+    elif not mock_allowed and not os.getenv("NAFEZA_API_URL", "").strip():
+        _raise_mock_bank_link_disabled()
+    else:
+        resolved_client = get_external_tracking_client(db=db)
     if str(getattr(resolved_client, "source_mode", "MOCK") or "MOCK").strip().upper() == "MOCK" and not mock_allowed:
         _raise_mock_bank_link_disabled()
     message = resolved_client.fetch_nafeza_bank_link_confirmation(
@@ -2427,8 +2437,27 @@ def reconcile_duty_components_service(
                 continue
             try:
                 parsed = json.loads(raw_new)
-            except (TypeError, ValueError):
-                continue
+            except (TypeError, ValueError) as exc:
+                logger.exception(
+                    "Corrupt AuditLog.new_values JSON during idempotency check (log_id=%s, record_id=%s)",
+                    _log_id,
+                    record_id,
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"Corrupt audit log entry (log_id={_log_id}) prevented idempotency verification.",
+                ) from exc
+            if not isinstance(parsed, dict):
+                logger.error(
+                    "Non-object AuditLog.new_values JSON during idempotency check (log_id=%s, record_id=%s, type=%s)",
+                    _log_id,
+                    record_id,
+                    type(parsed).__name__,
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"Corrupt audit log entry (log_id={_log_id}) prevented idempotency verification.",
+                )
             if parsed.get("idempotency_key") == idem_key:
                 raise coded_error(
                     status.HTTP_409_CONFLICT,

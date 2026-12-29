@@ -210,24 +210,21 @@ def _resolve_tariff(
         curr = c_rec.currency
     else:
         # Fallback to ExternalServiceProvider default_free_days if partner is registered
-        try:
-            from modules.external_service_providers.model import ExternalServiceProvider
-            from sqlalchemy import func
-            esp = None
-            if carrier_id:
-                esp = db.query(ExternalServiceProvider).filter(
-                    ExternalServiceProvider.provider_id == carrier_id,
-                    ExternalServiceProvider.is_active == True,
-                ).first()
-            elif carrier_name:
-                esp = db.query(ExternalServiceProvider).filter(
-                    func.lower(func.trim(ExternalServiceProvider.partner_name)) == carrier_name.strip().lower(),
-                    ExternalServiceProvider.is_active == True,
-                ).first()
-            if esp and esp.default_free_days is not None and esp.default_free_days > 0:
-                c_free = esp.default_free_days
-        except Exception:
-            pass
+        from modules.external_service_providers.model import ExternalServiceProvider
+        from sqlalchemy import func
+        esp = None
+        if carrier_id:
+            esp = db.query(ExternalServiceProvider).filter(
+                ExternalServiceProvider.provider_id == carrier_id,
+                ExternalServiceProvider.is_active == True,
+            ).first()
+        elif carrier_name:
+            esp = db.query(ExternalServiceProvider).filter(
+                func.lower(func.trim(ExternalServiceProvider.partner_name)) == carrier_name.strip().lower(),
+                ExternalServiceProvider.is_active == True,
+            ).first()
+        if esp and esp.default_free_days is not None and esp.default_free_days > 0:
+            c_free = esp.default_free_days
 
     # 3. Check Terminal Historical Storage Rate Card
     s_rec = None

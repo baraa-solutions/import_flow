@@ -380,10 +380,15 @@ MONEY_QUANTUM = Decimal("0.01")
 
 
 def _to_money_decimal(value: Any) -> Decimal:
-    try:
-        return Decimal(str(value if value is not None else 0)).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
-    except (InvalidOperation, ValueError, TypeError):
+    if value is None or (isinstance(value, str) and value.strip() == ""):
         return Decimal("0.00")
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValueError(f"Invalid monetary amount: {value!r}") from exc
+    if not parsed.is_finite():
+        raise ValueError(f"Non-finite monetary amount: {value!r}")
+    return parsed.quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
 
 
 def compare_invoice_to_swift(invoice_amount: Any, swift_amount: Any) -> Dict[str, Any]:

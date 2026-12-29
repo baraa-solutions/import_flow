@@ -78,6 +78,7 @@ class SettlementMessage(BaseModel):
     code: str
     params: Dict[str, Any] = {}
     severity: str = "warning"
+    message: Optional[str] = None
 
 
 class ExpenseInvoiceSchema(BaseModel):
