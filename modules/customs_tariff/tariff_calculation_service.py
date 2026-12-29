@@ -570,17 +570,11 @@ def estimate_multi_item_customs_duty_service(
                 else:
                     duty_rate = standard_duty_rate
                     is_exemption_applied = False
-                    conditions_note = (
-                        "PREFERENTIAL_AGREEMENT_MISSING: لا توجد اتفاقية تفضيلية فعّالة "
-                        f"للبند {line.hs_code} ومنشأ {origin_clean} بتاريخ {on_date} — تم تطبيق الفئة القياسية."
-                    )
+                    conditions_note = "PREFERENTIAL_AGREEMENT_MISSING"
             else:
                 duty_rate = standard_duty_rate
                 is_exemption_applied = False
-                conditions_note = (
-                    "PREFERENTIAL_AGREEMENT_MISSING: بلد المنشأ غير محدد للتحقق من الاتفاقية التفضيلية — "
-                    "تم تطبيق الفئة القياسية."
-                )
+                conditions_note = "PREFERENTIAL_AGREEMENT_MISSING_ORIGIN"
         elif line.is_exemption_conditions_met is True:
             # Explicit user opt-in: apply DB agreement rate when origin matches;
             # never fabricate 0% when no registered effective agreement matches (FIX-07 / EX-RATE).
@@ -597,17 +591,11 @@ def estimate_multi_item_customs_duty_service(
                 else:
                     duty_rate = standard_duty_rate
                     is_exemption_applied = False
-                    conditions_note = (
-                        "PREFERENTIAL_AGREEMENT_MISSING: لا توجد اتفاقية تفضيلية فعّالة "
-                        f"للبند {line.hs_code} ومنشأ {origin_clean} بتاريخ {on_date} — تم تطبيق الفئة القياسية."
-                    )
+                    conditions_note = "PREFERENTIAL_AGREEMENT_MISSING"
             else:
                 duty_rate = standard_duty_rate
                 is_exemption_applied = False
-                conditions_note = (
-                    "PREFERENTIAL_AGREEMENT_MISSING: بلد المنشأ غير محدد للتحقق من الاتفاقية التفضيلية — "
-                    "تم تطبيق الفئة القياسية."
-                )
+                conditions_note = "PREFERENTIAL_AGREEMENT_MISSING_ORIGIN"
         elif line.is_exemption_conditions_met is False:
             # Explicit user deactivation: standard duty rate must be strictly applied
             effective_line_pref_status = "NON_PREFERENTIAL"

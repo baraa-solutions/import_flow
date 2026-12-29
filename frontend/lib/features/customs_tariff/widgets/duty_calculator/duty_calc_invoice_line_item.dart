@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/app_status_badge.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
-import '../../../smart_tasks/providers/smart_tasks_provider.dart';
 import '../../models/customs_tariff_model.dart';
+import 'duty_calc_exemption_row.dart';
 import 'duty_calculator_state.dart';
 
 /// Single item line in the multi-item customs duty declaration.
@@ -295,105 +294,14 @@ class DutyCalcInvoiceLineItem extends StatelessWidget {
               ),
             ),
           ],
-          // Interactive Exemption Checklist Checkbox
-          Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: (line['is_exemption_conditions_met'] == true)
-                  ? AppTheme.emeraldLight
-                  : (isDark
-                      ? AppTheme.darkSurface
-                      : Colors.grey.withValues(alpha: 0.04)),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: (line['is_exemption_conditions_met'] == true)
-                    ? AppTheme.emerald
-                    : (isDark
-                        ? AppTheme.darkBorder
-                        : Colors.grey.withValues(alpha: 0.25)),
-              ),
-            ),
-            child: Row(
-              children: [
-                Checkbox(
-                  tristate: true,
-                  value: line['is_exemption_conditions_met'] as bool?,
-                  activeColor: AppTheme.emerald,
-                  onChanged: (bool? val) async {
-                    state.updateLineExemptionMet(index, val);
-
-                    // Task Automation:
-                    if (val == true && initialImportFileId != null) {
-                      final hsCodeStr =
-                          (line['hs'] as TextEditingController).text.trim();
-                      try {
-                        await ref.read(smartTasksProvider.notifier).createTask({
-                          'title':
-                              'Mandatory task: meet the exemption conditions for HS [$hsCodeStr] (matching certificate of origin / agreement requirements / required documents) to avoid the import duty.',
-                          'description':
-                              'The customs exemption conditions option was enabled in the customs calculator for HS $hsCodeStr. Meet the agreement conditions and provide the matching certificate of origin and all required documents to avoid the import duty.',
-                          'task_type': 'System Generated',
-                          'priority': 'Critical',
-                          'reminder_type': 'Document',
-                          'status': 'Pending',
-                          'import_file_id': initialImportFileId,
-                        });
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            AppTheme.snackBar(
-                              context,
-                              isArabic
-                                  ? 'مهمة إلزامية: تم تسجيل مهمة في قائمة مهام الشحنة لاستيفاء شروط ومستندات إعفاء البند [$hsCodeStr]'
-                                  : 'Mandatory task created in shipment checklist for HS [$hsCodeStr] exemption conditions',
-                              severity: AppSeverity.success,
-                              duration: const Duration(seconds: 4),
-                            ),
-                          );
-                        }
-                      } catch (_) {}
-                    }
-                  },
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    isArabic
-                        ? 'هل سيتم استيفاء وتطبيق شروط الإعفاء الجمركي لهذا البند؟ (اتفاقية شراكة / تصنيع / شهادة منشأ مستوفاة)'
-                        : 'Will customs exemption conditions be fulfilled for this item? (Partnership / Manufacturing / COO fulfilled)',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: (line['is_exemption_conditions_met'] == true)
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      color: (line['is_exemption_conditions_met'] == true)
-                          ? (isDark ? Colors.green.shade300 : AppTheme.emerald)
-                          : (isDark
-                              ? AppTheme.darkTextPrimary
-                              : AppTheme.charcoal),
-                    ),
-                  ),
-                ),
-                if (line['is_exemption_conditions_met'] == true)
-                  AppStatusBadge(
-                    label: isArabic ? 'معفى (0% جمرك)' : 'Exempt (0% Duty)',
-                    severity: AppSeverity.success,
-                    size: AppStatusBadgeSize.small,
-                  )
-                else if (line['is_exemption_conditions_met'] == false)
-                  AppStatusBadge(
-                    label: isArabic ? 'قياسي (غير مستوفى)' : 'Standard (Not Met)',
-                    severity: AppSeverity.warning,
-                    size: AppStatusBadgeSize.small,
-                  )
-                else
-                  AppStatusBadge(
-                    label: isArabic ? 'غير محدد' : 'Undecided',
-                    severity: AppSeverity.info,
-                    size: AppStatusBadgeSize.small,
-                  ),
-              ],
-            ),
+          DutyCalcExemptionRow(
+            index: index,
+            line: line,
+            state: state,
+            isArabic: isArabic,
+            isDark: isDark,
+            ref: ref,
+            initialImportFileId: initialImportFileId,
           ),
         ],
       ),

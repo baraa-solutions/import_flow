@@ -22,8 +22,10 @@ from modules.financial_settlement import odoo_export_service
 from modules.financial_settlement.actual_settlement_service import settlement_expense_row
 from modules.financial_settlement.landed_cost_engine_service import (
     SettlementFx,
+    apply_settlement_field_total,
     calculate_landed_cost_engine,
     is_seller_paid_expense,
+    settlement_field_total,
 )
 from modules.financial_settlement.model import LandedCostSettlementRecord
 from modules.financial_settlement.odoo_export_service import generate_odoo_journal_entry_service
@@ -748,3 +750,60 @@ def test_r1_medium4_invalid_invoice_date_rejected_http_and_engine(db, client_and
             incoterm="FOB",
         )
     assert exc.value.status_code == 422
+
+
+def test_settlement_field_total_and_apply_honor_incoterm():
+    """MEDIUM #3: settlement_field_total and apply_settlement_field_total must forward incoterm."""
+    rows = [_expense_row("FRT-UNFLAGGED", category="Freight", amount_fx=11000.0)]
+
+    assert settlement_field_total(rows, "freight_cost_egp", incoterm="CIF") == 0.0
+    assert settlement_field_total(rows, "freight_cost_egp", incoterm="FOB") == 11000.0
+
+    # Under CIF with target 0.0, seller-paid freight must NOT produce a negative adjustment row.
+    cif_zero = apply_settlement_field_total(rows, "freight_cost_egp", 0.0, incoterm="CIF")
+    assert not any(r.get("invoice_no") == "RECALC-ADJ-freight_cost_egp" for r in cif_zero)
+
+    # Under CIF with target 5000.0, adjustment is +5000.0 (not -6000.0).
+    cif_applied = apply_settlement_field_total(rows, "freight_cost_egp", 5000.0, incoterm="CIF")
+    cif_adj = [r for r in cif_applied if r.get("invoice_no") == "RECALC-ADJ-freight_cost_egp"]
+    assert len(cif_adj) == 1
+    assert cif_adj[0]["amount_egp"] == 5000.0
+
+    # Under FOB with target 5000.0, adjustment is -6000.0 against the importer's 11,000 freight.
+    fob_applied = apply_settlement_field_total(rows, "freight_cost_egp", 5000.0, incoterm="FOB")
+    fob_adj = [r for r in fob_applied if r.get("invoice_no") == "RECALC-ADJ-freight_cost_egp"]
+    assert len(fob_adj) == 1
+    assert fob_adj[0]["amount_egp"] == -6000.0
+
+
+def test_recalculation_helpers_honor_settlement_incoterm_code():
+    """MEDIUM #3: recalculation helpers must honor entity.incoterm_code so CIF freight is not treated as importer cost."""
+    from types import SimpleNamespace
+
+    from modules.recalculation.service import _apply_field_to_entity, _get_entity_field_value
+
+    cif_settlement = SimpleNamespace(
+        incoterm_code="CIF",
+        expense_invoices=[_expense_row("FRT-UNFLAGGED", category="Freight", amount_fx=11000.0)],
+    )
+    assert _get_entity_field_value(cif_settlement, "freight_cost_egp", "financial_settlement") == 0.0
+
+    _apply_field_to_entity(cif_settlement, "freight_cost_egp", 0.0, "financial_settlement")
+    assert not any(
+        r.get("invoice_no") == "RECALC-ADJ-freight_cost_egp"
+        for r in cif_settlement.expense_invoices
+    )
+
+    _apply_field_to_entity(cif_settlement, "freight_cost_egp", 5000.0, "financial_settlement")
+    cif_adj = [
+        r for r in cif_settlement.expense_invoices
+        if r.get("invoice_no") == "RECALC-ADJ-freight_cost_egp"
+    ]
+    assert len(cif_adj) == 1
+    assert cif_adj[0]["amount_egp"] == 5000.0
+
+    fob_settlement = SimpleNamespace(
+        incoterm_code="FOB",
+        expense_invoices=[_expense_row("FRT-UNFLAGGED", category="Freight", amount_fx=11000.0)],
+    )
+    assert _get_entity_field_value(fob_settlement, "freight_cost_egp", "financial_settlement") == 11000.0

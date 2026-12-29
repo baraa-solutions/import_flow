@@ -529,7 +529,7 @@ def test_multi_item_engine_exemption_conditions_met_toggle(db_session):
     assert line_no_origin.is_exemption_applied is False
     assert line_no_origin.preferential_agreement_applied is None
     assert line_no_origin.conditions_note is not None
-    assert "PREFERENTIAL_AGREEMENT_MISSING" in line_no_origin.conditions_note
+    assert line_no_origin.conditions_note == "PREFERENTIAL_AGREEMENT_MISSING_ORIGIN"
     assert line_no_origin.vat_base_egp == line_no_origin.cif_value_egp + expected_standard_duty
     assert line_no_origin.vat_egp == (line_no_origin.vat_base_egp * Decimal("0.14"))
 
@@ -556,7 +556,7 @@ def test_multi_item_engine_exemption_conditions_met_toggle(db_session):
     assert line_missing_ag.is_exemption_applied is False
     assert line_missing_ag.preferential_agreement_applied is None
     assert line_missing_ag.conditions_note is not None
-    assert "PREFERENTIAL_AGREEMENT_MISSING" in line_missing_ag.conditions_note
+    assert line_missing_ag.conditions_note == "PREFERENTIAL_AGREEMENT_MISSING"
 
     # 3. When preferential_status = PREFERENTIAL with no matching agreement -> standard 15% + warning
     req_pref_missing = MultiItemCustomsEstimateRequest(
@@ -581,7 +581,7 @@ def test_multi_item_engine_exemption_conditions_met_toggle(db_session):
     assert line_pref_missing.is_exemption_applied is False
     assert line_pref_missing.preferential_agreement_applied is None
     assert line_pref_missing.conditions_note is not None
-    assert "PREFERENTIAL_AGREEMENT_MISSING" in line_pref_missing.conditions_note
+    assert line_pref_missing.conditions_note == "PREFERENTIAL_AGREEMENT_MISSING"
 
     # 4. When is_exemption_conditions_met = False -> standard 15% duty
     req_inactive = MultiItemCustomsEstimateRequest(

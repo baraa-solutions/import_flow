@@ -347,7 +347,11 @@ def _get_entity_field_value(entity: Any, field_name: str, target_entity_type: st
             return float(getattr(entity, "total_fob_egp", 0.0) or 0.0)
         # Virtual expense field: the rows the settlement classifier puts in that field (RC-01)
         if field_name in SETTLEMENT_RECALC_FIELDS:
-            return settlement_field_total(getattr(entity, "expense_invoices", []) or [], field_name)
+            return settlement_field_total(
+                getattr(entity, "expense_invoices", []) or [],
+                field_name,
+                incoterm=getattr(entity, "incoterm_code", None),
+            )
 
     return float(getattr(entity, field_name, 0.0) or 0.0)
 
@@ -393,7 +397,12 @@ def _apply_field_to_entity(entity: Any, field_name: str, new_value: float, targe
 
         if field_name in SETTLEMENT_RECALC_FIELDS:
             # One adjustment row per field: user invoices untouched, repeated applies idempotent (RC-01)
-            entity.expense_invoices = apply_settlement_field_total(entity.expense_invoices or [], field_name, new_value)
+            entity.expense_invoices = apply_settlement_field_total(
+                entity.expense_invoices or [],
+                field_name,
+                new_value,
+                incoterm=getattr(entity, "incoterm_code", None),
+            )
             return
 
     setattr(entity, field_name, new_value)

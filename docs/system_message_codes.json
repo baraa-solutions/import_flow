@@ -6140,6 +6140,18 @@
       "note"
     ]
   },
+  "PREFERENTIAL_AGREEMENT_MISSING": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "PREFERENTIAL_AGREEMENT_MISSING_ORIGIN": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "PREFILL_LINE_NO_HS": {
     "params": [
       "item_code",
@@ -6602,6 +6614,20 @@
       "note"
     ]
   },
+  "SETTLEMENT_INVALID_INVOICE_DATE": {
+    "params": [
+      "invoice_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SETTLEMENT_INVALID_PAYER": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "SETTLEMENT_LINE_NO_HS": {
     "params": [
       "item_code"
@@ -6646,6 +6672,15 @@
   },
   "SETTLEMENT_NO_ITEMS": {
     "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "SETTLEMENT_PAYER_CONFLICT": {
+    "params": [
+      "is_seller_paid",
+      "payer"
+    ],
     "parts": [
       "note"
     ]

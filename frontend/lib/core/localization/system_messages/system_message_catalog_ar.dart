@@ -2114,6 +2114,15 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'SETTLEMENT_RESERVED_INVOICE_NO': {
     'note': 'رقم الفاتورة \'{invoice_no}\' يستخدم البادئة المحجوزة لتسويات إعادة الاحتساب، ولا يُنشأ إلا من محرك إعادة الاحتساب.',
   },
+  'SETTLEMENT_INVALID_INVOICE_DATE': {
+    'note': "تاريخ الفاتورة '{invoice_date}' غير صالح. الصيغة المطلوبة YYYY-MM-DD.",
+  },
+  'SETTLEMENT_INVALID_PAYER': {
+    'note': 'قيمة الطرف الدافع أو علامة السداد بواسطة البائع غير صالحة في بند المصروف.',
+  },
+  'SETTLEMENT_PAYER_CONFLICT': {
+    'note': "تعارض في بيانات الطرف الدافع: القيمة payer='{payer}' تتناقض مع is_seller_paid={is_seller_paid}.",
+  },
   'FOB_CUSTOMS_DATE_PENDING': {
     'note': 'لم يتم تسجيل تاريخ الشهادة الجمركية بعد: سيتم احتساب أساس FOB الجمركي فور توفره.',
   },
@@ -2439,6 +2448,12 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   },
   'NON_PREFERENTIAL_ORIGIN_DETECTED': {
     'note': 'تم رصد إقرار منشأ غير تفضيلي؛ يُحظر تطبيق الإعفاء الجمركي التفضيلي تلقائياً.',
+  },
+  'PREFERENTIAL_AGREEMENT_MISSING': {
+    'note': 'لا توجد اتفاقية تفضيلية فعّالة لهذا البند وبلد المنشأ والتاريخ؛ تم تطبيق الفئة القياسية.',
+  },
+  'PREFERENTIAL_AGREEMENT_MISSING_ORIGIN': {
+    'note': 'بلد المنشأ غير محدد للتحقق من الاتفاقية التفضيلية؛ تم تطبيق الفئة القياسية.',
   },
   'NUMBER_FORMAT_AMBIGUOUS': {
     'note': 'تنسيق الأرقام المستخرجة ملتبس ويستلزم مراجعة يدوية.',

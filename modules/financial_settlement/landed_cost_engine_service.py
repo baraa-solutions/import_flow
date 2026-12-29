@@ -277,18 +277,38 @@ def _counts_for_field(expense: Dict[str, Any], field_name: str, incoterm: Option
     return settlement_expense_field(expense) == field_name and not is_seller_paid_expense(expense, incoterm=incoterm)
 
 
-def settlement_field_total(expenses: List[Dict[str, Any]], field_name: str) -> float:
+def settlement_field_total(
+    expenses: List[Dict[str, Any]],
+    field_name: str,
+    incoterm: Optional[str] = None,
+) -> float:
     """Sum of the stored importer rows (adjustment row included) that belong to ``field_name``."""
-    return round(sum(float(e.get("amount_egp", 0.0) or 0.0) for e in expenses if _counts_for_field(e, field_name)), 4)
+    return round(
+        sum(
+            float(e.get("amount_egp", 0.0) or 0.0)
+            for e in expenses
+            if _counts_for_field(e, field_name, incoterm=incoterm)
+        ),
+        4,
+    )
 
 
-def apply_settlement_field_total(expenses: List[Dict[str, Any]], field_name: str, new_total: float) -> List[Dict[str, Any]]:
+def apply_settlement_field_total(
+    expenses: List[Dict[str, Any]],
+    field_name: str,
+    new_total: float,
+    incoterm: Optional[str] = None,
+) -> List[Dict[str, Any]]:
     """Bring the rows of ``field_name`` to ``new_total`` through ONE adjustment row ``RECALC-ADJ-<field>`` worth
     ``new_total - sum(other rows)``. User invoices are never changed and a repeated apply is idempotent."""
     spec = SETTLEMENT_RECALC_FIELDS[field_name]
     adj_no = recalc_adjustment_invoice_no(field_name)
     rows = [dict(e) for e in expenses if e.get("invoice_no") != adj_no]
-    others = sum(float(e.get("amount_egp", 0.0) or 0.0) for e in rows if _counts_for_field(e, field_name))
+    others = sum(
+        float(e.get("amount_egp", 0.0) or 0.0)
+        for e in rows
+        if _counts_for_field(e, field_name, incoterm=incoterm)
+    )
     adjustment = round(new_total - others, 2)
     if abs(adjustment) >= 0.005:
         rows.append({
