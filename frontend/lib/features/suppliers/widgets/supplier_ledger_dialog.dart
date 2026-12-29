@@ -7,6 +7,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_format.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/supplier_ledger_model.dart';
 import '../providers/supplier_ledger_provider.dart';
 import 'supplier_credit_tab.dart';
@@ -132,6 +133,8 @@ class _StatementTabState extends ConsumerState<_StatementTab> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final canManage =
+        ref.watch(currentPermissionsProvider).valueOrNull?.can('trade_finance.manage') ?? false;
     final query = (supplierId: widget.supplierId, currency: _currency.isEmpty ? null : _currency);
     final async = ref.watch(supplierStatementProvider(query));
     return async.when(
@@ -158,13 +161,14 @@ class _StatementTabState extends ConsumerState<_StatementTab> {
                   ),
                 ),
                 const Spacer(),
-                ElevatedButton.icon(
-                  onPressed: _syncing ? null : _sync,
-                  icon: _syncing
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.sync),
-                  label: Text(l10n.supplierLedgerRefresh),
-                ),
+                if (canManage)
+                  ElevatedButton.icon(
+                    onPressed: _syncing ? null : _sync,
+                    icon: _syncing
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.sync),
+                    label: Text(l10n.supplierLedgerRefresh),
+                  ),
               ],
             ),
             for (final w in st.warnings)

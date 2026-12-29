@@ -7,6 +7,7 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_format.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../models/supplier_credit_model.dart';
 import '../providers/supplier_ledger_provider.dart';
@@ -69,6 +70,8 @@ class _SupplierCreditTabState extends ConsumerState<SupplierCreditTab> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final canManage =
+        ref.watch(currentPermissionsProvider).valueOrNull?.can('trade_finance.manage') ?? false;
     final currencies = ref.watch(currenciesProvider).valueOrNull ?? const [];
     return ref.watch(supplierCreditStatusProvider(widget.supplierId)).when(
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -132,6 +135,7 @@ class _SupplierCreditTabState extends ConsumerState<SupplierCreditTab> {
                         width: 220,
                         child: TextFormField(
                           controller: _limitCtrl,
+                          readOnly: !canManage,
                           decoration: InputDecoration(labelText: '${l10n.supplierCreditLimitLabel} *', isDense: true),
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
@@ -145,11 +149,12 @@ class _SupplierCreditTabState extends ConsumerState<SupplierCreditTab> {
                         width: 220,
                         child: SearchableDropdownField<String>(
                           value: _currency,
+                          enabled: canManage,
                           labelText: l10n.supplierCreditLimitCurrency,
                           items: currencies
                               .map((cur) => SearchableDropdownItem(value: cur.currencyCode, label: cur.currencyCode))
                               .toList(),
-                          onChanged: (v) => setState(() => _currency = v),
+                          onChanged: canManage ? (v) => setState(() => _currency = v) : null,
                         ),
                       ),
                       SizedBox(
@@ -165,18 +170,19 @@ class _SupplierCreditTabState extends ConsumerState<SupplierCreditTab> {
                                 ButtonSegment(value: 'WARN', label: Text(l10n.supplierCreditPolicyWarn)),
                               ],
                               selected: {_policy},
-                              onSelectionChanged: (s) => setState(() => _policy = s.first),
+                              onSelectionChanged: canManage ? (s) => setState(() => _policy = s.first) : null,
                             ),
                           ],
                         ),
                       ),
-                      ElevatedButton.icon(
-                        onPressed: _saving ? null : _save,
-                        icon: _saving
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.save_outlined),
-                        label: Text(l10n.supplierCreditSave),
-                      ),
+                      if (canManage)
+                        ElevatedButton.icon(
+                          onPressed: _saving ? null : _save,
+                          icon: _saving
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.save_outlined),
+                          label: Text(l10n.supplierCreditSave),
+                        ),
                     ],
                   ),
                 ),

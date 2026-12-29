@@ -176,7 +176,7 @@ class IncotermsDataTable extends ConsumerWidget {
                                   ),
                                 ),
                                 RowActionsPill(
-                                  onView: () => IncotermEditDialog.show(context, incoterm: i),
+                                  onView: () => IncotermEditDialog.show(context, incoterm: i, readOnly: true),
                                   onEdit: canEdit ? () => IncotermEditDialog.show(context, incoterm: i) : null,
                                   onPrint: () {
                                     final matrix =

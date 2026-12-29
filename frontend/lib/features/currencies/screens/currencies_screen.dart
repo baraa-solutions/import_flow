@@ -196,6 +196,7 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
     final perms = ref.watch(currentPermissionsProvider).valueOrNull;
     final canCreate = perms?.can('master_data.create') ?? false;
     final canEdit = perms?.can('master_data.edit') ?? false;
+    final canEditTariff = perms?.can('customs_tariff.edit') ?? false;
     final canDelete = perms?.can('master_data.delete') ?? false;
     final density = ref.watch(displayDensityProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -288,7 +289,7 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
                       ],
                     ),
                   ),
-                  if (canEdit)
+                  if (canEdit && canEditTariff)
                     PopupMenuItem<String>(
                       value: 'sync_customs',
                       child: Row(

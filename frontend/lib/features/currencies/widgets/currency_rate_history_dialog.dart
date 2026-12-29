@@ -5,6 +5,7 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/services/master_data_export_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/currency_model.dart';
 import '../providers/currencies_provider.dart';
 import 'currency_rate_update_dialog.dart';
@@ -23,7 +24,14 @@ class CurrencyRateHistoryDialog {
             width: 850,
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.85),
             padding: const EdgeInsets.all(24),
-            child: FutureBuilder<CurrencyModel?>(
+            child: Consumer(
+              builder: (context, permRef, _) {
+                final canEdit = permRef
+                        .watch(currentPermissionsProvider)
+                        .valueOrNull
+                        ?.can('master_data.edit') ??
+                    false;
+                return FutureBuilder<CurrencyModel?>(
               future: ref.read(currenciesProvider.notifier).fetchCurrencyHistory(initialCurrency.currencyId!),
               builder: (context, snapshot) {
                 final currency = snapshot.data ?? initialCurrency;
@@ -166,16 +174,17 @@ class CurrencyRateHistoryDialog {
                               color: AppTheme.charcoal,
                             ),
                           ),
-                          AppButton(
-                            onPressed: () {
-                              Navigator.pop(ctx);
-                              CurrencyRateUpdateDialog.show(context, preSelectedCurrencyId: currency.currencyId);
-                            },
-                            icon: Icons.add_chart,
-                            label: l10n.recordNewExchangeRateBtn,
-                            variant: AppButtonVariant.success,
-                            size: AppButtonSize.small,
-                          ),
+                          if (canEdit)
+                            AppButton(
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                CurrencyRateUpdateDialog.show(context, preSelectedCurrencyId: currency.currencyId);
+                              },
+                              icon: Icons.add_chart,
+                              label: l10n.recordNewExchangeRateBtn,
+                              variant: AppButtonVariant.success,
+                              size: AppButtonSize.small,
+                            ),
                         ],
                       ),
                     const SizedBox(height: 12),
@@ -219,11 +228,13 @@ class CurrencyRateHistoryDialog {
                                   ? AppEmptyState(
                                       icon: Icons.history_toggle_off,
                                       message: l10n.noRateHistoryForCurrency(currency.currencyCode),
-                                      actionLabel: l10n.recordFirstExchangeRateBtn,
-                                      onAction: () {
-                                        Navigator.pop(ctx);
-                                        CurrencyRateUpdateDialog.show(context, preSelectedCurrencyId: currency.currencyId);
-                                      },
+                                      actionLabel: canEdit ? l10n.recordFirstExchangeRateBtn : null,
+                                      onAction: canEdit
+                                          ? () {
+                                              Navigator.pop(ctx);
+                                              CurrencyRateUpdateDialog.show(context, preSelectedCurrencyId: currency.currencyId);
+                                            }
+                                          : null,
                                     )
                                   : Container(
                                       decoration: BoxDecoration(
@@ -359,6 +370,8 @@ class CurrencyRateHistoryDialog {
                     ),
                   ],
                 );
+              },
+            );
               },
             ),
           ),

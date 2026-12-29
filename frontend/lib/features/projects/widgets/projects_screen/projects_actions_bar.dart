@@ -7,6 +7,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/action_toolbar.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
+import '../../../auth/providers/current_permissions_provider.dart';
 import '../../models/project_model.dart';
 import 'projects_filter_bar.dart';
 import 'projects_helpers.dart';
@@ -42,6 +43,8 @@ class ProjectsActionsBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final density = ref.watch(displayDensityProvider);
+    final canViewReports =
+        ref.watch(currentPermissionsProvider).valueOrNull?.can('reports.view') ?? false;
     final hasProjects = projects != null && projects!.isNotEmpty;
 
     return ActionToolbar(
@@ -57,6 +60,7 @@ class ProjectsActionsBar extends ConsumerWidget {
       ],
       moreActionItems: MasterDataActionHelper.buildStandardMoreActionItems(
         context: context,
+        includeExports: canViewReports,
         includeTsv: hasProjects,
         includeImport: canImport,
       ),
