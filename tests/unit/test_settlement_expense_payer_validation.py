@@ -1,0 +1,534 @@
+"""Tests for F32:18 & ACC3-T14: ExpenseInvoiceSchema payer/is_seller_paid/invoice_date
+validation & persistence, Incoterm-aware exclusion, and shared is_seller_paid_expense reuse.
+"""
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+import main
+from database.database import Base, get_db
+from modules.auth.permissions import invalidate_permission_cache
+from modules.auth.security import create_access_token, hash_password
+from modules.cargo_insurance.model import CargoInsuranceCertificate
+from modules.currencies import service as currency_service
+from modules.currencies.model import Currency, ExchangeRate
+from modules.financial_settlement import odoo_export_service
+from modules.financial_settlement.actual_settlement_service import settlement_expense_row
+from modules.financial_settlement.landed_cost_engine_service import (
+    SettlementFx,
+    calculate_landed_cost_engine,
+    is_seller_paid_expense,
+)
+from modules.financial_settlement.model import LandedCostSettlementRecord
+from modules.financial_settlement.odoo_export_service import generate_odoo_journal_entry_service
+from modules.financial_settlement.settlement_invoice_aggregators import (
+    aggregate_freight_invoices,
+    aggregate_insurance_invoices,
+)
+from modules.freight_booking.model import ShipmentBooking
+from modules.import_files.model import ImportFile
+from modules.users.model import User
+
+
+@pytest.fixture
+def db():
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    session = sessionmaker(autocommit=False, autoflush=False, bind=engine)()
+    currency_service.clear_currency_cache()
+    try:
+        yield session
+    finally:
+        session.close()
+        currency_service.clear_currency_cache()
+        engine.dispose()
+
+
+@pytest.fixture
+def client_and_headers(db):
+    user = User(
+        username="admin_payer_test",
+        email="admin_payer_test@example.com",
+        full_name="Payer Test Admin",
+        hashed_password=hash_password("TestPass123!"),
+        role="ADMIN",
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    token = create_access_token({"sub": str(user.user_id), "role": user.role})
+    headers = {"Authorization": f"Bearer {token}"}
+
+    invalidate_permission_cache()
+    main.app.dependency_overrides[get_db] = lambda: db
+    try:
+        yield TestClient(main.app), headers
+    finally:
+        main.app.dependency_overrides.pop(get_db, None)
+        invalidate_permission_cache()
+
+
+def _seed_import_file(db, code="IMP-PAYER-001", incoterm="CIF"):
+    imp = ImportFile(
+        import_file_code=code,
+        company_name="Delta Importer",
+        supplier_name="Global Exporter",
+        incoterm_code=incoterm,
+        is_active=True,
+    )
+    db.add(imp)
+    db.commit()
+    db.refresh(imp)
+    return imp
+
+
+def _seed_usd_rate(db, rate="50.0000"):
+    usd = Currency(currency_code="USD", currency_name="US Dollar", currency_symbol="$", is_active=True)
+    db.add(usd)
+    db.flush()
+    db.add(
+        ExchangeRate(
+            currency_id=usd.currency_id,
+            commercial_rate=Decimal(rate),
+            customs_rate=Decimal(rate),
+            effective_date=date(2020, 1, 1),
+            is_active=True,
+        )
+    )
+    db.commit()
+
+
+def _base_item():
+    return {
+        "item_code": "ITM-01",
+        "item_name": "Industrial Pump",
+        "qty": 1,
+        "gross_weight_kg": 100.0,
+        "cbm": 1.0,
+        "fob_unit_egp": 10000.0,
+        "fob_total_egp": 10000.0,
+    }
+
+
+def _expense_row(invoice_no, category="Freight", amount_fx=1000.0, **extra):
+    row = {
+        "invoice_no": invoice_no,
+        "category": category,
+        "provider_name": "Carrier Co",
+        "currency": "EGP",
+        "amount_fx": amount_fx,
+        "exchange_rate": 1.0,
+        "amount_egp": amount_fx,
+        "allocation_rule": "Value-Based",
+    }
+    row.update(extra)
+    return row
+
+
+def test_post_cif_persists_fields_and_excludes_seller_and_unflagged_freight(db, client_and_headers):
+    client, headers = client_and_headers
+    imp = _seed_import_file(db, "IMP-CIF-POST", "CIF")
+
+    payload = {
+        "import_file_id": imp.import_file_id,
+        "incoterm_code": "CIF",
+        "expense_invoices": [
+            _expense_row(
+                "FRT-SELLER",
+                amount_fx=5000.0,
+                is_seller_paid=True,
+                payer="SELLER",
+                invoice_date="2025-02-01",
+            ),
+            _expense_row(
+                "FRT-UNFLAGGED",
+                amount_fx=6000.0,
+                invoice_date="2025-02-02",
+            ),
+        ],
+        "item_landed_costs": [_base_item()],
+    }
+
+    r = client.post("/api/v1/financial-settlement", json=payload, headers=headers)
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["incoterm_code"] == "CIF"
+    assert body["total_fob_egp"] == 10000.0
+    assert body["total_expenses_egp"] == 0.0
+    assert body["total_landed_cost_egp"] == 10000.0
+
+    by_no = {row["invoice_no"]: row for row in body["expense_invoices"]}
+    assert by_no["FRT-SELLER"]["payer"] == "Seller"
+    assert by_no["FRT-SELLER"]["is_seller_paid"] is True
+    assert by_no["FRT-SELLER"]["invoice_date"] == "2025-02-01"
+    assert by_no["FRT-UNFLAGGED"]["invoice_date"] == "2025-02-02"
+    assert by_no["FRT-UNFLAGGED"]["payer"] is None
+    assert by_no["FRT-UNFLAGGED"]["is_seller_paid"] is None
+
+
+def test_post_cif_explicit_importer_paid_freight_is_included(db, client_and_headers):
+    client, headers = client_and_headers
+    imp = _seed_import_file(db, "IMP-CIF-EXPLICIT", "CIF")
+
+    payload = {
+        "import_file_id": imp.import_file_id,
+        "incoterm_code": "CIF",
+        "expense_invoices": [
+            _expense_row(
+                "FRT-IMPORTER",
+                amount_fx=2500.0,
+                payer="Importer",
+                invoice_date="2025-02-05",
+            ),
+            _expense_row(
+                "FRT-BUYER",
+                amount_fx=1500.0,
+                is_seller_paid=False,
+                payer="BUYER",
+                invoice_date="2025-02-06",
+            ),
+        ],
+        "item_landed_costs": [_base_item()],
+    }
+
+    r = client.post("/api/v1/financial-settlement", json=payload, headers=headers)
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["total_expenses_egp"] == 4000.0
+    assert body["total_landed_cost_egp"] == 14000.0
+
+    by_no = {row["invoice_no"]: row for row in body["expense_invoices"]}
+    assert by_no["FRT-IMPORTER"]["payer"] == "Importer"
+    assert by_no["FRT-IMPORTER"]["is_seller_paid"] is False
+    assert by_no["FRT-BUYER"]["payer"] == "Buyer"
+    assert by_no["FRT-BUYER"]["is_seller_paid"] is False
+
+
+def test_put_cfr_persists_fields_and_excludes_unflagged_freight(db, client_and_headers):
+    client, headers = client_and_headers
+    imp = _seed_import_file(db, "IMP-CFR-PUT", "FOB")
+
+    create_payload = {
+        "import_file_id": imp.import_file_id,
+        "incoterm_code": "FOB",
+        "expense_invoices": [
+            _expense_row("FRT-1", amount_fx=4000.0, invoice_date="2025-03-01"),
+        ],
+        "item_landed_costs": [_base_item()],
+    }
+    created = client.post("/api/v1/financial-settlement", json=create_payload, headers=headers)
+    assert created.status_code == 201, created.text
+    created_body = created.json()
+    assert created_body["total_expenses_egp"] == 4000.0
+    assert created_body["total_landed_cost_egp"] == 14000.0
+    assert created_body["expense_invoices"][0]["invoice_date"] == "2025-03-01"
+
+    put_payload = {
+        "version": created_body["version"],
+        "incoterm_code": "CFR",
+        "expense_invoices": [
+            _expense_row("FRT-1", amount_fx=4000.0, invoice_date="2025-04-01"),
+            _expense_row("FRT-2", amount_fx=3000.0, payer="Seller", invoice_date="2025-04-02"),
+        ],
+    }
+    updated = client.put(
+        f"/api/v1/financial-settlement/{created_body['settlement_id']}",
+        json=put_payload,
+        headers=headers,
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert body["incoterm_code"] == "CFR"
+    assert body["total_expenses_egp"] == 0.0
+    assert body["total_landed_cost_egp"] == 10000.0
+
+    by_no = {row["invoice_no"]: row for row in body["expense_invoices"]}
+    assert by_no["FRT-1"]["invoice_date"] == "2025-04-01"
+    assert by_no["FRT-2"]["payer"] == "Seller"
+    assert by_no["FRT-2"]["is_seller_paid"] is True
+    assert by_no["FRT-2"]["invoice_date"] == "2025-04-02"
+
+
+@pytest.mark.parametrize(
+    "payer,is_seller_paid",
+    [
+        ("Seller", False),
+        ("SELLER", False),
+        ("Exporter", False),
+        ("Importer", True),
+        ("BUYER", True),
+    ],
+)
+def test_post_rejects_payer_conflict_422(db, client_and_headers, payer, is_seller_paid):
+    client, headers = client_and_headers
+    imp = _seed_import_file(db, f"IMP-CONF-{payer}-{is_seller_paid}", "CIF")
+
+    payload = {
+        "import_file_id": imp.import_file_id,
+        "incoterm_code": "CIF",
+        "expense_invoices": [
+            _expense_row("FRT-CONF", amount_fx=3000.0, payer=payer, is_seller_paid=is_seller_paid),
+        ],
+        "item_landed_costs": [_base_item()],
+    }
+    r = client.post("/api/v1/financial-settlement", json=payload, headers=headers)
+    assert r.status_code == 422, r.text
+
+
+def test_put_rejects_payer_conflict_and_unknown_payer_422(db, client_and_headers):
+    client, headers = client_and_headers
+    imp = _seed_import_file(db, "IMP-PUT-422", "FOB")
+
+    created = client.post(
+        "/api/v1/financial-settlement",
+        json={"import_file_id": imp.import_file_id, "incoterm_code": "FOB", "item_landed_costs": [_base_item()]},
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    s_id = created.json()["settlement_id"]
+    ver = created.json()["version"]
+
+    r_conflict = client.put(
+        f"/api/v1/financial-settlement/{s_id}",
+        json={
+            "version": ver,
+            "expense_invoices": [_expense_row("FRT-C", payer="Seller", is_seller_paid=False)],
+        },
+        headers=headers,
+    )
+    assert r_conflict.status_code == 422, r_conflict.text
+
+    r_unknown = client.put(
+        f"/api/v1/financial-settlement/{s_id}",
+        json={
+            "version": ver,
+            "expense_invoices": [_expense_row("FRT-U", payer="THIRD_PARTY")],
+        },
+        headers=headers,
+    )
+    assert r_unknown.status_code == 422, r_unknown.text
+
+
+@pytest.mark.parametrize("bad_payer", ["ALIEN_PARTY", "", "   ", "ThirdParty"])
+def test_post_rejects_unknown_payer_422(db, client_and_headers, bad_payer):
+    client, headers = client_and_headers
+    imp = _seed_import_file(db, f"IMP-UNK-{abs(hash(bad_payer))}", "CIF")
+
+    payload = {
+        "import_file_id": imp.import_file_id,
+        "incoterm_code": "CIF",
+        "expense_invoices": [_expense_row("FRT-UNK", payer=bad_payer)],
+        "item_landed_costs": [_base_item()],
+    }
+    r = client.post("/api/v1/financial-settlement", json=payload, headers=headers)
+    assert r.status_code == 422, r.text
+
+
+def test_post_rejects_invalid_invoice_date_422(db, client_and_headers):
+    client, headers = client_and_headers
+    imp = _seed_import_file(db, "IMP-BAD-DATE", "FOB")
+
+    payload = {
+        "import_file_id": imp.import_file_id,
+        "incoterm_code": "FOB",
+        "expense_invoices": [_expense_row("FRT-DATE", invoice_date="not-a-date")],
+        "item_landed_costs": [_base_item()],
+    }
+    r = client.post("/api/v1/financial-settlement", json=payload, headers=headers)
+    assert r.status_code == 422, r.text
+
+
+def test_direct_engine_rejects_conflict_and_unknown_payer():
+    items = [_base_item()]
+
+    with pytest.raises(HTTPException) as exc1:
+        calculate_landed_cost_engine(
+            [_expense_row("C1", is_seller_paid=True, payer="BUYER")],
+            items,
+            incoterm="CIF",
+        )
+    assert exc1.value.status_code == 422
+
+    with pytest.raises(HTTPException) as exc2:
+        calculate_landed_cost_engine(
+            [_expense_row("C2", is_seller_paid=False, payer="SELLER")],
+            items,
+            incoterm="CIF",
+        )
+    assert exc2.value.status_code == 422
+
+    with pytest.raises(HTTPException) as exc3:
+        calculate_landed_cost_engine(
+            [_expense_row("U1", payer="ALIEN_PARTY")],
+            items,
+            incoterm="FOB",
+        )
+    assert exc3.value.status_code == 422
+
+
+def test_direct_engine_incoterm_exclusion_matrix():
+    expenses = [
+        _expense_row("FRT", category="Freight", amount_fx=11000.0),
+        _expense_row("INS", category="Insurance", amount_fx=1000.0),
+        _expense_row("CUST", category="Customs Duty", amount_fx=2500.0),
+    ]
+
+    # CIF: seller pays freight & insurance; customs duty stays importer-paid.
+    res_cif = calculate_landed_cost_engine([dict(e) for e in expenses], [_base_item()], incoterm="CIF")
+    assert res_cif["total_expenses_egp"] == 2500.0
+    assert res_cif["total_landed_cost_egp"] == 12500.0
+
+    # CIF with no items: still excludes unflagged freight & insurance.
+    res_cif_no_items = calculate_landed_cost_engine([dict(e) for e in expenses], [], incoterm="CIF")
+    assert res_cif_no_items["total_expenses_egp"] == 2500.0
+    assert res_cif_no_items["total_landed_cost_egp"] == 2500.0
+
+    # CFR: seller pays freight ONLY; insurance is NOT included in CFR.
+    res_cfr = calculate_landed_cost_engine([dict(e) for e in expenses], [_base_item()], incoterm="CFR")
+    assert res_cfr["total_expenses_egp"] == 3500.0
+
+    # CIP: seller pays freight & insurance.
+    res_cip = calculate_landed_cost_engine([dict(e) for e in expenses], [_base_item()], incoterm="CIP")
+    assert res_cip["total_expenses_egp"] == 2500.0
+
+    # DDP: seller pays freight; insurance not included by is_insurance_included.
+    res_ddp = calculate_landed_cost_engine([dict(e) for e in expenses], [_base_item()], incoterm="DDP")
+    assert res_ddp["total_expenses_egp"] == 3500.0
+
+    # FOB: importer pays everything.
+    res_fob = calculate_landed_cost_engine([dict(e) for e in expenses], [_base_item()], incoterm="FOB")
+    assert res_fob["total_expenses_egp"] == 14500.0
+
+    # Explicit importer payer overrides CIF default.
+    res_cif_override = calculate_landed_cost_engine(
+        [_expense_row("FRT-OVR", category="Freight", amount_fx=4000.0, payer="Importer")],
+        [_base_item()],
+        incoterm="CIF",
+    )
+    assert res_cif_override["total_expenses_egp"] == 4000.0
+
+
+def test_odoo_export_reuses_is_seller_paid_expense_and_excludes_incoterm_freight(db):
+    assert not hasattr(odoo_export_service, "_is_seller_paid")
+    assert odoo_export_service.is_seller_paid_expense is is_seller_paid_expense
+
+    imp = _seed_import_file(db, "IMP-ODOO-CIF", "CIF")
+    expenses = [
+        _expense_row("FRT-SELLER", category="Freight", amount_fx=5000.0, payer="Seller", is_seller_paid=True),
+        _expense_row("FRT-UNFLAGGED", category="Freight", amount_fx=6000.0),
+        _expense_row("CU-1", category="Customs Duty", amount_fx=2000.0),
+    ]
+    calc = calculate_landed_cost_engine([dict(e) for e in expenses], [_base_item()], incoterm="CIF")
+    assert calc["total_expenses_egp"] == 2000.0
+    assert calc["total_landed_cost_egp"] == 12000.0
+
+    rec = LandedCostSettlementRecord(
+        settlement_code="LCS-ODOO-CIF-01",
+        import_file_id=imp.import_file_id,
+        incoterm_code="CIF",
+        expense_invoices=expenses,
+        total_fob_egp=calc["total_fob_egp"],
+        total_expenses_egp=calc["total_expenses_egp"],
+        total_landed_cost_egp=calc["total_landed_cost_egp"],
+        average_markup_factor=calc["average_markup_factor"],
+        item_landed_costs=calc["item_landed_costs"],
+        status="Approved",
+        accountant_name="acc",
+        created_at=datetime(2026, 3, 10, 9, 30),
+        is_active=True,
+    )
+    db.add(rec)
+    db.commit()
+
+    entry = generate_odoo_journal_entry_service(db, rec.settlement_id)
+    assert entry.is_balanced is True
+    assert entry.total_debit == 12000.0
+    assert entry.total_credit == 12000.0
+    labels = " ".join(line.label for line in entry.lines)
+    assert "FRT-SELLER" not in labels
+    assert "FRT-UNFLAGGED" not in labels
+    assert "CU-1" in labels
+
+
+def test_aggregators_tag_freight_and_insurance_under_exporter_pays_incoterms(db):
+    _seed_usd_rate(db, "50.0000")
+    fx = SettlementFx(db, "commercial")
+
+    imp_cif = _seed_import_file(db, "IMP-AGG-CIF", "CIF")
+    imp_fob = _seed_import_file(db, "IMP-AGG-FOB", "FOB")
+    imp_cfr = _seed_import_file(db, "IMP-AGG-CFR", "CFR")
+
+    for idx, imp in enumerate((imp_cif, imp_fob, imp_cfr), start=1):
+        db.add(
+            ShipmentBooking(
+                booking_code=f"BKG-PAYER-{idx}",
+                booking_confirmation_no=f"CONF-{idx}",
+                import_file_id=imp.import_file_id,
+                total_freight_cost_usd=1000.0,
+                stripping_fees_egp=500.0,
+                status="Confirmed",
+                booking_confirmation_date=datetime.now(timezone.utc),
+                is_active=True,
+                created_at=datetime.now(timezone.utc),
+                updated_at=datetime.now(timezone.utc),
+            )
+        )
+        db.add(
+            CargoInsuranceCertificate(
+                certificate_code=f"INS-PAYER-{idx}",
+                policy_number=f"POL-PAYER-{idx}",
+                import_file_id=imp.import_file_id,
+                insured_entity_name="Delta",
+                insurance_company_name="Misr Insurance",
+                port_of_loading="Shanghai",
+                port_of_discharge="Alexandria",
+                currency="EGP",
+                total_payable_premium=1000.0,
+                exchange_rate=1.0,
+                is_active=True,
+                created_at=datetime.now(timezone.utc),
+                updated_at=datetime.now(timezone.utc),
+            )
+        )
+    db.commit()
+
+    # CIF: freight & insurance tagged seller-paid; CFS stripping is NOT.
+    cif_frt_rows = aggregate_freight_invoices(db, imp_cif.import_file_id, fx, imp_cif)
+    cif_main_frt = next(r for r in cif_frt_rows if r.category == "Ocean/Air Freight")
+    cif_strip = next(r for r in cif_frt_rows if r.category_code == "CFS_STRIPPING_FEE")
+    assert cif_main_frt.is_seller_paid is True and cif_main_frt.payer == "Seller"
+    assert cif_strip.is_seller_paid is not True
+
+    cif_ins_rows = aggregate_insurance_invoices(db, imp_cif.import_file_id, fx, incoterm=imp_cif.incoterm_code)
+    assert cif_ins_rows[0].is_seller_paid is True and cif_ins_rows[0].payer == "Seller"
+
+    # settlement_expense_row propagates payer & is_seller_paid
+    stored_row = settlement_expense_row(cif_main_frt, "Value-Based")
+    assert stored_row["is_seller_paid"] is True
+    assert stored_row["payer"] == "Seller"
+
+    # CFR: freight tagged seller-paid; insurance NOT seller-paid.
+    cfr_frt_rows = aggregate_freight_invoices(db, imp_cfr.import_file_id, fx, imp_cfr)
+    cfr_main_frt = next(r for r in cfr_frt_rows if r.category == "Ocean/Air Freight")
+    assert cfr_main_frt.is_seller_paid is True and cfr_main_frt.payer == "Seller"
+    cfr_ins_rows = aggregate_insurance_invoices(db, imp_cfr.import_file_id, fx, incoterm=imp_cfr.incoterm_code)
+    assert cfr_ins_rows[0].is_seller_paid is False and cfr_ins_rows[0].payer == "Importer"
+
+    # FOB: freight & insurance tagged importer-paid.
+    fob_frt_rows = aggregate_freight_invoices(db, imp_fob.import_file_id, fx, imp_fob)
+    fob_main_frt = next(r for r in fob_frt_rows if r.category == "Ocean/Air Freight")
+    assert fob_main_frt.is_seller_paid is False and fob_main_frt.payer == "Importer"
+    fob_ins_rows = aggregate_insurance_invoices(db, imp_fob.import_file_id, fx, incoterm=imp_fob.incoterm_code)
+    assert fob_ins_rows[0].is_seller_paid is False and fob_ins_rows[0].payer == "Importer"

@@ -71,7 +71,8 @@ def db():
 # ──────────────────────────────────────────────────────────────────────────────
 
 ENGINE_EXPENSES = [
-    {"invoice_no": "E1", "category": "Freight", "amount_egp": 12345.67, "allocation_rule": "Volume-Based"},
+    # Explicitly importer-paid because ACC3-T14 excludes unflagged Freight under incoterm="cif ".
+    {"invoice_no": "E1", "category": "Freight", "amount_egp": 12345.67, "allocation_rule": "Volume-Based", "payer": "Importer"},
     {"invoice_no": "E2", "category": "Customs Duty", "amount_egp": 9876.54, "allocation_rule": "Value-Based"},
     {"invoice_no": "E3", "category": "Clearance", "amount_egp": 0.0, "amount_fx": 321.5, "exchange_rate": 48.37,
      "allocation_rule": "Weight-Based"},

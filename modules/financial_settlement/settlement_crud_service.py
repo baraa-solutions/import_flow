@@ -236,6 +236,11 @@ def update_settlement_service(
     check_version_precondition(existing, schema.version, table_name="financial_settlement_records")
 
     update_data = schema.model_dump(exclude_unset=True)
+    if schema.expense_invoices is not None:
+        update_data["expense_invoices"] = [
+            e if isinstance(e, dict) else e.model_dump()
+            for e in schema.expense_invoices
+        ]
     update_data.pop("version", None)
     update_data.pop("accountant_name", None)  # ignored: the acting user is recorded in updated_by
     for key in _NON_NULL_UPDATE_FIELDS:

@@ -380,8 +380,13 @@ def aggregate_shipment_invoices_service(
         aggregate_demurrage_invoices,
     )
 
+    imp_incoterm = getattr(imp, "incoterm_code", None) or getattr(imp, "incoterm", None)
     invoices.extend(aggregate_freight_invoices(db, import_file_id, fx, imp, preview=preview, messages=messages))
-    invoices.extend(aggregate_insurance_invoices(db, import_file_id, fx, preview=preview, messages=messages))
+    invoices.extend(
+        aggregate_insurance_invoices(
+            db, import_file_id, fx, preview=preview, messages=messages, incoterm=imp_incoterm
+        )
+    )
     invoices.extend(aggregate_customs_invoices(db, import_file_id, fx, imp, messages=messages, preview=preview))
     invoices.extend(aggregate_clearance_invoices(db, import_file_id, fx, imp, messages, wht_warnings, preview=preview))
     invoices.extend(aggregate_logistics_service_invoices(db, import_file_id, fx=fx, preview=preview, messages=messages))
@@ -1462,6 +1467,8 @@ def settlement_expense_row(inv: AggregatedInvoiceItemSchema, allocation_rule: st
         "wht_amount_egp": round(float(getattr(inv, "withholding_tax_amount_egp", 0.0) or 0.0), 2),
         "net_payable_egp": round(float(getattr(inv, "net_payable_egp", inv.amount_egp) or 0.0), 2),
         "duty_component": getattr(inv, "duty_component", None),
+        "payer": getattr(inv, "payer", None),
+        "is_seller_paid": getattr(inv, "is_seller_paid", None),
     }
 
 
