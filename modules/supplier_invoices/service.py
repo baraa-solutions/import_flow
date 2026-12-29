@@ -539,6 +539,8 @@ class SupplierInvoicesService:
             is_preferential_origin=is_pref_bool,
             preferential_status=pref_status,
             preferential_agreement_code=line_payload.preferential_agreement_code,
+            brand_name=line_payload.brand_name,
+            factory_name=line_payload.factory_name,
             quantity=line_payload.quantity,
             uom_code=normalize_uom_code(line_payload.uom_code),
             unit_price_fx=line_payload.unit_price_fx,
@@ -659,6 +661,8 @@ class SupplierInvoicesService:
             new_data=_invoice_snapshot(created),
         )
         self._trigger_expected_exemption_tasks(created, actor)
+        from modules.inspection_requests.d04_service import safe_evaluate_invoice_d04
+        safe_evaluate_invoice_d04(self.db, created, actor=actor)
         return self._enrich_response(created)
 
     def update_invoice(
@@ -772,6 +776,8 @@ class SupplierInvoicesService:
             new_data=_invoice_snapshot(updated),
         )
         self._trigger_expected_exemption_tasks(updated, actor)
+        from modules.inspection_requests.d04_service import safe_evaluate_invoice_d04
+        safe_evaluate_invoice_d04(self.db, updated, actor=actor)
         return self._enrich_response(updated)
 
     def soft_delete_invoice(
@@ -1028,6 +1034,9 @@ class SupplierInvoicesService:
             raise
         self.db.refresh(line)
         self._trigger_expected_exemption_tasks(inv, actor)
+        from modules.inspection_requests.d04_service import safe_evaluate_invoice_d04
+        safe_evaluate_invoice_d04(self.db, inv, actor=actor)
+        self.db.refresh(line)
         return line
 
     def _trigger_expected_exemption_tasks(self, inv: SupplierInvoice, actor: Optional[str]) -> None:
@@ -1116,6 +1125,9 @@ class SupplierInvoicesService:
             raise
         self.db.refresh(line)
         self._trigger_expected_exemption_tasks(inv, actor)
+        from modules.inspection_requests.d04_service import safe_evaluate_invoice_d04
+        safe_evaluate_invoice_d04(self.db, inv, actor=actor)
+        self.db.refresh(line)
         return line
 
     def delete_line(self, invoice_line_id: int, *, actor: str) -> Dict[str, Any]:

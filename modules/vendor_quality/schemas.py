@@ -117,6 +117,7 @@ class InspectionGateItemInput(BaseModel):
     hs_code: str = Field(..., min_length=2)
     description: Optional[str] = None
     factory_name: Optional[str] = None
+    brand_name: Optional[str] = None
     country_of_origin: Optional[str] = None
     industry: Optional[str] = None
 
@@ -125,6 +126,7 @@ class InspectionItemDecision(BaseModel):
     hs_code: str
     description: Optional[str] = None
     factory_name: Optional[str] = None
+    brand_name: Optional[str] = None
     country_of_origin: Optional[str] = None
     requires_psi_regulatory: bool = False
     scope_status: str = Field(

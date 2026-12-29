@@ -1264,6 +1264,20 @@
       "note"
     ]
   },
+  "D05_WAITING_INVALID_RANGE": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "D05_WAITING_INVALID_TERM": {
+    "params": [
+      "field"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "DAILY_REPORT_FAILED": {
     "params": [
       "error"
@@ -5440,6 +5454,43 @@
       "body"
     ]
   },
+  "NOTIF_PSI_CONFIRM_INSPECTION": {
+    "params": [
+      "agreed_date",
+      "alert_date",
+      "import_file_code",
+      "request_code"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "NOTIF_PSI_ETD_OVER_45D": {
+    "params": [
+      "actual_date",
+      "alert_date",
+      "etd_date",
+      "gap_days",
+      "import_file_code",
+      "request_code"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "NOTIF_PSI_SET_AGREED_DATE": {
+    "params": [
+      "alert_date",
+      "import_file_code",
+      "request_code"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "NOTIF_REGULATORY_PENDING": {
     "params": [
       "authority_enum_regulatory_body",
@@ -5929,6 +5980,21 @@
     "params": [
       "import_file_code"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PSI_ACTUAL_DATE_IN_FUTURE": {
+    "params": [
+      "actual_date",
+      "today_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "PSI_RESCHEDULE_REASON_REQUIRED": {
+    "params": [],
     "parts": [
       "note"
     ]

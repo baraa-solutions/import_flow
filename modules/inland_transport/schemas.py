@@ -24,6 +24,16 @@ class InlandTransportBookingBase(BaseModel):
     transport_fare_egp: float = Field(..., ge=0.0)
     status: str = Field("Booking Confirmed", description="حالة النقل")
     tracking_notes: Optional[str] = None
+    # D05 Loading Waiting / Detention (optional; missing required term -> UNDETERMINED)
+    loading_arrival_at: Optional[datetime] = None
+    loading_end_at: Optional[datetime] = None
+    waiting_free_allowance_minutes: Optional[int] = Field(None, ge=0)
+    waiting_rate_amount: Optional[float] = Field(None, ge=0.0)
+    waiting_rate_unit: Optional[str] = Field(None, description="HOUR | DAY")
+    waiting_currency: Optional[str] = Field(None, max_length=10)
+    waiting_rounding_rule: Optional[str] = Field(None, description="EXACT | CEIL_30MIN | CEIL_HOUR | CEIL_DAY")
+    waiting_document_ref: Optional[str] = Field(None, max_length=255)
+    waiting_document_url: Optional[str] = Field(None, max_length=500)
 
 class InlandTransportBookingCreate(InlandTransportBookingBase):
     pass
@@ -47,6 +57,28 @@ class InlandTransportBookingUpdate(BaseModel):
     transport_fare_egp: Optional[float] = None
     status: Optional[str] = None
     tracking_notes: Optional[str] = None
+    # D05 Loading Waiting / Detention
+    loading_arrival_at: Optional[datetime] = None
+    loading_end_at: Optional[datetime] = None
+    waiting_free_allowance_minutes: Optional[int] = Field(None, ge=0)
+    waiting_rate_amount: Optional[float] = Field(None, ge=0.0)
+    waiting_rate_unit: Optional[str] = None
+    waiting_currency: Optional[str] = Field(None, max_length=10)
+    waiting_rounding_rule: Optional[str] = None
+    waiting_document_ref: Optional[str] = Field(None, max_length=255)
+    waiting_document_url: Optional[str] = Field(None, max_length=500)
+
+
+class InlandLoadingWaitingSubmit(BaseModel):
+    loading_arrival_at: Optional[datetime] = None
+    loading_end_at: Optional[datetime] = None
+    waiting_free_allowance_minutes: Optional[int] = Field(None, ge=0)
+    waiting_rate_amount: Optional[float] = Field(None, ge=0.0)
+    waiting_rate_unit: Optional[str] = Field(None, description="HOUR | DAY")
+    waiting_currency: Optional[str] = Field(None, max_length=10)
+    waiting_rounding_rule: Optional[str] = Field(None, description="EXACT | CEIL_30MIN | CEIL_HOUR | CEIL_DAY")
+    waiting_document_ref: Optional[str] = Field(None, max_length=255)
+    waiting_document_url: Optional[str] = Field(None, max_length=500)
 
 class InlandTransportGateOutSubmit(BaseModel):
     actual_departure_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -68,6 +100,9 @@ class InlandTransportBookingResponse(LegacyRowTolerantModel, InlandTransportBook
     carrier_name: Optional[str] = None
     transport_fare_egp: Optional[float] = 0.0
     status: Optional[str] = "Booking Confirmed"
+    waiting_cost_amount: Optional[float] = None
+    waiting_cost_egp: Optional[float] = None
+    waiting_term_status: Optional[str] = None
     is_active: bool = True
     created_at: datetime
     created_by: Optional[str] = "System"

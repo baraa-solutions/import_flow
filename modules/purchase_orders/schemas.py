@@ -82,6 +82,10 @@ class POLineItemResponse(POLineItemBase, LegacyRowTolerantModel):
     duty_rate: Optional[float] = None
     vat_rate: Optional[float] = None
     effective_preferential_status: str = "UNDETERMINED"
+    inspection_requirement: Optional[str] = None
+    inspection_reason: Optional[str] = None
+    origin_requirement_snapshot: Optional[str] = None
+    origin_reason: Optional[str] = None
 
     @model_validator(mode="after")
     def _derive_effective_pref_status(self) -> "POLineItemResponse":

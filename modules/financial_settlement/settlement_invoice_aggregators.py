@@ -882,6 +882,76 @@ def aggregate_inland_transport_invoices(
                 )
             )
 
+        # D05: Loading Waiting / Detention as a separate expense line item (never merged into inland freight)
+        wait_status = getattr(tr, "waiting_term_status", None)
+        wait_egp_raw = getattr(tr, "waiting_cost_egp", None)
+        if wait_status == "CALCULATED" and wait_egp_raw is None:
+            wait_curr = (getattr(tr, "waiting_currency", None) or "UNKNOWN").strip().upper()
+            wait_ref = tr.waiting_document_ref or f"WAIT-{tr.waybill_number or tr.transport_code}"
+            wait_date = cairo_date(tr.loading_end_at or tr.booking_date) or cairo_today()
+            messages.append(
+                SettlementMessage(
+                    code=SETTLEMENT_FX_RATE_MISSING,
+                    params={
+                        "currency": wait_curr,
+                        "on_date": wait_date.isoformat(),
+                        "item_ref": wait_ref,
+                    },
+                    severity="warning",
+                )
+            )
+        elif wait_status == "CALCULATED" and wait_egp_raw is not None:
+            wait_egp = round(float(wait_egp_raw), 2)
+            if wait_egp > 0:
+                wht_date = cairo_date(tr.loading_end_at or tr.booking_date) or cairo_today()
+                wait_ref = tr.waiting_document_ref or f"WAIT-{tr.waybill_number or tr.transport_code}"
+                configured_w = get_wht_rate_percent(db, WHT_TRANSPORT_SERVICES, wht_date)
+                if configured_w is None:
+                    wht_warnings.append(_wht_missing_warning(WHT_TRANSPORT_SERVICES, wht_date, wait_ref))
+                    messages.append(
+                        SettlementMessage(
+                            code=WHT_RATE_MISSING_WARNING,
+                            message=_wht_missing_warning(WHT_TRANSPORT_SERVICES, wht_date, wait_ref),
+                        )
+                    )
+                wht_rate_w = configured_w or 0.0
+                wht_w = _calc_wht_amount(wait_egp, wht_rate_w)
+                net_w = round(wait_egp - wht_w, 2)
+                is_pw = tr.status in ("Delivered", "Arrived at Warehouse", "COMPLETED")
+                wait_curr = (getattr(tr, "waiting_currency", None) or "EGP").strip().upper()
+                wait_fc_raw = getattr(tr, "waiting_cost_amount", None)
+                wait_fc = round(float(wait_fc_raw if wait_fc_raw is not None else wait_egp), 2)
+                wait_fx = round(wait_egp / wait_fc, 4) if wait_fc > 0 else 1.0
+                doc_note = f" | مستند: {tr.waiting_document_ref}" if getattr(tr, "waiting_document_ref", None) else ""
+                if getattr(tr, "waiting_document_url", None):
+                    doc_note += f" ({tr.waiting_document_url})"
+                inv_dt = cairo_date(tr.loading_end_at) if tr.loading_end_at else (cairo_date(tr.booking_date) if tr.booking_date else None)
+                invoices.append(
+                    AggregatedInvoiceItemSchema(
+                        invoice_id=f"TR-WAIT-{tr.transport_id}",
+                        invoice_no=wait_ref,
+                        invoice_date=str(inv_dt) if inv_dt else None,
+                        party_type="TRANSPORT",
+                        party_type_ar="شركة النقل الداخلي",
+                        party_name=tr.carrier_name or "الناقل الداخلي",
+                        category="Loading Waiting / Detention",
+                        category_ar="انتظار التحميل / عطلية الشاحنة",
+                        currency=wait_curr,
+                        exchange_rate=wait_fx,
+                        amount_fc=wait_fc,
+                        amount_egp=wait_egp,
+                        paid_amount_egp=net_w if is_pw else 0.0,
+                        remaining_amount_egp=0.0 if is_pw else net_w,
+                        payment_status="PAID" if is_pw else "UNPAID",
+                        payment_reference=wait_ref,
+                        withholding_tax_rate=wht_rate_w,
+                        withholding_tax_amount_egp=wht_w,
+                        net_payable_egp=net_w,
+                        source_module="Inland Transport D05 Loading Waiting",
+                        notes=f"انتظار تحميل شاحنة {tr.truck_plate_number}{doc_note}",
+                    )
+                )
+
     if not has_trans_inv and imp.inland_transport_cost_egp and imp.inland_transport_cost_egp > 0:
         amt = float(imp.inland_transport_cost_egp)
         wht_date = cairo_date(imp.inland_departure_date) or cairo_today()

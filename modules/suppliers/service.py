@@ -263,7 +263,14 @@ def update_supplier_service(
         old_data=old_data,
         new_data=update_data,
     )
-    
+
+    from modules.inspection_requests.d04_service import (
+        SUPPLIER_COMPLIANCE_FIELDS,
+        safe_reevaluate_supplier_d04,
+    )
+    if SUPPLIER_COMPLIANCE_FIELDS.intersection(update_data.keys()):
+        safe_reevaluate_supplier_d04(db, updated.supplier_id, actor=resolve_actor(actor))
+
     return add_days_to_renew(updated)
 
 

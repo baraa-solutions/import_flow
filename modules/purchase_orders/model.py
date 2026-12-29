@@ -111,6 +111,10 @@ class POLineItem(Base):
             "preferential_status IS NULL OR preferential_status IN ('PREFERENTIAL','NON_PREFERENTIAL','UNDETERMINED')",
             name="ck_poli_preferential_status",
         ),
+        CheckConstraint(
+            "inspection_requirement IS NULL OR inspection_requirement IN ('REQUIRED','NOT_REQUIRED','UNDETERMINED')",
+            name="ck_poli_inspection_requirement",
+        ),
     )
 
     item_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
@@ -124,6 +128,10 @@ class POLineItem(Base):
     preferential_status = Column(String(20), nullable=True)  # PREFERENTIAL / NON_PREFERENTIAL / UNDETERMINED (NULL -> UNDETERMINED)
     brand_name = Column(String(150), nullable=True)
     manufacturer_name = Column(String(200), nullable=True)
+    inspection_requirement = Column(String(30), nullable=True)  # REQUIRED / NOT_REQUIRED / UNDETERMINED
+    inspection_reason = Column(Text, nullable=True)
+    origin_requirement_snapshot = Column(String(40), nullable=True)
+    origin_reason = Column(Text, nullable=True)
 
     # Customs Tariff Link
     tariff_id = Column(Integer, ForeignKey("customs_tariffs.tariff_id"), nullable=True, index=True)

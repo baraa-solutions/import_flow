@@ -121,6 +121,9 @@ class ExpiryCheckerService:
         # 18. PO Payment Installment Overdue Watchdog (D01)
         new_notifications.extend(self._check_po_installment_overdue_alerts())
 
+        # 19. Pre-Shipment Inspection Daily Single-Slot Dedup Watchdog (D04)
+        new_notifications.extend(self._check_preshipment_inspection_daily_alerts())
+
         return new_notifications
 
     # ─── 1. Company Expiries ──────────────────────────────────────────────────
@@ -1022,5 +1025,198 @@ class ExpiryCheckerService:
             new_notifications.append(created)
 
         return new_notifications
+
+    # ─── 19. Pre-Shipment Inspection Daily Single-Slot Dedup Watchdog (D04) ──
+
+    def _upsert_psi_daily_slot(
+        self,
+        *,
+        request_id: int,
+        category: str,
+        target_role: str,
+        sys_msg: SysMsg,
+        severity: str,
+    ):
+        """Maintain strictly at most 1 active unread alert per (request_id, category, target_role)."""
+        from modules.common.system_messages import render_en
+        from .model import SystemNotification
+
+        now = datetime.now(timezone.utc)
+        existing_rows = (
+            self.db.query(SystemNotification)
+            .filter(
+                SystemNotification.entity_type == "InspectionRequest",
+                SystemNotification.entity_id == request_id,
+                SystemNotification.category == category,
+                SystemNotification.target_role == target_role,
+                SystemNotification.is_read == False,
+            )
+            .order_by(SystemNotification.notification_id.desc())
+            .all()
+        )
+        rendered_title = render_en(sys_msg.code, sys_msg.params, "title")
+        rendered_body = render_en(sys_msg.code, sys_msg.params, "body")
+        if existing_rows:
+            keep = existing_rows[0]
+            keep.title = rendered_title
+            keep.message = rendered_body
+            keep.msg_code = sys_msg.code
+            keep.msg_params = sys_msg.params
+            keep.severity = severity
+            keep.updated_at = now
+            for stale in existing_rows[1:]:
+                stale.is_read = True
+                stale.updated_at = now
+            self.db.commit()
+            self.db.refresh(keep)
+            return keep
+
+        schema = _coded_notification(
+            sys_msg,
+            severity=severity,
+            category=category,
+            entity_type="InspectionRequest",
+            entity_id=request_id,
+            target_role=target_role,
+        )
+        return self.repo.create(schema)
+
+    def _close_psi_slot(self, request_id: int, category: str) -> None:
+        from .model import SystemNotification
+
+        now = datetime.now(timezone.utc)
+        self.db.query(SystemNotification).filter(
+            SystemNotification.entity_type == "InspectionRequest",
+            SystemNotification.entity_id == request_id,
+            SystemNotification.category == category,
+            SystemNotification.is_read == False,
+        ).update(
+            {SystemNotification.is_read: True, SystemNotification.updated_at: now},
+            synchronize_session=False,
+        )
+        self.db.commit()
+
+    def _check_preshipment_inspection_daily_alerts(
+        self, today: Optional[date] = None
+    ) -> List[NotificationCreate]:
+        """D04 daily single-slot dedup alert state machine (uses Cairo business date)."""
+        from modules.common.clock import cairo_today
+        from modules.freight_booking.model import ShipmentBooking
+        from modules.inspection_requests.d04_service import (
+            PSI_DAILY_CATEGORY,
+            PSI_ETD_45D_CATEGORY,
+        )
+        from modules.inspection_requests.model import InspectionRequest
+
+        ref_today = today or cairo_today()
+        alert_date_str = ref_today.isoformat()
+        target_roles = ("OPERATIONS_MANAGER", "LOGISTICS_OPERATOR")
+        emitted: List[NotificationCreate] = []
+
+        requests = (
+            self.db.query(InspectionRequest)
+            .join(ImportFile, InspectionRequest.import_file_id == ImportFile.import_file_id)
+            .filter(
+                InspectionRequest.is_active == True,
+                InspectionRequest.status != "Cancelled",
+                ImportFile.is_active.is_(True),
+            )
+            .all()
+        )
+
+        for req in requests:
+            file_code = req.import_file_code or f"IMP-{req.import_file_id}"
+            actual_dt = req.actual_inspection_date
+            agreed_dt = req.agreed_inspection_date
+
+            # State 3: actual_inspection_date recorded -> close PSI_DAILY_FOLLOWUP
+            if actual_dt is not None:
+                self._close_psi_slot(req.request_id, PSI_DAILY_CATEGORY)
+
+                # Check State 4: ETD > 45 days after actual_inspection_date with no ATD yet
+                booking = (
+                    self.db.query(ShipmentBooking)
+                    .filter(
+                        ShipmentBooking.import_file_id == req.import_file_id,
+                        ShipmentBooking.is_active == True,
+                    )
+                    .order_by(ShipmentBooking.booking_id.desc())
+                    .first()
+                )
+                etd_raw = getattr(booking, "etd", None) if booking else None
+                atd_raw = getattr(booking, "atd", None) if booking else None
+                etd_date = etd_raw.date() if isinstance(etd_raw, datetime) else etd_raw
+                if atd_raw is None and isinstance(etd_date, date):
+                    gap_days = (etd_date - actual_dt).days
+                    if gap_days > 45:
+                        sys_msg = msg(
+                            "NOTIF_PSI_ETD_OVER_45D",
+                            request_code=req.request_code,
+                            import_file_code=file_code,
+                            gap_days=gap_days,
+                            actual_date=actual_dt.isoformat(),
+                            etd_date=etd_date.isoformat(),
+                            alert_date=alert_date_str,
+                        )
+                        for role in target_roles:
+                            emitted.append(
+                                self._upsert_psi_daily_slot(
+                                    request_id=req.request_id,
+                                    category=PSI_ETD_45D_CATEGORY,
+                                    target_role=role,
+                                    sys_msg=sys_msg,
+                                    severity="WARNING",
+                                )
+                            )
+                        continue
+
+                self._close_psi_slot(req.request_id, PSI_ETD_45D_CATEGORY)
+                continue
+
+            # actual_inspection_date is None -> ETD > 45d warning does not apply yet
+            self._close_psi_slot(req.request_id, PSI_ETD_45D_CATEGORY)
+
+            # State 1: no agreed date -> "Set inspection date"
+            if agreed_dt is None:
+                sys_msg = msg(
+                    "NOTIF_PSI_SET_AGREED_DATE",
+                    request_code=req.request_code,
+                    import_file_code=file_code,
+                    alert_date=alert_date_str,
+                )
+                for role in target_roles:
+                    emitted.append(
+                        self._upsert_psi_daily_slot(
+                            request_id=req.request_id,
+                            category=PSI_DAILY_CATEGORY,
+                            target_role=role,
+                            sys_msg=sys_msg,
+                            severity="WARNING",
+                        )
+                    )
+            # State 2: today >= agreed_inspection_date -> "Confirm inspection with supplier"
+            elif ref_today >= agreed_dt:
+                sys_msg = msg(
+                    "NOTIF_PSI_CONFIRM_INSPECTION",
+                    request_code=req.request_code,
+                    import_file_code=file_code,
+                    agreed_date=agreed_dt.isoformat(),
+                    alert_date=alert_date_str,
+                )
+                for role in target_roles:
+                    emitted.append(
+                        self._upsert_psi_daily_slot(
+                            request_id=req.request_id,
+                            category=PSI_DAILY_CATEGORY,
+                            target_role=role,
+                            sys_msg=sys_msg,
+                            severity="WARNING",
+                        )
+                    )
+            else:
+                # Scheduled for a future date -> keep alert slot clean
+                self._close_psi_slot(req.request_id, PSI_DAILY_CATEGORY)
+
+        return emitted
 
 
