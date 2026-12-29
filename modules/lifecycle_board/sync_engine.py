@@ -424,6 +424,7 @@ class LifecycleAutoSyncEngine:
         warehouse = cls._get_model_safe(db, "modules.warehouse_receiving.model", "WarehouseReceivingRecord", import_file_id)
         settlement = cls._get_model_safe(db, "modules.financial_settlement.model", "LandedCostSettlementRecord", import_file_id)
         closure = cls._get_model_safe(db, "modules.file_closure.model", "ImportFileClosureRecord", import_file_id)
+        coo_origin_details = cls._resolve_coo_origin(db, import_file_id)
 
         # 2. Resolve port/vessel arrival anchor & predicted warehouse ETA
         vessel_anchor_dt, vessel_anchor_source, vessel_delay_days = cls._resolve_vessel_arrival_anchor(
@@ -492,6 +493,7 @@ class LifecycleAutoSyncEngine:
                 settlement=settlement,
                 closure=closure,
                 running_planned_date=running_planned_date,
+                coo_origin_details=coo_origin_details,
             )
 
             # Preserve or establish baseline planned date
@@ -661,6 +663,7 @@ class LifecycleAutoSyncEngine:
         settlement: Any,
         closure: Any,
         running_planned_date: datetime,
+        coo_origin_details: Optional[Dict[str, Any]] = None,
     ) -> Tuple[str, Optional[datetime], Optional[datetime], Dict[str, Any], Optional[str]]:
         """Determines operational status, dates, and domain event snapshot details."""
         status_val = "PENDING"
@@ -734,7 +737,10 @@ class LifecycleAutoSyncEngine:
             details = {"bl_number": imp.bl_number, "po_number": imp.po_number}
 
         elif stage_code == "STEP_08_COO":
-            details = {"country_of_origin": getattr(imp, "pickup_address", None)}
+            details = dict(coo_origin_details) if coo_origin_details else {
+                "country_of_origin": None,
+                "country_of_origin_source": "UNKNOWN",
+            }
 
         elif stage_code == "STEP_08_COC":
             details = {"regulatory_inspection": "Standard"}
@@ -880,6 +886,67 @@ class LifecycleAutoSyncEngine:
                 actual_dt = _to_dt(getattr(closure, "closed_at", None)) or _to_dt(imp.dossier_exported_at) or actual_dt or running_planned_date
 
         return status_val, actual_dt, planned_dt, details, completed_by
+
+    @classmethod
+    def _resolve_coo_origin(cls, db: Session, import_file_id: int) -> Dict[str, Any]:
+        """
+        Resolves STEP_08_COO country of origin from the latest active
+        CertificateOfOriginReviewSession or its active CooCertificateItem codes.
+        Never falls back to loading address or exporter country (F32:19 / DEC-F32-19-01).
+        """
+        unknown: Dict[str, Any] = {
+            "country_of_origin": None,
+            "country_of_origin_source": "UNKNOWN",
+        }
+        try:
+            import importlib
+            mod = importlib.import_module("modules.import_documentation.model")
+            session_cls = getattr(mod, "CertificateOfOriginReviewSession", None)
+            item_cls = getattr(mod, "CooCertificateItem", None)
+            if not session_cls:
+                return unknown
+
+            coo_session = (
+                db.query(session_cls)
+                .filter(
+                    session_cls.import_file_id == import_file_id,
+                    session_cls.is_active == True,  # noqa: E712
+                )
+                .order_by(desc(session_cls.coo_review_id))
+                .first()
+            )
+            if not coo_session:
+                return unknown
+
+            session_origin = (getattr(coo_session, "country_of_origin", None) or "").strip()
+            if session_origin:
+                return {
+                    "country_of_origin": session_origin,
+                    "country_of_origin_source": "COO_SESSION",
+                }
+
+            if item_cls:
+                items = (
+                    db.query(item_cls)
+                    .filter(
+                        item_cls.coo_review_id == coo_session.coo_review_id,
+                        item_cls.is_active == True,  # noqa: E712
+                    )
+                    .all()
+                )
+                distinct_codes = sorted({
+                    item.origin_country_code.strip().upper()
+                    for item in items
+                    if isinstance(item.origin_country_code, str) and item.origin_country_code.strip()
+                })
+                if distinct_codes:
+                    return {
+                        "country_of_origin": ", ".join(distinct_codes),
+                        "country_of_origin_source": "COO_ITEMS",
+                    }
+        except Exception as e:
+            logger.debug("Failed resolving COO origin for file %s: %s", import_file_id, e)
+        return unknown
 
     @classmethod
     def _get_model_safe(cls, db: Session, mod_path: str, cls_name: str, file_id: int) -> Optional[Any]:
