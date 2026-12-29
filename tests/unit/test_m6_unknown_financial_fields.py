@@ -271,10 +271,10 @@ def test_put_settlement_allows_all_legitimate_internal_metadata_and_recalc_adj(d
         category_code="BROKERAGE",
         party_type="BROKER",
         source_module="Clearance Invoice CL-05",
-        duty_source=None,
+        duty_source="NAFEZA_ACTUAL",
         invoice_code="CL-INV-0001",
         description="Brokerage fee",
-        note="Auto-fetched from clearance",
+        note="Clearance invoice note",
         notes="Original clearance note",
         vat_amount=560.0,
         wht_amount=40.0,
@@ -331,7 +331,8 @@ def test_put_settlement_allows_all_legitimate_internal_metadata_and_recalc_adj(d
     assert by_no["INV-META-1"]["invoice_code"] == "CL-INV-0001"
     assert by_no["INV-META-1"]["vat_amount"] == 560.0
     assert by_no["INV-META-1"]["wht_amount"] == 40.0
-    assert by_no["INV-META-1"]["note"] == "Auto-fetched from clearance"
+    assert by_no["INV-META-1"]["note"] == "Clearance invoice note"
+    assert by_no["INV-META-1"]["duty_source"] == "NAFEZA_ACTUAL"
     assert by_no["INV-META-1"]["notes"] == "Original clearance note"
     assert by_no["INV-META-1"]["description"] == "Brokerage fee"
     assert by_no["RECALC-ADJ-freight_cost_egp"]["is_recalc_adjustment"] is True
@@ -339,6 +340,166 @@ def test_put_settlement_allows_all_legitimate_internal_metadata_and_recalc_adj(d
 
 
 # ── PaymentApprovalRequest unit & API tests ───────────────────────────────────
+
+
+# ── Review hardening: backend-owned metadata & tax consistency ────────────────
+
+
+@pytest.mark.parametrize(
+    "bad_note",
+    [
+        "Auto-fetched from the customs clearance record",
+        "auto-fetched fake row",
+        "  AUTO-FETCHED spoofing bypass",
+    ],
+)
+def test_expense_invoice_rejects_auto_fetched_note_spoofing(bad_note):
+    with pytest.raises(ValidationError):
+        ExpenseInvoiceSchema(**_base_expense(note=bad_note))
+
+
+def test_post_and_put_reject_auto_fetched_note_spoofing_422(db, client):
+    admin = _create_user(db, "m6_admin_note", "ADMIN")
+    imp = _seed_import_file(db, "IMP-M6-NOTE-422")
+
+    resp_post = client.post(
+        "/api/v1/financial-settlement",
+        json={
+            "import_file_id": imp.import_file_id,
+            "incoterm_code": "FOB",
+            "expense_invoices": [_base_expense("INV-SPOOF", note="Auto-fetched from fake source")],
+            "item_landed_costs": [_base_item()],
+        },
+        headers=_auth_header(admin),
+    )
+    assert resp_post.status_code == 422, resp_post.text
+
+    created = client.post(
+        "/api/v1/financial-settlement",
+        json={
+            "import_file_id": imp.import_file_id,
+            "incoterm_code": "FOB",
+            "expense_invoices": [_base_expense("INV-LEGIT", amount=1000.0)],
+            "item_landed_costs": [_base_item()],
+        },
+        headers=_auth_header(admin),
+    )
+    assert created.status_code == 201, created.text
+    s_id = created.json()["settlement_id"]
+    ver = created.json()["version"]
+
+    resp_put = client.put(
+        f"/api/v1/financial-settlement/{s_id}",
+        json={
+            "version": ver,
+            "expense_invoices": [_base_expense("INV-LEGIT", amount=1000.0, note="  auto-fetched spoof")],
+        },
+        headers=_auth_header(admin),
+    )
+    assert resp_put.status_code == 422, resp_put.text
+
+
+@pytest.mark.parametrize("field_name", ["vat_amount", "wht_amount", "vat_amount_egp", "wht_amount_egp"])
+@pytest.mark.parametrize("bad_value", [-0.01, float("nan"), float("inf"), float("-inf")])
+def test_expense_invoice_rejects_negative_nan_inf_tax_amounts(field_name, bad_value):
+    with pytest.raises(ValidationError):
+        ExpenseInvoiceSchema(**_base_expense(**{field_name: bad_value}))
+
+
+@pytest.mark.parametrize(
+    "conflict_fields",
+    [
+        {"vat_amount": 100.0, "vat_amount_egp": 200.0},
+        {"wht_amount": 10.0, "wht_amount_egp": 50.0},
+        {"currency": "USD", "exchange_rate": 50.0, "vat_amount": 10.0, "vat_amount_egp": 123.0},
+        {"currency": "USD", "exchange_rate": 50.0, "wht_amount": 2.0, "wht_amount_egp": 77.0},
+    ],
+)
+def test_expense_invoice_rejects_conflicting_tax_fields(conflict_fields):
+    with pytest.raises(ValidationError):
+        ExpenseInvoiceSchema(**_base_expense(**conflict_fields))
+
+
+@pytest.mark.parametrize(
+    "valid_fields",
+    [
+        {"vat_amount": 560.0},
+        {"wht_amount": 40.0},
+        {"vat_amount": 560.0, "vat_amount_egp": 560.0},
+        {"currency": "USD", "exchange_rate": 50.0, "vat_amount": 10.0, "vat_amount_egp": 500.0},
+        {"currency": "USD", "exchange_rate": 50.0, "wht_amount": 20.0, "wht_amount_egp": 20.0},
+    ],
+)
+def test_expense_invoice_accepts_consistent_or_single_tax_fields(valid_fields):
+    inv = ExpenseInvoiceSchema(**_base_expense(**valid_fields))
+    assert inv.invoice_no == "INV-M6-1"
+
+
+@pytest.mark.parametrize("bad_source", ["LOCAL_ESTIMATE", "local_estimate", "FAKE_SOURCE", ""])
+def test_expense_invoice_rejects_disallowed_or_unknown_duty_source(bad_source):
+    with pytest.raises(ValidationError):
+        ExpenseInvoiceSchema(**_base_expense(duty_source=bad_source))
+
+
+def test_post_settlement_rejects_local_estimate_duty_source_422(db, client):
+    admin = _create_user(db, "m6_admin_ds", "ADMIN")
+    imp = _seed_import_file(db, "IMP-M6-DS-422")
+    resp = client.post(
+        "/api/v1/financial-settlement",
+        json={
+            "import_file_id": imp.import_file_id,
+            "incoterm_code": "FOB",
+            "expense_invoices": [_base_expense("INV-DS", duty_source="LOCAL_ESTIMATE")],
+            "item_landed_costs": [_base_item()],
+        },
+        headers=_auth_header(admin),
+    )
+    assert resp.status_code == 422, resp.text
+
+
+@pytest.mark.parametrize("bad_bucket", ["Fake Bucket", "CUSTOMS", "", "freight"])
+def test_expense_invoice_rejects_unknown_bucket(bad_bucket):
+    with pytest.raises(ValidationError):
+        ExpenseInvoiceSchema(**_base_expense(bucket=bad_bucket))
+
+
+@pytest.mark.parametrize(
+    "valid_bucket",
+    [
+        "Freight",
+        "Insurance",
+        "Customs Duty",
+        "VAT & Taxes",
+        "Clearance & Port",
+        "Inland Transport",
+        "Demurrage & Storage",
+        "Other & Admin",
+    ],
+)
+def test_expense_invoice_accepts_canonical_buckets(valid_bucket):
+    inv = ExpenseInvoiceSchema(**_base_expense(bucket=valid_bucket))
+    assert inv.bucket == valid_bucket
+
+
+def test_expense_invoice_rejects_recalc_flag_on_normal_invoice():
+    with pytest.raises(ValidationError):
+        ExpenseInvoiceSchema(**_base_expense("INV-NORMAL-1", is_recalc_adjustment=True))
+
+
+def test_post_settlement_rejects_recalc_flag_on_normal_invoice_422(db, client):
+    admin = _create_user(db, "m6_admin_recalc", "ADMIN")
+    imp = _seed_import_file(db, "IMP-M6-RECALC-422")
+    resp = client.post(
+        "/api/v1/financial-settlement",
+        json={
+            "import_file_id": imp.import_file_id,
+            "incoterm_code": "FOB",
+            "expense_invoices": [_base_expense("INV-NOT-ADJ", is_recalc_adjustment=True)],
+            "item_landed_costs": [_base_item()],
+        },
+        headers=_auth_header(admin),
+    )
+    assert resp.status_code == 422, resp.text
 
 
 def test_payment_approval_request_rejects_unknown_field():
