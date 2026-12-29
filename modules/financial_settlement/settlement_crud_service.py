@@ -74,6 +74,11 @@ from modules.common.system_messages import msg, render_en
 from modules.common.system_parameters import get_float_parameter
 from modules.common.validators import require_active
 from modules.common.file_tracking import set_file_tracking
+from modules.common.incoterm_freight_rules import (
+    EXPORTER_PAYS_FREIGHT,
+    IMPORTER_PAYS_FREIGHT,
+    normalize_incoterm,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -251,6 +256,30 @@ def update_settlement_service(
         _resolve_client_expense_rates(update_data["expense_invoices"], SettlementFx(db, "commercial"))
         _derive_expense_egp(update_data["expense_invoices"])
         _validate_client_expenses(update_data["expense_invoices"])
+    if "incoterm_code" in update_data:
+        old_inc = normalize_incoterm(existing.incoterm_code, default="FOB")
+        new_inc = normalize_incoterm(update_data["incoterm_code"], default="FOB")
+        crossed_freight_group = (
+            (old_inc in IMPORTER_PAYS_FREIGHT and new_inc in EXPORTER_PAYS_FREIGHT)
+            or (old_inc in EXPORTER_PAYS_FREIGHT and new_inc in IMPORTER_PAYS_FREIGHT)
+        )
+        if crossed_freight_group:
+            freight_adj_no = recalc_adjustment_invoice_no("freight_cost_egp")
+            current_expenses = (
+                update_data["expense_invoices"]
+                if "expense_invoices" in update_data
+                else list(existing.expense_invoices or [])
+            )
+            filtered = [e for e in current_expenses if e.get("invoice_no") != freight_adj_no]
+            if len(filtered) != len(current_expenses):
+                update_data["expense_invoices"] = filtered
+                logger.info(
+                    "Dropped stale %s on settlement %s after incoterm change %s -> %s",
+                    freight_adj_no,
+                    existing.settlement_code,
+                    old_inc,
+                    new_inc,
+                )
     old_data = {k: getattr(existing, k, None) for k in update_data.keys()}
 
     verify_and_bump_version(existing, schema.version, table_name="financial_settlement_records", db=db)
