@@ -513,29 +513,134 @@ def reconcile_reviewed_batch_service(
     charge_fld_obj = next((f for f in batch.fields if f.field_key == "charge_details"), None)
     raw_charge_bearer = (field_map.get("charge_details") or "").strip().upper() or None
     charge_conf = float(charge_fld_obj.confidence_score) if charge_fld_obj is not None else 0.0
-    charge_needs_review = raw_charge_bearer not in ("OUR", "SHA", "BEN")
-    raw_71f_amt = (field_map.get("sender_charges_amount") or "").strip()
-    raw_71f_ccy = (field_map.get("sender_charges_currency") or "").strip().upper() or None
-    parsed_71f_amt = None
-    if raw_71f_amt:
+    bearer_is_valid = raw_charge_bearer in ("OUR", "SHA", "BEN")
+    charge_needs_review = not bearer_is_valid
+
+    def _parse_opt_charge(key: str) -> Optional[float]:
+        raw_val = (field_map.get(key) or "").strip()
+        if not raw_val:
+            return None
         try:
-            parsed_71f_amt = float(raw_71f_amt)
+            parsed_val = float(raw_val)
+            return parsed_val if parsed_val >= 0 else None
         except ValueError:
-            parsed_71f_amt = None
-    # If :71A: is OUR, :71F: represents our own bank commission (separate expense);
-    # otherwise leave supplier_deducted_fee_amount unset unless explicitly reconciled.
-    our_comm_amt = parsed_71f_amt if (raw_charge_bearer == "OUR" and parsed_71f_amt is not None) else None
-    our_comm_ccy = raw_71f_ccy if our_comm_amt is not None else None
+            return None
+
+    norm_swift_ccy = (currency or "").strip().upper() or None
+    parsed_33b_amt = _parse_opt_charge("instructed_amount")
+    raw_33b_ccy = (field_map.get("instructed_currency") or "").strip().upper() or None
+    parsed_71f_amt = _parse_opt_charge("sender_charges_amount")
+    raw_71f_ccy = (field_map.get("sender_charges_currency") or "").strip().upper() or None
+    parsed_71g_amt = _parse_opt_charge("receiver_charges_amount")
+    raw_71g_ccy = (field_map.get("receiver_charges_currency") or "").strip().upper() or None
+
+    has_71f = parsed_71f_amt is not None and parsed_71f_amt > 0
+    has_71g = parsed_71g_amt is not None and parsed_71g_amt > 0
+    same_ccy_33b = parsed_33b_amt is not None and (not raw_33b_ccy or raw_33b_ccy == norm_swift_ccy)
+    same_ccy_71f = parsed_71f_amt is not None and (not raw_71f_ccy or raw_71f_ccy == norm_swift_ccy)
+    same_ccy_71g = parsed_71g_amt is not None and (not raw_71g_ccy or raw_71g_ccy == norm_swift_ccy)
+
+    # ISO 15022 MT103 charge direction (Rule C7):
+    # - OUR: :71G: (receiver's bank charges) is our bank commission (separate expense); :71F: is contradictory.
+    # - SHA/BEN: :71F: (sender/intermediary charges deducted from :33B:) is borne by beneficiary; :32A: is already net
+    #   (never deduct :71F: from :32A: again); :71G: is contradictory.
+    gross_amt: float = round(amount, 2)
+    supplier_fee_amt: Optional[float] = None
+    net_amt: Optional[float] = None
+    our_comm_amt: Optional[float] = None
+    our_comm_ccy: Optional[str] = None
+
+    if raw_charge_bearer == "OUR":
+        supplier_fee_amt = 0.0
+        net_amt = round(amount, 2)
+        if parsed_71g_amt is not None:
+            our_comm_amt = round(parsed_71g_amt, 2)
+            our_comm_ccy = raw_71g_ccy or norm_swift_ccy
+            if has_71g and same_ccy_71g:
+                if same_ccy_33b and abs((parsed_33b_amt + parsed_71g_amt) - amount) < 0.01:
+                    gross_amt = round(parsed_33b_amt, 2)
+                    net_amt = round(parsed_33b_amt, 2)
+                    recon_notes.append(
+                        f"MT103 OUR: :71G: {our_comm_ccy} {our_comm_amt:.2f} borne by sender "
+                        f"(separate bank commission); beneficiary receives :33B: {gross_amt:.2f}"
+                    )
+                elif same_ccy_33b and abs(parsed_33b_amt - amount) < 0.01:
+                    recon_notes.append(
+                        f"MT103 OUR: :71G: {our_comm_ccy} {our_comm_amt:.2f} borne by sender "
+                        "(separate bank commission)"
+                    )
+                else:
+                    charge_needs_review = True
+                    recon_notes.append(
+                        f"MT103 OUR: :71G: {our_comm_ccy} {our_comm_amt:.2f} needs review "
+                        "(:33B: missing or does not reconcile with :32A:)"
+                    )
+            elif has_71g:
+                recon_notes.append(
+                    f"MT103 OUR: cross-currency :71G: {our_comm_ccy} {our_comm_amt:.2f} borne by sender "
+                    "(separate bank commission)"
+                )
+        if has_71f:
+            charge_needs_review = True
+            recon_notes.append(
+                f"MT103 conflict: :71F: {raw_71f_ccy or ''} {parsed_71f_amt:.2f} present with :71A: OUR; "
+                "manual review required".replace("  ", " ")
+            )
+    elif raw_charge_bearer in ("SHA", "BEN"):
+        if parsed_71f_amt is not None:
+            if not has_71f:
+                supplier_fee_amt = 0.0
+                net_amt = round(amount, 2)
+            elif same_ccy_71f:
+                if same_ccy_33b:
+                    if abs((parsed_33b_amt - parsed_71f_amt) - amount) < 0.01:
+                        gross_amt = round(parsed_33b_amt, 2)
+                        supplier_fee_amt = round(parsed_71f_amt, 2)
+                        net_amt = round(amount, 2)
+                        recon_notes.append(
+                            f"MT103 {raw_charge_bearer}: :71F: {norm_swift_ccy} {supplier_fee_amt:.2f} "
+                            f"deducted from :33B: {gross_amt:.2f}; net :32A: {net_amt:.2f}"
+                        )
+                    else:
+                        charge_needs_review = True
+                        recon_notes.append(
+                            f"MT103 {raw_charge_bearer}: :33B: ({parsed_33b_amt:.2f}) - :71F: ({parsed_71f_amt:.2f}) "
+                            f"!= :32A: ({amount:.2f}); manual review required"
+                        )
+                else:
+                    gross_amt = round(amount + parsed_71f_amt, 2)
+                    supplier_fee_amt = round(parsed_71f_amt, 2)
+                    net_amt = round(amount, 2)
+                    recon_notes.append(
+                        f"MT103 {raw_charge_bearer}: :71F: {norm_swift_ccy} {supplier_fee_amt:.2f} "
+                        f"borne by beneficiary (reconstructed gross {gross_amt:.2f}, net :32A: {net_amt:.2f})"
+                    )
+            else:
+                charge_needs_review = True
+                recon_notes.append(
+                    f"MT103 {raw_charge_bearer}: cross-currency :71F: {raw_71f_ccy} {parsed_71f_amt:.2f} "
+                    "requires manual review"
+                )
+        if has_71g:
+            charge_needs_review = True
+            recon_notes.append(
+                f"MT103 conflict: :71G: {raw_71g_ccy or ''} {parsed_71g_amt:.2f} present with "
+                f":71A: {raw_charge_bearer}; manual review required".replace("  ", " ")
+            )
+
+    joined_notes = " | ".join(recon_notes) if recon_notes else None
 
     _apply_d03_reconciliation_fields(
         db,
         db_item,
         transferred_amount=amount,
         swift_currency=currency,
-        swift_charge_bearer=raw_charge_bearer if not charge_needs_review else None,
+        swift_charge_bearer=raw_charge_bearer if bearer_is_valid else None,
         charge_bearer_ocr_confidence=charge_conf,
         charge_bearer_needs_review=charge_needs_review,
-        gross_transferred_amount=amount,
+        gross_transferred_amount=gross_amt,
+        supplier_deducted_fee_amount=supplier_fee_amt,
+        net_received_amount=net_amt,
         our_bank_commission_amount=our_comm_amt,
         our_bank_commission_currency=our_comm_ccy,
         swift_reconciliation_notes=joined_notes,

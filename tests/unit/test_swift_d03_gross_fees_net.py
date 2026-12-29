@@ -232,6 +232,34 @@ SUPPLIER NAME
         assert by_key["sender_charges_amount"]["parsed_value"] == "50.0"
         assert by_key["receiver_charges_amount"]["parsed_value"] == "12.0"
 
+    def test_71f_and_71g_bearer_direction_flags_and_labels(self):
+        # Valid OUR with :71G: -> no contradiction review flag
+        raw_our = ":20:FT/OUR/OK\n:32A:261228USD10025,00\n:33B:USD10000,00\n:71A:OUR\n:71G:USD25,00\n"
+        parsed_our = parse_swift_mt103_text(raw_our)
+        assert parsed_our["charge_details"] == "OUR"
+        assert parsed_our["receiver_charges_amount"] == 25.0
+        assert parsed_our["charge_bearer_needs_review"] is False
+
+        # Contradictory OUR with :71F: -> flagged for review
+        raw_our_71f = ":20:FT/OUR/BAD\n:32A:261228USD9975,00\n:33B:USD10000,00\n:71A:OUR\n:71F:USD25,00\n"
+        parsed_our_71f = parse_swift_mt103_text(raw_our_71f)
+        assert parsed_our_71f["charge_details"] == "OUR"
+        assert parsed_our_71f["charge_bearer_needs_review"] is True
+
+        # Contradictory SHA/BEN with :71G: -> flagged for review
+        for bearer in ("SHA", "BEN"):
+            raw_bad = f":20:FT/{bearer}/BAD\n:32A:261228USD10025,00\n:33B:USD10000,00\n:71A:{bearer}\n:71G:USD25,00\n"
+            parsed_bad = parse_swift_mt103_text(raw_bad)
+            assert parsed_bad["charge_details"] == bearer
+            assert parsed_bad["charge_bearer_needs_review"] is True
+
+        # Breakdown labels must accurately reflect MT103 direction (71F deducted from transfer; 71G due from sender)
+        breakdown = extract_swift_fields_breakdown(raw_our)
+        by_key = {f["field_key"]: f for f in breakdown["fields"]}
+        assert "المستفيد" not in by_key["receiver_charges_amount"]["label_ar"]
+        assert "المرسل" in by_key["receiver_charges_amount"]["label_ar"]
+        assert "المخصومة" in by_key["sender_charges_amount"]["label_ar"]
+
     def test_match_detects_charge_bearer_mismatch(self):
         raw = """:20:FT/D03/MISMATCH
 :32A:261228USD10000,00
@@ -422,6 +450,133 @@ D03 Supplier Ltd
         assert batch.sender_charges_currency == "USD"
         assert batch.receiver_charges_amount == 5.0
         assert batch.receiver_charges_currency == "EUR"
+
+    def test_reconcile_batch_our_sha_ben_71f_71g_direction_no_double_deduction(self, db):
+        from modules.financial_approval.schemas import SwiftBatchConfirmRequest, SwiftBatchReconcileRequest
+
+        session, imp = db
+        yymmdd = date.today().strftime("%y%m%d")
+
+        def _confirm_and_reconcile(raw_mt103: str, filename: str, *, requested_bearer: str, amount: float = 10000.0):
+            pay = _create_approved_payment(session, imp, amount=amount, charge_bearer=requested_bearer)
+            batch = fa_service.extract_swift_for_review_service(session, raw_mt103, filename, "Text File")
+            fa_service.confirm_swift_batch_review_service(
+                session, batch.batch_id, SwiftBatchConfirmRequest(), acting_user="finance_approver"
+            )
+            return fa_service.reconcile_reviewed_batch_service(
+                session,
+                batch.batch_id,
+                SwiftBatchReconcileRequest(payment_id=pay.payment_id, auto_execute=True),
+                acting_user="finance_approver",
+            )
+
+        # 1. OUR with :71G: (receiver's bank charges due from sender -> our_bank_commission, NOT deducted from supplier)
+        raw_our_71g = (
+            ":20:FT/D03/OUR71G\n"
+            f":32A:{yymmdd}USD10025,00\n"
+            ":33B:USD10000,00\n"
+            ":59:/1234567890\n"
+            "D03 Supplier Ltd\n"
+            ":71A:OUR\n"
+            ":71G:USD25,00\n"
+        )
+        r_our = _confirm_and_reconcile(raw_our_71g, "our_71g.txt", requested_bearer="OUR")
+        assert r_our.swift_charge_bearer == "OUR"
+        assert r_our.charge_bearer_needs_review is False
+        assert r_our.gross_transferred_amount == 10000.0
+        assert r_our.supplier_deducted_fee_amount == 0.0
+        assert r_our.net_received_amount == 10000.0
+        assert r_our.our_bank_commission_amount == 25.0
+        assert r_our.our_bank_commission_currency == "USD"
+        assert r_our.our_bank_commission_egp == 1250.0
+
+        # 2. OUR with contradictory :71F: (SWIFT Rule C7 violation -> NOT booked as our_bank_commission; flagged)
+        raw_our_71f = (
+            ":20:FT/D03/OUR71F\n"
+            f":32A:{yymmdd}USD9975,00\n"
+            ":33B:USD10000,00\n"
+            ":59:/1234567890\n"
+            "D03 Supplier Ltd\n"
+            ":71A:OUR\n"
+            ":71F:USD25,00\n"
+        )
+        r_our_bad = _confirm_and_reconcile(raw_our_71f, "our_71f.txt", requested_bearer="OUR")
+        assert r_our_bad.swift_charge_bearer == "OUR"
+        assert r_our_bad.charge_bearer_needs_review is True
+        assert r_our_bad.our_bank_commission_amount is None
+        assert r_our_bad.supplier_deducted_fee_amount == 0.0
+        assert r_our_bad.swift_reconciliation_notes and "71F" in r_our_bad.swift_reconciliation_notes
+
+        # 3. SHA with :33B: and repetitive :71F: -> deducted from beneficiary, NO double deduction
+        raw_sha = (
+            ":20:FT/D03/SHA71F\n"
+            f":32A:{yymmdd}USD9950,00\n"
+            ":33B:USD10000,00\n"
+            ":59:/1234567890\n"
+            "D03 Supplier Ltd\n"
+            ":71A:SHA\n"
+            ":71F:USD30,00\n"
+            ":71F:USD20,00\n"
+        )
+        r_sha = _confirm_and_reconcile(raw_sha, "sha_71f.txt", requested_bearer="SHA")
+        assert r_sha.swift_charge_bearer == "SHA"
+        assert r_sha.charge_bearer_needs_review is False
+        assert r_sha.gross_transferred_amount == 10000.0
+        assert r_sha.supplier_deducted_fee_amount == 50.0
+        assert r_sha.net_received_amount == 9950.0
+        assert r_sha.our_bank_commission_amount is None
+
+        # 4. BEN with :71F: and NO :33B: -> gross reconstructed (:32A: + :71F:), net stays :32A: (NO double deduction)
+        raw_ben = (
+            ":20:FT/D03/BEN71F\n"
+            f":32A:{yymmdd}USD9960,00\n"
+            ":59:/1234567890\n"
+            "D03 Supplier Ltd\n"
+            ":71A:BEN\n"
+            ":71F:USD40,00\n"
+        )
+        r_ben = _confirm_and_reconcile(raw_ben, "ben_71f.txt", requested_bearer="BEN")
+        assert r_ben.swift_charge_bearer == "BEN"
+        assert r_ben.charge_bearer_needs_review is False
+        assert r_ben.gross_transferred_amount == 10000.0
+        assert r_ben.supplier_deducted_fee_amount == 40.0
+        assert r_ben.net_received_amount == 9960.0
+        assert r_ben.our_bank_commission_amount is None
+
+        # 5. BEN with contradictory :71G: -> NOT booked as our_bank_commission; flagged for review
+        raw_ben_71g = (
+            ":20:FT/D03/BEN71G\n"
+            f":32A:{yymmdd}USD10025,00\n"
+            ":33B:USD10000,00\n"
+            ":59:/1234567890\n"
+            "D03 Supplier Ltd\n"
+            ":71A:BEN\n"
+            ":71G:USD25,00\n"
+        )
+        r_ben_bad = _confirm_and_reconcile(raw_ben_71g, "ben_71g.txt", requested_bearer="BEN")
+        assert r_ben_bad.swift_charge_bearer == "BEN"
+        assert r_ben_bad.charge_bearer_needs_review is True
+        assert r_ben_bad.our_bank_commission_amount is None
+        assert r_ben_bad.swift_reconciliation_notes and "71G" in r_ben_bad.swift_reconciliation_notes
+
+        # 6. OUR cross-currency :71G: (EUR) -> keeps commission in EUR, never subtracts from USD :32A:
+        raw_our_fx = (
+            ":20:FT/D03/OUR71GFX\n"
+            f":32A:{yymmdd}USD10000,00\n"
+            ":33B:USD10000,00\n"
+            ":59:/1234567890\n"
+            "D03 Supplier Ltd\n"
+            ":71A:OUR\n"
+            ":71G:EUR12,00\n"
+        )
+        r_our_fx = _confirm_and_reconcile(raw_our_fx, "our_71g_fx.txt", requested_bearer="OUR")
+        assert r_our_fx.swift_charge_bearer == "OUR"
+        assert r_our_fx.gross_transferred_amount == 10000.0
+        assert r_our_fx.supplier_deducted_fee_amount == 0.0
+        assert r_our_fx.net_received_amount == 10000.0
+        assert r_our_fx.our_bank_commission_amount == 12.0
+        assert r_our_fx.our_bank_commission_currency == "EUR"
+        assert r_our_fx.our_bank_commission_egp == 660.0  # 12 * 55
 
 
 # ── 3. Downstream Gross (Form 4) vs Net (Supplier Ledger) vs Separate Commission ─
