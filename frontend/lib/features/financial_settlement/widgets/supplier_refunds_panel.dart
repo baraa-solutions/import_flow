@@ -107,48 +107,39 @@ class SupplierRefundsPanel extends ConsumerWidget {
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
     final amountCtrl = TextEditingController(text: item.amount.toStringAsFixed(2));
     final notesCtrl = TextEditingController();
-    bool closeRefund = true;
 
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text(isAr ? 'تسجيل استلام مرتجع ${item.refundCode}' : 'Receive Refund ${item.refundCode}'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: amountCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: isAr ? 'المبلغ المستلم (${item.currency})' : 'Received Amount (${item.currency})',
-                    border: const OutlineInputBorder(),
-                  ),
+      builder: (ctx) => AlertDialog(
+        title: Text(isAr ? 'تسجيل استلام مرتجع ${item.refundCode}' : 'Receive Refund ${item.refundCode}'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: amountCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: isAr ? 'المبلغ المستلم (${item.currency})' : 'Received Amount (${item.currency})',
+                  border: const OutlineInputBorder(),
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: notesCtrl,
-                  decoration: InputDecoration(
-                    labelText: isAr ? 'ملاحظات التحصيل البنكي' : 'Bank Receipt Notes',
-                    border: const OutlineInputBorder(),
-                  ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: notesCtrl,
+                decoration: InputDecoration(
+                  labelText: isAr ? 'ملاحظات التحصيل البنكي' : 'Bank Receipt Notes',
+                  border: const OutlineInputBorder(),
                 ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: closeRefund,
-                  onChanged: (v) => setState(() => closeRefund = v ?? true),
-                  title: Text(isAr ? 'إغلاق المرتجع بعد الاستلام' : 'Close refund upon receipt'),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(isAr ? 'إلغاء' : 'Cancel')),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: Text(isAr ? 'تسجيل الاستلام' : 'Record Receipt')),
-          ],
         ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(isAr ? 'إلغاء' : 'Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: Text(isAr ? 'تسجيل الاستلام' : 'Record Receipt')),
+        ],
       ),
     );
     final parsedAmt = double.tryParse(amountCtrl.text.trim()) ?? item.amount;
@@ -160,7 +151,6 @@ class SupplierRefundsPanel extends ConsumerWidget {
       await ref.read(supplierRefundsProvider.notifier).receiveRefund(
             item.refundId,
             receivedAmount: parsedAmt,
-            closeRefund: closeRefund,
             notes: notes.isEmpty ? null : notes,
           );
       onChanged?.call();
