@@ -102,13 +102,14 @@ def create_acid_session(
     # NOT NULL in schema (acid_registration_sessions.requested_date); keep safe fallback until migration allows NULL.
     req_date = schema.requested_date or date.today()
     gen_date = schema.generated_date
-    acid_number = (schema.acid_number or "PENDING").strip()
+    from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+    acid_number = normalize_acid_value(schema.acid_number) or "PENDING"
     # expiry_date is NOT NULL: without an explicit expiry use issue (or request) date + the default validity,
     # never "today" (which made every new session show EXPIRED at once).
     exp_date = schema.expiry_date or ((gen_date or req_date) + timedelta(days=ACID_DEFAULT_VALIDITY_DAYS))
     is_placeholder = acid_number.upper() in ACID_PLACEHOLDER_NUMBERS
     imp_m, exp_m, inv_m, port_m, has_disc = acid_flags(schema.discrepancies_data)
-    is_issued_acid = (not is_placeholder) and len(acid_number) == 19 and acid_number.isdigit()
+    is_issued_acid = (not is_placeholder) and is_valid_issued_acid(acid_number)
     # 1B-09: Never auto-set Verified / Discrepancy_Accepted without explicit human review.
     initial_status = "Generated" if (is_issued_acid and gen_date) else "Requested"
 
@@ -255,6 +256,9 @@ def update_acid_session(
     data = schema.copy() if isinstance(schema, dict) else schema.model_dump(exclude_unset=True)
     for field in _SERVER_OWNED_ACID_FIELDS:
         data.pop(field, None)
+    if "acid_number" in data and data["acid_number"] is not None:
+        from modules.common.acid_rules import normalize_acid_value
+        data["acid_number"] = normalize_acid_value(data["acid_number"]) or "PENDING"
     # Defense-in-depth: do not overwrite NOT NULL fields with None
     if "expiry_date" in data and data["expiry_date"] is None:
         if db_item.expiry_date is not None:

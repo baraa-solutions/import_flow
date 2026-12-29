@@ -2,22 +2,26 @@ from typing import Optional, List, Dict, Any, Literal, Union
 from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from modules.common.acid_rules import ACID_PENDING_VALUES, is_valid_issued_acid, normalize_acid_value
 from modules.common.legacy_rows import read_model
 from modules.import_documentation.validators import MAX_RAW_TEXT_CHARS
 
-_ACID_STATUS_WORDS = ("PENDING", "REQUESTED", "DRAFT", "")
+_ACID_STATUS_WORDS = ACID_PENDING_VALUES
 
 
 def normalize_acid_number(value: Optional[str], strict: bool) -> Optional[str]:
-    """Empty -> PENDING, status words upper-cased. ``strict`` (input) also requires exactly 19 digits; on read a
-    stored legacy number is returned as stored so an old row can never fail a list."""
+    """Empty -> PENDING, status words upper-cased, Arabic-Indic/Persian digits normalized to ASCII and
+    spaces/hyphens stripped for issued numbers. ``strict`` (input) enforces strictly 19 ASCII digits;
+    on read a stored legacy number is returned normalized or as stored so an old row never fails a list."""
     if not value:
         return "PENDING"
-    cleaned = value.strip()
-    if cleaned.upper() in _ACID_STATUS_WORDS:
-        return cleaned.upper()
-    if strict and (len(cleaned) != 19 or not cleaned.isdigit()):
-        raise ValueError(f"ACID Number must be exactly 19 numeric digits, got '{cleaned}' ({len(cleaned)} digits).")
+    cleaned = normalize_acid_value(value)
+    if cleaned in _ACID_STATUS_WORDS:
+        return cleaned if cleaned else "PENDING"
+    if strict and not is_valid_issued_acid(cleaned):
+        raise ValueError(
+            f"ACID Number must be exactly 19 ASCII numeric digits, got '{cleaned}' ({len(cleaned)} chars)."
+        )
     return cleaned
 
 

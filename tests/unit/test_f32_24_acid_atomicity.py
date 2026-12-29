@@ -14,7 +14,7 @@ Tests for F32:24 + BE03-T06:
 from datetime import date, timedelta
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -304,6 +304,8 @@ def test_bank_link_lookup_rejects_ambiguous_duplicate_acid_number(db_factory, mo
     db = SessionLocal()
     dup_acid = "9876543210987654321"
     try:
+        # Simulate pre-migration legacy DB that already contains two active duplicate rows
+        db.execute(text("DROP INDEX IF EXISTS uq_acid_sessions_active_number"))
         today = date.today()
         db.add(
             AcidRegistrationSession(
@@ -355,7 +357,7 @@ def test_bank_link_lookup_rejects_ambiguous_duplicate_acid_number(db_factory, mo
             process_nafeza_bank_link_message_service(db, payload, user="nafeza_webhook")
         assert exc.value.status_code == 409
         assert isinstance(exc.value.detail, dict)
-        assert exc.value.detail.get("code") == "DOC_ACID_CONFLICT"
+        assert exc.value.detail.get("code") == "DOC_ACID_AMBIGUOUS"
         assert db.query(ShipmentUpdateLog).count() == 0
     finally:
         db.close()

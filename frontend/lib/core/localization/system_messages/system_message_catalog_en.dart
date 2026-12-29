@@ -244,6 +244,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'DOC_ACID_CONFLICT': {
     'note': 'ACID number {acid_number} differs from the ACID on file {import_file_code} ({current_acid_number}).',
   },
+  'DOC_ACID_AMBIGUOUS': {
+    'note': 'Multiple active ACID sessions share ACID number {acid_number}; specify the import file explicitly.',
+  },
 
   'DOC_ACID_REGISTERED': {
     'title': 'ACID registered and verified: {acid_number}',

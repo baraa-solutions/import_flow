@@ -5,6 +5,7 @@ ACID Registration & Nafeza ACI session management service (Phase 3 - BP-014).
 import logging
 from datetime import date, datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional, Set, Tuple
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
@@ -20,10 +21,16 @@ from modules.import_documentation.model import POPackingReconciliationSession, D
 from modules.import_documentation.model import AcidRegistrationSession
 from modules.import_files.model import ImportFile
 from modules.import_documentation.schemas import *
+from modules.common.acid_rules import (
+    ACID_PENDING_VALUES,
+    is_valid_issued_acid,
+    normalize_acid_value,
+)
 from modules.import_documentation.validators import (
     acid_flags,
     validate_acid_number,
     validate_acid_expiry,
+    validate_no_duplicate_acid_number,
     validate_no_duplicate_acid_session,
     validate_status,
 )
@@ -177,8 +184,8 @@ def _sync_acid_to_import_file(
     if not db_item.import_file_id:
         return None
 
-    acid_num = (db_item.acid_number or "").strip()
-    if not (len(acid_num) == 19 and acid_num.isdigit() and acid_num.upper() != "PENDING"):
+    acid_num = normalize_acid_value(db_item.acid_number)
+    if not is_valid_issued_acid(acid_num):
         return None
 
     imp = _get_active_import_file(db, db_item.import_file_id)
@@ -223,16 +230,16 @@ def _handle_acid_verification_workflow(
     if not db_item.import_file_id:
         return
 
-    acid_num = (db_item.acid_number or "").strip()
-    is_issued_acid = len(acid_num) == 19 and acid_num.isdigit() and acid_num.upper() != "PENDING"
+    acid_num = normalize_acid_value(db_item.acid_number)
+    is_issued_acid = is_valid_issued_acid(acid_num)
 
     # Only advance lifecycle and dispatch next tasks if it's verified/issued (BE03-T06)
     if not (is_issued_acid and db_item.status in ["Verified", "Discrepancy_Accepted"]):
         return
 
     # BE03-T09: Only fire lifecycle advance, smart tasks, and notifications on transition into issued state
-    prev_num = (previous_ref or "").strip()
-    prev_is_issued_acid = len(prev_num) == 19 and prev_num.isdigit() and prev_num.upper() != "PENDING"
+    prev_num = normalize_acid_value(previous_ref)
+    prev_is_issued_acid = is_valid_issued_acid(prev_num)
     prev_was_issued = prev_is_issued_acid and (previous_status in ["Verified", "Discrepancy_Accepted", "Generated", "Issued", "ACID Issued"])
     if prev_was_issued and prev_num == acid_num:
         return
@@ -344,12 +351,12 @@ def _handle_acid_verification_workflow(
     _commit_follow_up(db, _notify, "ACID system notification")
 
 
-_ACID_PENDING_NUMBERS = frozenset({"", "PENDING", "REQUESTED", "DRAFT"})
+_ACID_PENDING_NUMBERS = ACID_PENDING_VALUES
 _ACID_ISSUED_STATUSES = frozenset({"Verified", "Discrepancy_Accepted", "Generated", "Issued", "ACID Issued"})
 
 
 def _acid_number_is_pending(acid_number: Optional[str]) -> bool:
-    return (acid_number or "").strip().upper() in _ACID_PENDING_NUMBERS
+    return normalize_acid_value(acid_number) in _ACID_PENDING_NUMBERS
 
 
 def _apply_acid_derived_fields(item: AcidRegistrationSession) -> bool:
@@ -442,10 +449,28 @@ def _validate_acid_session_importer_tax_match(
             logger.warning("ACID Importer Tax ID Match Warning: %s", finding.get("message_en"))
 
 
+def _raise_on_acid_unique_integrity_error(exc: IntegrityError, acid_number: Optional[str]) -> None:
+    msg_text = str(getattr(exc, "orig", exc))
+    if "uq_acid_sessions_active_number" in msg_text or "acid_registration_sessions.acid_number" in msg_text:
+        clean_acid = normalize_acid_value(acid_number)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "DOC_ACID_CONFLICT",
+                "message": f"رقم الـ ACID ({clean_acid}) مسجل بالفعل في جلسة نشطة أخرى.",
+                "acid_number": clean_acid,
+                "current_acid_number": clean_acid,
+                "import_file_code": "ACTIVE_SESSION",
+            },
+        ) from exc
+
+
 def create_acid_session_service(
     db: Session, schema: AcidRegistrationCreate, user: Optional[str] = None
 ) -> AcidRegistrationResponse:
-    validate_acid_number(schema.acid_number, allow_pending=True)
+    normalized_acid = validate_acid_number(schema.acid_number, allow_pending=True)
+    if normalized_acid is not None and schema.acid_number != normalized_acid:
+        schema = schema.model_copy(update={"acid_number": normalized_acid})
     validate_acid_expiry(schema.expiry_date, schema.requested_date)
     _validate_acid_session_importer_tax_match(db, schema.acid_number, schema.import_file_id, schema.po_id)
     if schema.import_file_id is not None:
@@ -464,11 +489,14 @@ def create_acid_session_service(
             .first()
         )
         if existing:
+            validate_no_duplicate_acid_number(db, schema.acid_number, current_acid_id=existing.acid_id)
             prev_status = existing.status
             prev_ref = existing.acid_number
             update_data = schema.model_dump(exclude_unset=True)
             for f in repo._SERVER_OWNED_ACID_FIELDS:
                 update_data.pop(f, None)
+            if "acid_number" in update_data and update_data["acid_number"] is not None:
+                update_data["acid_number"] = normalize_acid_value(update_data["acid_number"]) or "PENDING"
             try:
                 for k, v in update_data.items():
                     if hasattr(existing, k) and v is not None:
@@ -480,6 +508,10 @@ def create_acid_session_service(
                 _apply_acid_derived_fields(existing)
                 _sync_acid_to_import_file(db, existing)
                 db.commit()
+            except IntegrityError as exc:
+                db.rollback()
+                _raise_on_acid_unique_integrity_error(exc, existing.acid_number)
+                raise
             except Exception:
                 db.rollback()
                 raise
@@ -488,6 +520,8 @@ def create_acid_session_service(
             # Trigger post-commit ACID verification follow-ups (lifecycle, smart tasks, notification)
             _handle_acid_verification_workflow(db, existing, previous_status=prev_status, previous_ref=prev_ref)
             return enrich_acid_response(db, existing)
+
+    validate_no_duplicate_acid_number(db, schema.acid_number)
 
     try:
         db_item = repo.create_acid_session(db, schema, commit=False, user=user)
@@ -502,6 +536,10 @@ def create_acid_session_service(
         _apply_acid_derived_fields(db_item)
         _sync_acid_to_import_file(db, db_item)
         db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        _raise_on_acid_unique_integrity_error(exc, schema.acid_number)
+        raise
     except Exception:
         db.rollback()
         raise
@@ -525,20 +563,22 @@ def update_acid_session_service(
         _active_import_file(db, schema.import_file_id)
         validate_no_duplicate_acid_session(db, schema.import_file_id, current_acid_id=acid_id)
 
+    normalized_acid: Optional[str] = None
+    if schema.acid_number:
+        normalized_acid = validate_acid_number(schema.acid_number, allow_pending=True)
+
     # BE03-T06: the duplicate-session rule (400) is checked before the file ACID conflict (409).
     target_file_id = schema.import_file_id if schema.import_file_id is not None else db_item.import_file_id
-    target_acid_num = schema.acid_number if schema.acid_number else db_item.acid_number
+    target_acid_num = normalized_acid if normalized_acid else db_item.acid_number
     _check_acid_conflict(db, target_file_id, target_acid_num)
+    validate_no_duplicate_acid_number(db, target_acid_num, current_acid_id=acid_id)
     if "po_id" in schema.model_fields_set:
         _require_active_po(db, schema.po_id)
-
-    if schema.acid_number:
-        validate_acid_number(schema.acid_number, allow_pending=True)
 
     if schema.acid_number or "po_id" in schema.model_fields_set or "import_file_id" in schema.model_fields_set:
         _validate_acid_session_importer_tax_match(
             db,
-            schema.acid_number or db_item.acid_number,
+            target_acid_num,
             target_file_id,
             schema.po_id if "po_id" in schema.model_fields_set else db_item.po_id,
         )
@@ -556,6 +596,8 @@ def update_acid_session_service(
     payload_data = schema.model_dump(exclude_unset=True)
     for f in repo._SERVER_OWNED_ACID_FIELDS:
         payload_data.pop(f, None)
+    if normalized_acid is not None:
+        payload_data["acid_number"] = normalized_acid
 
     # DOC-15: expiry_date and requested_date are NOT NULL at database level.
     # If the update payload sends None, preserve existing value or apply safe business default.
@@ -579,6 +621,10 @@ def update_acid_session_service(
         _apply_acid_derived_fields(updated)
         _sync_acid_to_import_file(db, updated)
         db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        _raise_on_acid_unique_integrity_error(exc, target_acid_num)
+        raise
     except Exception:
         db.rollback()
         raise

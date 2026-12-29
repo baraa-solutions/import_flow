@@ -10,25 +10,80 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 
-def validate_acid_number(acid_number: str | None, allow_pending: bool = True):
+def validate_acid_number(acid_number: str | None, allow_pending: bool = True) -> Optional[str]:
     """
-    Validates Egyptian Nafeza ACID Number structure:
-    Must be exactly 19 numeric digits when issued, or PENDING during initial request stage.
+    Validates and normalizes Egyptian Nafeza ACID Number structure (DEC-ACID-03):
+    Translates Arabic-Indic/Persian digits to ASCII and strips spaces/hyphens.
+    Must be exactly 19 ASCII numeric digits when issued, or a pending placeholder when allowed.
     """
+    from modules.common.acid_rules import (
+        ACID_PENDING_VALUES,
+        is_valid_issued_acid,
+        normalize_acid_value,
+    )
+
     if not acid_number:
         if allow_pending:
-            return
+            return None
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="ACID Number is required.",
         )
-    cleaned = acid_number.strip()
-    if allow_pending and cleaned.upper() in ["PENDING", "REQUESTED", "DRAFT", ""]:
-        return
-    if len(cleaned) != 19 or not cleaned.isdigit():
+    cleaned = normalize_acid_value(acid_number)
+    if cleaned in ACID_PENDING_VALUES:
+        if allow_pending:
+            return cleaned or None
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid ACID Number '{acid_number}'. Egyptian Nafeza ACID must be exactly 19 numeric digits.",
+            detail="ACID Number is required.",
+        )
+    if not is_valid_issued_acid(cleaned):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid ACID Number '{acid_number}'. Egyptian Nafeza ACID must be exactly 19 numeric digits (ASCII 0-9).",
+        )
+    return cleaned
+
+
+def validate_no_duplicate_acid_number(
+    db: Session,
+    acid_number: Optional[str],
+    current_acid_id: Optional[int] = None,
+) -> None:
+    """
+    Rejects assigning an issued 19-digit ACID number that already belongs to another active
+    AcidRegistrationSession (F32:13 / OWN-02). Pending placeholders are excluded.
+    The DB partial unique index `uq_acid_sessions_active_number` remains the concurrency backstop.
+    """
+    from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+    from modules.import_documentation.model import AcidRegistrationSession
+
+    clean_acid = normalize_acid_value(acid_number)
+    if not is_valid_issued_acid(clean_acid):
+        return
+
+    query = db.query(AcidRegistrationSession).filter(
+        AcidRegistrationSession.acid_number == clean_acid,
+        AcidRegistrationSession.is_active == True,  # noqa: E712
+    )
+    if current_acid_id is not None:
+        query = query.filter(AcidRegistrationSession.acid_id != current_acid_id)
+
+    existing = query.first()
+    if existing:
+        existing_file_code = existing.acid_code
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "DOC_ACID_CONFLICT",
+                "message": (
+                    f"رقم الـ ACID ({clean_acid}) مسجل بالفعل في جلسة نشطة أخرى "
+                    f"({existing.acid_code})."
+                ),
+                "acid_number": clean_acid,
+                "current_acid_number": existing.acid_number,
+                "import_file_code": existing_file_code,
+            },
         )
 
 

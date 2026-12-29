@@ -1736,8 +1736,9 @@ def process_nafeza_bank_link_message_service(
             .first()
         )
     elif payload.acid_number:
+        from modules.common.acid_rules import normalize_acid_value
         from modules.import_documentation.model import AcidRegistrationSession
-        acid_clean = payload.acid_number.strip()
+        acid_clean = normalize_acid_value(payload.acid_number)
         acid_rows = (
             db.query(AcidRegistrationSession)
             .filter(AcidRegistrationSession.acid_number == acid_clean, AcidRegistrationSession.is_active == True)  # noqa: E712
@@ -1748,7 +1749,7 @@ def process_nafeza_bank_link_message_service(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail={
-                    "code": "DOC_ACID_CONFLICT",
+                    "code": "DOC_ACID_AMBIGUOUS",
                     "message": (
                         f"يوجد أكثر من جلسة ACID نشطة بنفس الرقم ({acid_clean}). "
                         "يرجى تحديد ملف الاستيراد صراحةً."

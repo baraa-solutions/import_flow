@@ -1569,6 +1569,14 @@
       "note"
     ]
   },
+  "DOC_ACID_AMBIGUOUS": {
+    "params": [
+      "acid_number"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "DOC_ACID_CONFLICT": {
     "params": [
       "acid_number",

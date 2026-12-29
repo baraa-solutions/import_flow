@@ -226,35 +226,54 @@ def find_matching_import_file(
         if f:
             return f, f"بوليصة الشحن [{bl_number}]"
 
-    # 3. Egyptian ACID Number (Advance Cargo Information)
+    # 3. Egyptian ACID Number (Advance Cargo Information) — exact normalized 19-digit match (DEC-ACID-05)
     if acid_number:
-        clean_acid = acid_number.strip()
-        if len(clean_acid) >= 9:
-            prefix = clean_acid[:11] if len(clean_acid) >= 11 else clean_acid
-            f = db.query(ImportFile).filter(
-                ImportFile.is_active == True,
-                ImportFile.acid_number.isnot(None),
-                ImportFile.acid_number.like(f"%{prefix}%"),
-            ).first()
-            if f:
-                return f, f"رقم القيد الجمركي ACID [{clean_acid}]"
-
-            # Also search in CustomsDeclarationDraft
-            from modules.import_documentation.model import CustomsDeclarationDraft
-            decl = (
-                db.query(CustomsDeclarationDraft)
+        from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+        clean_acid = normalize_acid_value(acid_number)
+        if is_valid_issued_acid(clean_acid):
+            file_matches = (
+                db.query(ImportFile)
                 .filter(
-                    CustomsDeclarationDraft.is_active == True,
-                    CustomsDeclarationDraft.acid_number.isnot(None),
-                    CustomsDeclarationDraft.acid_number.like(f"%{prefix}%"),
-                    CustomsDeclarationDraft.import_file_id.isnot(None),
+                    ImportFile.is_active == True,  # noqa: E712
+                    ImportFile.acid_number == clean_acid,
                 )
-                .first()
+                .limit(2)
+                .all()
             )
-            if decl and decl.import_file_id:
-                file = db.query(ImportFile).filter(ImportFile.import_file_id == decl.import_file_id).first()
+            if len(file_matches) == 1:
+                return file_matches[0], f"رقم القيد الجمركي ACID [{clean_acid}]"
+            if len(file_matches) > 1:
+                return None, ""
+
+            # Also search in CustomsDeclarationDraft (exact normalized match, reject ambiguity)
+            from modules.import_documentation.model import CustomsDeclarationDraft
+            decl_file_ids = [
+                row[0]
+                for row in (
+                    db.query(CustomsDeclarationDraft.import_file_id)
+                    .filter(
+                        CustomsDeclarationDraft.is_active == True,  # noqa: E712
+                        CustomsDeclarationDraft.acid_number == clean_acid,
+                        CustomsDeclarationDraft.import_file_id.isnot(None),
+                    )
+                    .distinct()
+                    .limit(2)
+                    .all()
+                )
+            ]
+            if len(decl_file_ids) == 1:
+                file = (
+                    db.query(ImportFile)
+                    .filter(
+                        ImportFile.import_file_id == decl_file_ids[0],
+                        ImportFile.is_active == True,  # noqa: E712
+                    )
+                    .first()
+                )
                 if file:
                     return file, f"رقم القيد الجمركي ACID [{clean_acid}]"
+            elif len(decl_file_ids) > 1:
+                return None, ""
 
     # 4. Purchase Order Number (PO)
     if po_number:
