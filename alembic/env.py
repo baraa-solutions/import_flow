@@ -69,6 +69,14 @@ def _run_with_connection(connection) -> None:
     # transaction opened here so Alembic still owns each migration transaction.
     already_in_transaction = connection.in_transaction()
     check_merge_source(connection)
+    # Read-only commands (current, check, autogenerate) have no destination.
+    destination = context.get_context().opts.get("destination_rev")
+    if destination is not None:
+        from database.migration_runner import protect_online_migration
+
+        protect_online_migration(
+            connection, context.script, destination, config.attributes.get("pre_migration_backup")
+        )
     if not already_in_transaction and connection.in_transaction():
         connection.rollback()
     with context.begin_transaction():

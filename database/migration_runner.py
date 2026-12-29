@@ -12,10 +12,12 @@ Rollback is always "restore a backup": ``downgrade()`` is never called by code.
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
 import sys
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Literal, Optional
@@ -25,7 +27,10 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, Engine, inspect, text
 
-from utils.db_safety import PRE_MIGRATION_PREFIX, REPO_ROOT, BackupResult, sqlite_online_backup, unique_backup_name
+from utils.db_safety import (
+    PRE_MIGRATION_PREFIX, REPO_ROOT, BackupResult, backups_dir_for, sha256_file,
+    sqlite_online_backup, unique_backup_name,
+)
 
 logger = logging.getLogger("migration_runner")
 
@@ -104,14 +109,18 @@ def inspect_db_state(engine: Engine) -> DbStateReport:
     head = _single_head(script)
 
     with engine.connect() as conn:
-        from database.merge_source_guard import check_merge_source
+        return _inspect_connection(conn, script, head)
 
-        check_merge_source(conn)
-        tables = inspect(conn).get_table_names()
-        user_tables = [t for t in tables if not t.lower().startswith("sqlite_") and t != VERSION_TABLE]
-        rows = []
-        if VERSION_TABLE in tables:
-            rows = [r[0] for r in conn.execute(text(f"SELECT version_num FROM {VERSION_TABLE}"))]
+
+def _inspect_connection(conn: Connection, script: ScriptDirectory, head: str) -> DbStateReport:
+    from database.merge_source_guard import check_merge_source
+
+    check_merge_source(conn)
+    tables = inspect(conn).get_table_names()
+    user_tables = [t for t in tables if not t.lower().startswith("sqlite_") and t != VERSION_TABLE]
+    rows = []
+    if VERSION_TABLE in tables:
+        rows = [r[0] for r in conn.execute(text(f"SELECT version_num FROM {VERSION_TABLE}"))]
 
     if len(rows) > 1:
         return DbStateReport(DbState.UNKNOWN, ",".join(str(r) for r in rows), head)
@@ -151,7 +160,12 @@ def sqlite_engine_file(engine: Engine) -> Optional[Path]:
     return Path(database)
 
 
-def take_pre_migration_backup(db_path: Path, backups_dir: Path, report: DbStateReport) -> BackupResult:
+@dataclass(frozen=True)
+class MigrationBackup(BackupResult):
+    source: Path
+
+
+def take_pre_migration_backup(db_path: Path, backups_dir: Path, report: DbStateReport) -> MigrationBackup:
     """Verified online backup (integrity_check + sha256) named
     ``pre_migration_<from|unstamped>_to_<head>_<ts>.db``. Protected from every pruner (R9).
     Raises on any failure; the caller must not migrate then."""
@@ -161,10 +175,68 @@ def take_pre_migration_backup(db_path: Path, backups_dir: Path, report: DbStateR
     stem = f"{PRE_MIGRATION_PREFIX}{report.current_revision or 'unstamped'}_to_{report.head_revision}_{timestamp}"
     dest = backups_dir / unique_backup_name(stem, backups_dir)
     result = sqlite_online_backup(Path(db_path), dest)
+    if (result.path != dest or result.integrity != "ok" or result.size_bytes <= 0
+            or dest.stat().st_size != result.size_bytes or sha256_file(dest) != result.sha256):
+        raise RuntimeError("Unverified pre-migration backup")
+    # A missing receipt must block the upgrade too. Never overwrite another run's evidence.
+    receipt = {
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "database": Path(db_path).resolve().name,
+        "backup": dest.name, "sha256": result.sha256, "size_bytes": result.size_bytes,
+        "integrity": result.integrity, "from_revision": report.current_revision,
+        "to_revision": report.head_revision,
+    }
+    with dest.with_suffix(".db.json").open("x", encoding="utf-8") as stream:
+        json.dump(receipt, stream, sort_keys=True)
+        stream.flush()
+        os.fsync(stream.fileno())
     logger.warning(
         "Pre-migration backup created: %s (sha256=%s, %d bytes)", result.path.name, result.sha256, result.size_bytes
     )
-    return result
+    return MigrationBackup(result.path, result.sha256, result.size_bytes, result.integrity, Path(db_path).resolve())
+
+
+def connected_sqlite_file(conn: Connection) -> Optional[Path]:
+    """Use the actual connection, including aliases, URI filenames and relative URLs."""
+    filename = next(row[2] for row in conn.exec_driver_sql("PRAGMA database_list") if row[1] == "main")
+    return Path(filename).resolve() if filename else None
+
+
+def protect_online_migration(conn: Connection, script: ScriptDirectory, destination,
+                             prepared: Optional[MigrationBackup]) -> None:
+    """Guard online Alembic writes, including CLI and callers outside startup."""
+    if conn.dialect.name != "sqlite":
+        raise RuntimeError(f"No verified migration backup provider for {conn.dialect.name}")
+    source = connected_sqlite_file(conn)
+    report = _inspect_connection(conn, script, _single_head(script))
+    if report.state == DbState.UNKNOWN:
+        raise RuntimeError("Cannot migrate an unknown database revision")
+    if report.state == DbState.FRESH:
+        return
+    if isinstance(destination, tuple) and report.state == DbState.UNSTAMPED and prepared is None:
+        # Alembic stamp passes a tuple of destinations. A just-created empty
+        # schema (e.g. create_all at bootstrap) contains no rows to protect.
+        quote = conn.dialect.identifier_preparer.quote_identifier
+        tables = inspect(conn).get_table_names()
+        if not any(conn.exec_driver_sql(f"SELECT 1 FROM {quote(t)} LIMIT 1").first() is not None
+                   for t in tables if not t.lower().startswith("sqlite_")):
+            return
+    if source is None:
+        raise RuntimeError("Cannot back up a populated in-memory database for migration")
+    if prepared is not None:
+        receipt = json.loads(prepared.path.with_suffix(".db.json").read_text(encoding="utf-8"))
+        if (prepared.source != source or receipt["database"] != source.name
+                or receipt["backup"] != prepared.path.name or receipt["integrity"] != "ok"
+                or receipt["from_revision"] != report.current_revision
+                or receipt["to_revision"] != report.head_revision or receipt["sha256"] != prepared.sha256
+                or sha256_file(prepared.path) != prepared.sha256):
+            raise RuntimeError("Pre-migration backup does not match the migration target")
+        return
+    # Resolve a CLI target through the script directory before using it in a filename.
+    target = script.get_revision(destination) if isinstance(destination, str) else None
+    if target is not None:
+        report = DbStateReport(report.state, report.current_revision, target.revision)
+    take_pre_migration_backup(source, backups_dir_for(source), report)
 
 
 def _current_revision(engine: Engine) -> str:
@@ -175,7 +247,7 @@ def _current_revision(engine: Engine) -> str:
     return rows[0]
 
 
-def _run_alembic(engine: Engine, fn, target: str) -> None:
+def _run_alembic(engine: Engine, fn, target: str, *, backup: Optional[MigrationBackup] = None) -> None:
     # A plain connection (no engine.begin()): Alembic then owns the transactions and, with
     # transaction_per_migration=True in env.py, commits each revision together with its
     # alembic_version update. A failing revision leaves the DB at the last successful one.
@@ -191,24 +263,36 @@ def _run_alembic(engine: Engine, fn, target: str) -> None:
     with engine.connect() as conn:
         if is_sqlite:
             conn.exec_driver_sql("PRAGMA foreign_keys = OFF;")
-        try:
-            fn(build_alembic_config(conn), target)
+            # End SQLAlchemy's implicit PRAGMA transaction before configuring
+            # Alembic, or it treats the whole chain as an external transaction.
             conn.commit()
+        try:
+            cfg = build_alembic_config(conn)
+            cfg.attributes["pre_migration_backup"] = backup
+            fn(cfg, target)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             if is_sqlite:
                 conn.exec_driver_sql("PRAGMA foreign_keys = ON;")
                 conn.commit()
 
 
-def upgrade_to_head(engine: Engine) -> str:
-    _run_alembic(engine, command.upgrade, "head")
+def upgrade_to_head(engine: Engine, *, backup: Optional[MigrationBackup] = None) -> str:
+    _run_alembic(engine, command.upgrade, "head", backup=backup)
     revision = _current_revision(engine)
+    if revision != get_head_revision():
+        raise RuntimeError(f"Alembic upgrade did not reach head (at {revision})")
     logger.warning("Database upgraded to Alembic revision %s", revision)
     return revision
 
 
-def stamp_head(engine: Engine) -> str:
-    _run_alembic(engine, command.stamp, "head")
+def stamp_head(engine: Engine, *, backup: Optional[MigrationBackup] = None) -> str:
+    _run_alembic(engine, command.stamp, "head", backup=backup)
     revision = _current_revision(engine)
+    if revision != get_head_revision():
+        raise RuntimeError(f"Alembic stamp did not reach head (at {revision})")
     logger.warning("Database stamped at Alembic revision %s", revision)
     return revision

@@ -300,20 +300,24 @@ class SchemaUpgradeService:
         if rollback_reason:
             return cls._fail(rollback_reason, result)
 
-        # 0b. The file we snapshot/back up must be the file the engine migrates (DATABASE_URL may differ
-        #     from DATABASE_PATH). In-memory SQLite has nothing to back up.
-        backup_source_ok = True
-        if engine_to_use.dialect.name == "sqlite":
-            engine_file = migration_runner.sqlite_engine_file(engine_to_use)
-            if engine_file is None:
-                backup_source_ok = False
-                logger.warning("In-memory SQLite engine: startup snapshots and pre_migration backups are skipped.")
-            elif not same_file(engine_file, db_file_path):
+        # 0b. Match the file actually opened by the engine, never a guessed fallback
+        # from DATABASE_PATH for a different dialect or an in-memory connection.
+        sqlite = engine_to_use.dialect.name == "sqlite"
+        engine_file = None
+        if sqlite:
+            configured = migration_runner.sqlite_engine_file(engine_to_use)
+            if configured is not None and not same_file(configured, db_file_path):
                 return cls._fail(
-                    f"preflight failed: engine database {engine_file} differs from DATABASE_PATH {db_file_path}; "
-                    "backups would protect the wrong file",
-                    result,
+                    f"preflight failed: engine database {configured} differs from DATABASE_PATH {db_file_path}; "
+                    "backups would protect the wrong file", result,
                 )
+            try:
+                with engine_to_use.connect() as conn:
+                    engine_file = migration_runner.connected_sqlite_file(conn)
+            except Exception as exc:
+                return cls._fail(f"preflight failed: cannot determine the database state ({type(exc).__name__}: {exc})", result)
+            if engine_file is not None and not same_file(engine_file, db_file_path):
+                return cls._fail("preflight failed: connected database differs from DATABASE_PATH", result)
 
         # 0c. Preflight (read-only): where is this DB relative to the bundled migration scripts?
         try:
@@ -331,12 +335,36 @@ class SchemaUpgradeService:
                 result,
             )
 
+        # An at-head DB can still need additive DDL, even without a version change.
+        # Inspect it before create_all so no table or column is added unprotected.
+        needs_backup = report.state in (DbState.UNSTAMPED, DbState.BEHIND)
+        if report.state == DbState.AT_HEAD:
+            try:
+                inspector = inspect(engine_to_use)
+                tables = set(inspector.get_table_names())
+                for name, table in metadata_to_use.tables.items():
+                    if name not in tables:
+                        needs_backup = True
+                        break
+                    columns = {c["name"].lower() for c in inspector.get_columns(name)}
+                    if any(col.name.lower() not in columns for col in table.columns):
+                        needs_backup = True
+                        break
+            except Exception as exc:
+                return cls._fail(f"preflight failed: schema inspection failed ({type(exc).__name__}: {exc})", result)
+        if needs_backup and engine_file is None:
+            result["migration"] = cls._migration_dict(
+                MigrationResult(report.state, "refused", report.current_revision, None, None)
+            )
+            reason = "in-memory SQLite" if sqlite else engine_to_use.dialect.name
+            return cls._fail(f"pre-migration backup failed: no verified backup provider for {reason}", result)
+
         # 1. Verified snapshot, only when the code version changed since the last start.
-        db_has_data = backup_source_ok and db_file_path.exists() and db_file_path.stat().st_size > 0
-        previous_version = cls._read_last_seen_version(backups_dir, db_file_path) if backups_dir.exists() else None
+        db_has_data = engine_file is not None and report.state != DbState.FRESH
+        previous_version = cls._read_last_seen_version(backups_dir, db_file_path) if db_has_data else None
         result["previous_version"] = previous_version
         # A FRESH DB (no user tables) holds nothing worth a snapshot.
-        if db_has_data and report.state != DbState.FRESH and previous_version != version_str:
+        if db_has_data and previous_version != version_str:
             try:
                 backups_dir.mkdir(parents=True, exist_ok=True)
                 snapshot = cls._take_snapshot(db_file_path, backups_dir, version_str)
@@ -347,26 +375,22 @@ class SchemaUpgradeService:
                 backups_dir, max_auto_backups, keep_path=backups_dir / result["backup_created"]
             )
 
-        # 2. Protected pre_migration backup before the first Alembic write (stamp or upgrade).
+        # 2. Protect the first schema change, including additive repairs at head.
+        backup = None
         backup_file: Optional[str] = None
-        if report.state in (DbState.UNSTAMPED, DbState.BEHIND) and db_has_data:
-            if engine_to_use.dialect.name != "sqlite":
-                logger.warning(
-                    "Skipping pre_migration backup: backups are SQLite-only (dialect %s).", engine_to_use.dialect.name
-                )
-            else:
-                try:
-                    backup = migration_runner.take_pre_migration_backup(db_file_path, backups_dir, report)
-                except Exception as exc:  # no verified backup -> no migration
-                    return cls._fail(f"pre-migration backup failed ({type(exc).__name__}: {exc})", result)
+        if needs_backup:
+            try:
+                backup = migration_runner.take_pre_migration_backup(engine_file, backups_dir, report)
                 backup_file = backup.path.name
+            except Exception as exc:
+                return cls._fail(f"pre-migration backup failed ({type(exc).__name__}: {exc})", result)
         migration = MigrationResult(report.state, "none", report.current_revision, report.current_revision, backup_file)
         result["migration"] = cls._migration_dict(migration)
 
         # 3. Behind: apply the bundled revisions. A failure is never auto-restored (R8).
         if report.state == DbState.BEHIND:
             try:
-                new_revision = migration_runner.upgrade_to_head(engine_to_use)
+                new_revision = migration_runner.upgrade_to_head(engine_to_use, backup=backup)
             except Exception as exc:
                 return cls._fail(
                     f"migration {report.current_revision} -> {report.head_revision} failed "
@@ -424,7 +448,7 @@ class SchemaUpgradeService:
         # 5. Fresh / unstamped: the schema now equals the models, which equal head -> stamp head.
         if report.state in (DbState.FRESH, DbState.UNSTAMPED):
             try:
-                new_revision = migration_runner.stamp_head(engine_to_use)
+                new_revision = migration_runner.stamp_head(engine_to_use, backup=backup)
             except Exception as exc:
                 return cls._fail(f"alembic stamp head failed ({type(exc).__name__}: {exc})", result)
             migration = MigrationResult(report.state, "stamped", report.current_revision, new_revision, backup_file)
@@ -446,7 +470,7 @@ class SchemaUpgradeService:
         result["email_passwords_rotated"] = cls._rotate_email_passwords(engine_to_use)
 
         # 6c. Remember the version only after a successful upgrade.
-        if db_file_path.exists():
+        if engine_file is not None and db_file_path.exists():
             try:
                 backups_dir.mkdir(parents=True, exist_ok=True)
                 cls._write_last_seen_version(backups_dir, db_file_path, version_str)

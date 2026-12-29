@@ -4,6 +4,7 @@ Phase 2 startup migrations (docs/plans/update-system-phase2-5-spec.md A.2-A.7).
 Every database here is a tmp_path file; the repo DB is never opened (test 12 checks its mtime).
 """
 import hashlib
+import json
 import os
 import sqlite3
 import subprocess
@@ -252,6 +253,11 @@ def test_4_behind_db_is_backed_up_and_upgraded_without_schema_change(tmp_path):
     backups = _pre_migration_files(db_file)
     assert [b.name for b in backups] == [res["migration"]["backup_file"]]
     assert backups[0].name.startswith(f"pre_migration_{PREVIOUS_HEAD}_to_{HEAD_REVISION}_")
+    receipt = json.loads(backups[0].with_suffix(".db.json").read_text(encoding="utf-8"))
+    assert receipt["sha256"] == _sha256(backups[0])
+    assert receipt["size_bytes"] == backups[0].stat().st_size > 0
+    assert receipt["integrity"] == "ok"
+    assert (receipt["from_revision"], receipt["to_revision"]) == (PREVIOUS_HEAD, HEAD_REVISION)
     assert _revisions(backups[0]) == [PREVIOUS_HEAD]
     assert _revisions(db_file) == [HEAD_REVISION]
     schema_after = _schema_sql(db_file)
@@ -324,7 +330,8 @@ def test_8_failed_upgrade_keeps_backup_and_never_restores(tmp_path, monkeypatch)
     db_file = _legacy_db(tmp_path / "sorour_logistics.db")
     _set_revisions(db_file, PREVIOUS_HEAD)
 
-    def _half_applied_upgrade(engine):
+    def _half_applied_upgrade(engine, *, backup):
+        assert backup.path.is_file() and backup.sha256 == _sha256(backup.path)
         conn = sqlite3.connect(db_file)
         conn.execute("INSERT INTO legacy_notes (note) VALUES ('written-by-failed-migration')")
         conn.commit()
@@ -588,7 +595,8 @@ def test_failing_revision_leaves_db_at_last_successful_revision(tmp_path, monkey
     script_dir = _temp_script_dir(tmp_path, [
         ("aaaa00000001", '    op.create_table("t1", sa.Column("id", sa.Integer, primary_key=True))'),
         ("aaaa00000002", '    op.create_table("t2", sa.Column("id", sa.Integer, primary_key=True))'),
-        ("aaaa00000003", '    raise RuntimeError("simulated broken revision")'),
+        ("aaaa00000003", '    op.execute("INSERT INTO t2 (id) VALUES (99)")\n'
+                         '    raise RuntimeError("simulated broken revision")'),
     ])
     monkeypatch.setattr(migration_runner, "alembic_script_location", lambda: script_dir)
     db_file = tmp_path / "chain.db"
@@ -600,6 +608,7 @@ def test_failing_revision_leaves_db_at_last_successful_revision(tmp_path, monkey
         engine.dispose()
     assert _revisions(db_file) == ["aaaa00000002"]
     conn = sqlite3.connect(db_file)
+    assert conn.execute("SELECT id FROM t2").fetchall() == []  # failed revision was rolled back
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     conn.close()
     assert {"t1", "t2"} <= tables
@@ -938,3 +947,118 @@ def test_upgrade_from_31d07e809725_creates_refresh_tokens_and_retains_data(tmp_p
     finally:
         conn.close()
 
+
+
+@pytest.mark.parametrize("state", [DbState.BEHIND, DbState.UNSTAMPED])
+def test_unsupported_dialect_cannot_upgrade_or_stamp_a_decoy(tmp_path, monkeypatch, state):
+    from unittest.mock import Mock
+
+    engine = Mock()
+    engine.dialect.name = "postgresql"
+    decoy = tmp_path / "decoy.db"
+    decoy.write_bytes(b"unrelated")
+    report = migration_runner.DbStateReport(state, PREVIOUS_HEAD if state == DbState.BEHIND else None, HEAD_REVISION)
+    monkeypatch.setattr(migration_runner, "inspect_db_state", lambda _: report)
+    blocked = Mock(side_effect=AssertionError("No migration allowed"))
+    monkeypatch.setattr(migration_runner, "upgrade_to_head", blocked)
+    monkeypatch.setattr(migration_runner, "stamp_head", blocked)
+    result = SchemaUpgradeService.execute_safe_startup_upgrade(db_path=str(decoy), target_engine=engine)
+    assert result["status"] == "maintenance_mode" and db_safety.is_maintenance_mode()
+    assert "no verified backup provider" in result["error"]
+    assert result["migration"]["action"] == "refused"
+    blocked.assert_not_called()
+    engine.connect.assert_not_called()
+    assert _SpyMasterData.calls == 0 and decoy.read_bytes() == b"unrelated"
+    assert not (tmp_path / "backups").exists()
+
+
+def test_populated_memory_db_cannot_upgrade_without_backup(tmp_path):
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("CREATE TABLE existing_data(value TEXT)")
+        result = SchemaUpgradeService.execute_safe_startup_upgrade(
+            db_path=str(tmp_path / "decoy.db"), target_engine=engine
+        )
+        assert result["status"] == "maintenance_mode"
+        assert "in-memory SQLite" in result["error"]
+        assert not list(tmp_path.iterdir())
+    finally:
+        engine.dispose()
+
+
+def test_receipt_write_error_prevents_upgrade(tmp_path, monkeypatch):
+    path = tmp_path / "behind.db"
+    _set_revisions(path, PREVIOUS_HEAD)
+    before = _sha256(path)
+
+    def fail_sync(_):
+        raise OSError("could not persist receipt")
+
+    monkeypatch.setattr(migration_runner.os, "fsync", fail_sync)
+    result = _startup(path)
+    assert result["status"] == "maintenance_mode"
+    assert "could not persist receipt" in result["error"]
+    assert _sha256(path) == before and _revisions(path) == [PREVIOUS_HEAD]
+    assert _SpyMasterData.calls == 0
+
+
+def test_at_head_missing_table_and_column_need_backup_even_on_same_version(tmp_path, monkeypatch):
+    from sqlalchemy import Column, Integer, MetaData, Table
+
+    path = tmp_path / "drift.db"
+    _set_revisions(path, HEAD_REVISION)
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE existing(id INTEGER PRIMARY KEY)")
+    conn.close()
+    metadata = MetaData()
+    Table("existing", metadata, Column("id", Integer, primary_key=True), Column("extra", Integer))
+    Table("missing", metadata, Column("id", Integer, primary_key=True))
+    monkeypatch.setattr(SchemaUpgradeService, "_read_last_seen_version", staticmethod(lambda *_: "9.9.9"))
+    before = _sha256(path)
+    monkeypatch.setattr(migration_runner, "sqlite_online_backup", lambda *_: None)
+    engine = _engine(path)
+    try:
+        result = SchemaUpgradeService.execute_safe_startup_upgrade(
+            db_path=str(path), target_engine=engine, metadata=metadata
+        )
+    finally:
+        engine.dispose()
+    assert result["status"] == "maintenance_mode" and "pre-migration backup failed" in result["error"]
+    assert result["backup_created"] is None
+    assert _sha256(path) == before and _SpyMasterData.calls == 0
+
+
+def test_direct_online_alembic_stops_before_first_revision_if_backup_fails(tmp_path, monkeypatch):
+    from alembic import command
+
+    path = tmp_path / "standalone.db"
+    _set_revisions(path, PREVIOUS_HEAD)
+    before = _sha256(path)
+    cfg = migration_runner.build_alembic_config()
+    cfg.attributes["url"] = f"sqlite:///{path.as_posix()}"
+
+    def refuse(*args):
+        raise OSError("simulated backup failure")
+
+    monkeypatch.setattr(migration_runner, "sqlite_online_backup", refuse)
+    with pytest.raises(OSError, match="simulated backup failure"):
+        command.upgrade(cfg, "head")
+    assert _sha256(path) == before
+
+
+def test_cli_upgrade_creates_verified_backup_before_ddl(tmp_path):
+    path = tmp_path / "cli-behind.db"
+    previous = migration_runner._script_directory().get_revision(HEAD_REVISION).down_revision
+    _set_revisions(path, previous)
+    env = dict(os.environ, DATABASE_PATH=str(path), DATABASE_URL=f"sqlite:///{path.as_posix()}")
+    proc = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=REPO_ROOT,
+        env=env, capture_output=True, text=True, timeout=180,
+    )
+    backups = _pre_migration_files(path)
+    assert len(backups) == 1, proc.stderr[-1000:]
+    assert _revisions(backups[0]) == [previous]
+    assert json.loads(backups[0].with_suffix(".db.json").read_text())["sha256"] == _sha256(backups[0])
+    assert proc.returncode == 0, proc.stderr[-1000:]
+    assert _revisions(path) == [HEAD_REVISION]
