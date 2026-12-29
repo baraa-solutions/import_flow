@@ -1737,11 +1737,26 @@ def process_nafeza_bank_link_message_service(
         )
     elif payload.acid_number:
         from modules.import_documentation.model import AcidRegistrationSession
-        acid_row = (
+        acid_clean = payload.acid_number.strip()
+        acid_rows = (
             db.query(AcidRegistrationSession)
-            .filter(AcidRegistrationSession.acid_number == payload.acid_number.strip(), AcidRegistrationSession.is_active == True)  # noqa: E712
-            .first()
+            .filter(AcidRegistrationSession.acid_number == acid_clean, AcidRegistrationSession.is_active == True)  # noqa: E712
+            .limit(2)
+            .all()
         )
+        if len(acid_rows) > 1:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "DOC_ACID_CONFLICT",
+                    "message": (
+                        f"يوجد أكثر من جلسة ACID نشطة بنفس الرقم ({acid_clean}). "
+                        "يرجى تحديد ملف الاستيراد صراحةً."
+                    ),
+                    "acid_number": acid_clean,
+                },
+            )
+        acid_row = acid_rows[0] if acid_rows else None
         if acid_row and acid_row.import_file_id:
             imp_file = _require_import_file(db, acid_row.import_file_id)
 
