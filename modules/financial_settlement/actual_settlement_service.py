@@ -276,6 +276,8 @@ def aggregate_shipment_invoices_service(
         .all()
     )
 
+    from modules.financial_approval.validators import payment_principal_egp, payment_principal_foreign_amount
+
     paid_fc_by_curr: Dict[str, float] = {}
     for req in paid_supplier_reqs:
         c_code = (req.swift_transferred_currency or req.currency_code or "").strip().upper()
@@ -284,7 +286,7 @@ def aggregate_shipment_invoices_service(
             if net_amt is not None:
                 amt = float(net_amt)
             else:
-                amt = float(req.swift_transferred_amount if req.swift_transferred_amount is not None else (req.requested_amount or 0.0))
+                amt = float(payment_principal_foreign_amount(req))
             paid_fc_by_curr[c_code] = paid_fc_by_curr.get(c_code, 0.0) + amt
 
     file_has_supplier_reqs = (
@@ -501,11 +503,12 @@ def aggregate_shipment_invoices_service(
     else:
         reported_rate = 0.0
 
-    # Realised FX difference on supplier payments (ACC2-T07): sum(paid_amount_egp) - sum(paid FC x invoice rate)
+    # Realised FX difference on supplier payments (ACC2-T07): sum(principal paid EGP) - sum(paid FC x invoice rate)
     fx_diff_egp: Optional[float] = None
-    paid_reqs_with_debit = [r for r in paid_supplier_reqs if r.paid_amount_egp is not None]
-    if paid_reqs_with_debit:
-        total_paid_debit_egp = sum(float(r.paid_amount_egp) for r in paid_reqs_with_debit)
+    paid_principal_egps = [payment_principal_egp(r) for r in paid_supplier_reqs]
+    paid_principal_egps = [v for v in paid_principal_egps if v is not None]
+    if paid_principal_egps:
+        total_paid_debit_egp = sum(float(v) for v in paid_principal_egps)
         fx_diff_egp = round(total_paid_debit_egp - allocated_goods_egp_at_inv_rate, 2)
 
     from modules.supplier_refunds.service import summary_for_file as supplier_refund_summary_for_file
@@ -660,7 +663,11 @@ def _swift_bank_commission_invoices(
         elif comm_amt_raw is not None and float(comm_amt_raw) > 0:
             if comm_ccy_disp == "EGP":
                 comm_egp = round(float(comm_amt_raw), 2)
-            elif getattr(req, "paid_exchange_rate", None) and comm_ccy_disp == (req.swift_transferred_currency or req.currency_code or "").strip().upper():
+            elif (
+                getattr(req, "paid_exchange_rate", None) is not None
+                and float(req.paid_exchange_rate) > 0
+                and comm_ccy_disp == (req.swift_transferred_currency or req.currency_code or "").strip().upper()
+            ):
                 comm_egp = round(float(comm_amt_raw) * float(req.paid_exchange_rate), 2)
             elif fx is not None:
                 try:

@@ -244,12 +244,17 @@ def _ref_pattern(token: str) -> "re.Pattern[str]":
 # FX RATES (no hard-coded fallback: FA-04)
 # ==============================================================================
 
-def _commercial_rate_to_egp(db: Session, currency_code: Optional[str]) -> Optional[float]:
-    """Latest commercial rate of ``currency_code`` to EGP (1.0 for EGP / the base currency), or None."""
+def _commercial_rate_to_egp(
+    db: Session, currency_code: Optional[str], target_date: Optional[date] = None
+) -> Optional[float]:
+    """Latest commercial rate of ``currency_code`` to EGP as of ``target_date`` (default today),
+    1.0 for EGP / base currency, or None."""
     from modules.common.enum_codes import normalize_currency
     from modules.currencies.repository import CurrencyRepository
 
-    code = normalize_currency(currency_code or "USD")
+    if not currency_code or not str(currency_code).strip():
+        return None
+    code = normalize_currency(currency_code)
     if not isinstance(code, str) or not code.strip():
         return None
     if code.strip().upper() == "EGP":
@@ -260,7 +265,7 @@ def _commercial_rate_to_egp(db: Session, currency_code: Optional[str]) -> Option
         return None
     if currency.is_base_currency:
         return 1.0
-    latest = curr_repo.get_latest_rate(currency.currency_id, target_date=date.today())
+    latest = curr_repo.get_latest_rate(currency.currency_id, target_date=target_date or date.today())
     if latest is not None and latest.commercial_rate:
         return float(latest.commercial_rate)
     return None
@@ -712,6 +717,22 @@ def _apply_d03_reconciliation_fields(
         gross_transferred_amount = round(float(item.requested_amount), 2)
         net_received_amount = round(float(item.requested_amount), 2)
         supplier_deducted_fee_amount = 0.0
+    elif (
+        norm_swift_bearer == "OUR"
+        and gross_transferred_amount is not None
+        and net_received_amount is None
+        and (supplier_deducted_fee_amount is None or float(supplier_deducted_fee_amount) == 0.0)
+        and is_our_commission_bundled(
+            swift_charge_bearer=norm_swift_bearer,
+            swift_transferred_amount=transferred_amount,
+            swift_currency=transfer_ccy_norm,
+            gross_transferred_amount=gross_transferred_amount,
+            our_bank_commission_amount=our_bank_commission_amount,
+            our_bank_commission_currency=comm_ccy_norm,
+        )
+    ):
+        net_received_amount = round(float(gross_transferred_amount), 2)
+        supplier_deducted_fee_amount = 0.0
     amounts = compute_swift_gross_fees_net(
         transferred_amount,
         gross_transferred_amount=gross_transferred_amount,
@@ -765,6 +786,8 @@ def _finalize_commission_egp(db: Session, item: PaymentRequestSession) -> None:
         item.our_bank_commission_egp = 0.0
         return
     comm_ccy = (item.our_bank_commission_currency or item.swift_transferred_currency or item.currency_code or "").strip().upper()
+    if not comm_ccy:
+        raise _fx_missing(None)
     if comm_ccy == "EGP":
         item.our_bank_commission_egp = round(comm_amt, 2)
         return
@@ -772,7 +795,7 @@ def _finalize_commission_egp(db: Session, item: PaymentRequestSession) -> None:
     if comm_ccy == transfer_ccy and item.paid_exchange_rate and float(item.paid_exchange_rate) > 0:
         item.our_bank_commission_egp = round(comm_amt * float(item.paid_exchange_rate), 2)
         return
-    rate = _commercial_rate_to_egp(db, comm_ccy)
+    rate = _commercial_rate_to_egp(db, comm_ccy, target_date=item.swift_receipt_date)
     if rate and rate > 0:
         item.our_bank_commission_egp = round(comm_amt * float(rate), 2)
         return
@@ -996,6 +1019,7 @@ def execute_payment_service(
         currency_code=db_item.swift_transferred_currency or db_item.currency_code,
         updated_by=current_user_name,
     )
+    _finalize_commission_egp(db, db_item)
     db.commit()
     return _finish_paid(db, event)
 
@@ -1112,7 +1136,6 @@ def smart_reconcile_swift_service(
                            updated_by=current_user_name)
         _finalize_commission_egp(db, db_item)
     else:
-        _finalize_commission_egp(db, db_item)
         db_item.version = (db_item.version or 1) + 1
         db_item.updated_at = _now()
         db_item.updated_by = resolve_actor(current_user_name)

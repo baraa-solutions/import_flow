@@ -596,3 +596,312 @@ class TestFix06LedgerDefenseInDepth:
         db.commit()
 
         _assert_supplier_ledger_payment(db, supplier, expected_fx=10000.0, expected_egp=500000.0)
+
+
+class TestFix06ReviewRegressions:
+    def test_probe1_pre_fix06_bundled_our_row_no_double_count_in_fob_or_fx_diff(self, env):
+        """HIGH #1: Pre-FIX-06 bundled OUR row (paid_amount_egp=501250, paid_exchange_rate=50.0)
+        must yield FOB 500000, settlement total 501250, and fx_difference_egp 0.0."""
+        db, imp, supplier = env
+        row = PaymentRequestSession(
+            payment_code="PAY-FIX06-PROBE1",
+            title="Pre-FIX-06 bundled OUR row",
+            import_file_id=imp.import_file_id,
+            supplier_id=supplier.supplier_id,
+            supplier_name=supplier.company_name,
+            payment_type="ADVANCE_PAYMENT",
+            requested_amount=10000.0,
+            currency_code="USD",
+            exchange_rate=50.0,
+            requested_amount_egp=500000.0,
+            due_date=date.today(),
+            request_date=date.today(),
+            status="Paid",
+            swift_reference_no="SWF-PROBE1-01",
+            swift_receipt_date=date.today(),
+            swift_transferred_amount=10025.0,
+            swift_transferred_currency="USD",
+            swift_charge_bearer="OUR",
+            gross_transferred_amount=10000.0,
+            supplier_deducted_fee_amount=0.0,
+            net_received_amount=10000.0,
+            our_bank_commission_amount=25.0,
+            our_bank_commission_currency="USD",
+            our_bank_commission_egp=1250.0,
+            paid_amount_egp=501250.0,
+            paid_exchange_rate=50.0,
+            is_active=True,
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+
+        _assert_our_owner_example(db, imp, supplier, row.payment_id)
+
+    def test_probe2_manual_bundled_our_with_gross_and_net_none(self, env):
+        """HIGH #2: Bundled OUR with gross=5000 and net=None must derive net=5000,
+        post supplier ledger (5000 USD, 250000 EGP), and keep goods_paid=250000."""
+        db, imp, supplier = env
+        imp.invoices_data = [
+            {
+                "invoice_no": "INV-FIX06-5K",
+                "invoice_date": date.today().isoformat(),
+                "amount": 5000.0,
+                "currency": "USD",
+                "exchange_rate": 50.0,
+            }
+        ]
+        db.commit()
+
+        pay = _create_approved_payment(db, imp, supplier, amount=5000.0, charge_bearer="OUR")
+        rec = fa_service.reconcile_swift_service(
+            db,
+            pay.payment_id,
+            SwiftReconciliationRequest(
+                swift_reference_no="SWF-PROBE2-01",
+                swift_receipt_date=date.today(),
+                swift_transferred_amount=5025.0,
+                swift_transferred_currency="USD",
+                swift_debit_amount_egp=251250.0,
+                swift_charge_bearer="OUR",
+                gross_transferred_amount=5000.0,
+                net_received_amount=None,
+                our_bank_commission_amount=25.0,
+                our_bank_commission_currency="USD",
+                variance_reason_code="BANK_FEE",
+            ),
+            current_user_name="finance_approver",
+        )
+        assert rec.gross_transferred_amount == 5000.0
+        assert rec.net_received_amount == 5000.0
+        assert rec.supplier_deducted_fee_amount == 0.0
+        assert rec.paid_amount_egp == pytest.approx(250000.0, abs=0.01)
+        assert rec.our_bank_commission_egp == pytest.approx(1250.0, abs=0.01)
+
+        _assert_supplier_ledger_payment(db, supplier, expected_fx=5000.0, expected_egp=250000.0)
+
+        agg = aggregate_shipment_invoices_service(db, imp.import_file_id)
+        goods = [inv for inv in agg.invoices if inv.category == "Commercial Goods"][0]
+        assert goods.paid_amount_egp == pytest.approx(250000.0, abs=0.01)
+        assert agg.total_amount_egp == pytest.approx(251250.0, abs=0.01)
+
+    def test_probe2b_direct_bundled_our_with_net_none_uses_principal_fx(self, env):
+        """HIGH #2: payment_currency_and_amount and settlement paid_fc_by_curr must use
+        principal foreign amount (5000) when net_received_amount is None on a bundled OUR row."""
+        db, imp, supplier = env
+        imp.invoices_data = [
+            {
+                "invoice_no": "INV-FIX06-5KB",
+                "invoice_date": date.today().isoformat(),
+                "amount": 5000.0,
+                "currency": "USD",
+                "exchange_rate": 50.0,
+            }
+        ]
+        direct = PaymentRequestSession(
+            payment_code="PAY-FIX06-PROBE2B",
+            title="Bundled OUR net None",
+            import_file_id=imp.import_file_id,
+            supplier_id=supplier.supplier_id,
+            supplier_name=supplier.company_name,
+            payment_type="ADVANCE_PAYMENT",
+            requested_amount=5000.0,
+            currency_code="USD",
+            exchange_rate=50.0,
+            requested_amount_egp=250000.0,
+            due_date=date.today(),
+            request_date=date.today(),
+            status="Paid",
+            swift_reference_no="SWF-PROBE2B-01",
+            swift_receipt_date=date.today(),
+            swift_transferred_amount=5025.0,
+            swift_transferred_currency="USD",
+            swift_charge_bearer="OUR",
+            gross_transferred_amount=5000.0,
+            net_received_amount=None,
+            our_bank_commission_amount=25.0,
+            our_bank_commission_currency="USD",
+            our_bank_commission_egp=1250.0,
+            paid_amount_egp=250000.0,
+            paid_exchange_rate=50.0,
+            is_active=True,
+        )
+        db.add(direct)
+        db.commit()
+        db.refresh(direct)
+
+        assert ls.payment_currency_and_amount(direct) == ("USD", 5000.0)
+        _assert_supplier_ledger_payment(db, supplier, expected_fx=5000.0, expected_egp=250000.0)
+
+        agg = aggregate_shipment_invoices_service(db, imp.import_file_id)
+        goods = [inv for inv in agg.invoices if inv.category == "Commercial Goods"][0]
+        assert goods.paid_amount_egp == pytest.approx(250000.0, abs=0.01)
+
+    @pytest.mark.parametrize("comm_egp", [1250.0, None])
+    def test_probe3_post_fix06_ledger_no_double_subtraction_when_paid_rate_none(self, env, comm_egp):
+        """HIGH #3: When paid_exchange_rate is None on a post-FIX-06 bundled OUR row
+        (paid_amount_egp already 500000), ledger must NOT subtract commission or prorate."""
+        db, imp, supplier = env
+        row = PaymentRequestSession(
+            payment_code=f"PAY-FIX06-PROBE3-{comm_egp}",
+            title="Post-FIX-06 paid_rate None",
+            import_file_id=imp.import_file_id,
+            supplier_id=supplier.supplier_id,
+            supplier_name=supplier.company_name,
+            payment_type="ADVANCE_PAYMENT",
+            requested_amount=10000.0,
+            currency_code="USD",
+            exchange_rate=50.0,
+            requested_amount_egp=500000.0,
+            due_date=date.today(),
+            request_date=date.today(),
+            status="Paid",
+            swift_reference_no=f"SWF-PROBE3-{comm_egp}",
+            swift_receipt_date=date.today(),
+            swift_transferred_amount=10025.0,
+            swift_transferred_currency="USD",
+            swift_charge_bearer="OUR",
+            gross_transferred_amount=10000.0,
+            supplier_deducted_fee_amount=0.0,
+            net_received_amount=10000.0,
+            our_bank_commission_amount=25.0,
+            our_bank_commission_currency="USD",
+            our_bank_commission_egp=comm_egp,
+            paid_amount_egp=500000.0,
+            paid_exchange_rate=None,
+            is_active=True,
+        )
+        db.add(row)
+        db.commit()
+
+        _assert_supplier_ledger_payment(db, supplier, expected_fx=10000.0, expected_egp=500000.0)
+
+    def test_probe6_cross_currency_commission_uses_swift_receipt_date_rate(self, env):
+        """MEDIUM #2a: Cross-currency :71G: EUR commission must use the rate effective on
+        swift_receipt_date (52.0 on 2026-01-15), not today's rate (55.0)."""
+        db, imp, supplier = env
+        usd = db.query(Currency).filter(Currency.currency_code == "USD").first()
+        eur = db.query(Currency).filter(Currency.currency_code == "EUR").first()
+        hist_date = date(2026, 1, 15)
+        db.add_all([
+            ExchangeRate(
+                currency_id=usd.currency_id,
+                effective_date=hist_date,
+                commercial_rate=50.0,
+                customs_rate=50.0,
+                is_active=True,
+            ),
+            ExchangeRate(
+                currency_id=eur.currency_id,
+                effective_date=hist_date,
+                commercial_rate=52.0,
+                customs_rate=52.0,
+                is_active=True,
+            ),
+        ])
+        db.commit()
+        clear_currency_cache()
+
+        pay = _create_approved_payment(db, imp, supplier, amount=10000.0, charge_bearer="OUR")
+        raw = (
+            ":20:FT/FIX06/PROBE6\n"
+            f":32A:{hist_date.strftime('%y%m%d')}USD10000,00\n"
+            ":33B:USD10000,00\n"
+            ":59:/1234567890\n"
+            "FIX-06 Supplier Ltd\n"
+            ":71A:OUR\n"
+            ":71G:EUR12,00\n"
+        )
+        batch = fa_service.extract_swift_for_review_service(db, raw, "probe6.txt", "Text File")
+        fa_service.confirm_swift_batch_review_service(
+            db, batch.batch_id, SwiftBatchConfirmRequest(), acting_user="finance_approver"
+        )
+        rec = fa_service.reconcile_reviewed_batch_service(
+            db,
+            batch.batch_id,
+            SwiftBatchReconcileRequest(payment_id=pay.payment_id, auto_execute=True),
+            acting_user="finance_approver",
+        )
+        assert rec.our_bank_commission_currency == "EUR"
+        assert rec.our_bank_commission_amount == 12.0
+        assert rec.our_bank_commission_egp == pytest.approx(624.0, abs=0.01)
+
+    def test_probe7_two_step_smart_reconcile_then_execute_uses_paid_rate(self, env):
+        """MEDIUM #2b: smart_reconcile(auto_execute=False) must NOT freeze derived
+        our_bank_commission_egp before execute_payment_service runs at the realised rate."""
+        db, imp, supplier = env
+        usd = db.query(Currency).filter(Currency.currency_code == "USD").first()
+        pay = _create_approved_payment(db, imp, supplier, amount=10000.0, charge_bearer="OUR")
+
+        staged = fa_service.smart_reconcile_swift_service(
+            db,
+            SmartSwiftReconcileRequest(
+                payment_id=pay.payment_id,
+                swift_reference_no="SWF-PROBE7-01",
+                swift_receipt_date=date.today(),
+                swift_transferred_amount=10025.0,
+                swift_transferred_currency="USD",
+                swift_charge_bearer="OUR",
+                gross_transferred_amount=10000.0,
+                supplier_deducted_fee_amount=0.0,
+                net_received_amount=10000.0,
+                our_bank_commission_amount=25.0,
+                our_bank_commission_currency="USD",
+                variance_reason_code="BANK_FEE",
+                auto_execute=False,
+            ),
+            current_user_name="finance_approver",
+        )
+        assert staged.status == "Approved"
+
+        # Rate changes before actual payment execution.
+        rate_row = db.query(ExchangeRate).filter(ExchangeRate.currency_id == usd.currency_id).first()
+        rate_row.commercial_rate = 52.0
+        db.commit()
+        clear_currency_cache()
+
+        paid = fa_service.execute_payment_service(
+            db, pay.payment_id, current_user_name="finance_approver"
+        )
+        assert paid.status == "Paid"
+        assert paid.paid_exchange_rate == pytest.approx(52.0, abs=1e-6)
+        assert paid.paid_amount_egp == pytest.approx(520000.0, abs=0.01)
+        assert paid.our_bank_commission_egp == pytest.approx(1300.0, abs=0.01)
+
+    def test_settlement_commission_ignores_non_positive_paid_exchange_rate(self, env):
+        """LOW: actual_settlement_service must require paid_exchange_rate > 0 before using it."""
+        db, imp, supplier = env
+        row = PaymentRequestSession(
+            payment_code="PAY-FIX06-LOWRATE",
+            title="Zero paid_exchange_rate",
+            import_file_id=imp.import_file_id,
+            supplier_id=supplier.supplier_id,
+            supplier_name=supplier.company_name,
+            payment_type="ADVANCE_PAYMENT",
+            requested_amount=10000.0,
+            currency_code="USD",
+            exchange_rate=50.0,
+            requested_amount_egp=500000.0,
+            due_date=date.today(),
+            request_date=date.today(),
+            status="Paid",
+            swift_reference_no="SWF-LOWRATE-01",
+            swift_receipt_date=date.today(),
+            swift_transferred_amount=10000.0,
+            swift_transferred_currency="USD",
+            swift_charge_bearer="OUR",
+            our_bank_commission_amount=25.0,
+            our_bank_commission_currency="USD",
+            our_bank_commission_egp=None,
+            paid_amount_egp=500000.0,
+            paid_exchange_rate=-5.0,
+            is_active=True,
+        )
+        db.add(row)
+        db.commit()
+
+        agg = aggregate_shipment_invoices_service(db, imp.import_file_id)
+        comm_rows = [inv for inv in agg.invoices if inv.invoice_id == f"SWF-COMM-{row.payment_id}"]
+        assert len(comm_rows) == 1
+        assert comm_rows[0].amount_egp == pytest.approx(1250.0, abs=0.01)
+

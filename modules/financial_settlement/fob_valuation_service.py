@@ -720,17 +720,18 @@ def collect_fx_anchor_events(db: Session, imp: ImportFile) -> List[FxAnchorEvent
         .order_by(PaymentRequestSession.payment_id.asc())
         .all()
     )
-    from modules.financial_approval.validators import payment_principal_foreign_amount
+    from modules.financial_approval.validators import payment_principal_egp, payment_principal_foreign_amount
 
     for req in paid_requests:
         if (req.status or "").lower() != "paid":
             continue
         ccy = (req.swift_transferred_currency or req.currency_code or "").strip().upper()
         foreign = _float(payment_principal_foreign_amount(req))
-        if not ccy or ccy in covered or foreign <= 0:
+        egp_amt = payment_principal_egp(req)
+        if not ccy or ccy in covered or foreign <= 0 or egp_amt is None or egp_amt <= 0:
             continue
         request_events.append(FxAnchorEvent(
-            currency=ccy, foreign_amount=foreign, egp_amount=_float(req.paid_amount_egp),
+            currency=ccy, foreign_amount=foreign, egp_amount=_float(egp_amt),
             event_date=req.swift_receipt_date, source=request_source,
             reference=req.swift_reference_no or req.payment_code,
         ))

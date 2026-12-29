@@ -598,3 +598,23 @@ def payment_principal_foreign_amount(req: Any) -> float:
     return float(getattr(req, "requested_amount", None) or 0.0)
 
 
+def payment_principal_egp(req: Any) -> Optional[float]:
+    """Realised supplier principal in EGP (excluding bundled ``OUR`` bank commission).
+    When ``is_our_commission_bundled`` is true and ``paid_exchange_rate > 0``, derives
+    ``gross_transferred_amount * paid_exchange_rate`` so both pre-FIX-06 (gross ``paid_amount_egp``)
+    and post-FIX-06 (principal ``paid_amount_egp``) rows produce the exact same value."""
+    if is_our_commission_bundled(
+        swift_charge_bearer=getattr(req, "swift_charge_bearer", None),
+        swift_transferred_amount=getattr(req, "swift_transferred_amount", None),
+        swift_currency=getattr(req, "swift_transferred_currency", None) or getattr(req, "currency_code", None),
+        gross_transferred_amount=getattr(req, "gross_transferred_amount", None),
+        our_bank_commission_amount=getattr(req, "our_bank_commission_amount", None),
+        our_bank_commission_currency=getattr(req, "our_bank_commission_currency", None),
+    ):
+        paid_rate = getattr(req, "paid_exchange_rate", None)
+        if paid_rate is not None and float(paid_rate) > 0:
+            return round(float(getattr(req, "gross_transferred_amount")) * float(paid_rate), 2)
+    paid_egp = getattr(req, "paid_amount_egp", None)
+    return float(paid_egp) if paid_egp is not None else None
+
+
