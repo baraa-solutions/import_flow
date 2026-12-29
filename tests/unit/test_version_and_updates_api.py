@@ -5,9 +5,9 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 from main import app
-from pathlib import Path
 from scripts.publish_release import check_version_status, load_version_json
-from scripts.prepare_uat_environment import status_uat, UAT_DB
+from scripts.db_script_guard import UnsafeTargetError
+from scripts.prepare_uat_environment import create_uat_database
 
 client = TestClient(app)
 
@@ -108,13 +108,7 @@ def test_publish_release_script_zero_drift():
 
 
 def test_uat_environment_staging_integrity(tmp_path):
-    """Verifies that create_uat_database produces an isolated staging database with 0 operational rows.
-
-    Constructs a hermetic source database fixture completely inside tmp_path (zero reliance
-    on any external database or live sorour_logistics.db).
-    """
-    from scripts.prepare_uat_environment import create_uat_database
-
+    """FIX-01 suspends staging even with valid source data and explicit confirmation."""
     source_db = tmp_path / "fixture_source.db"
     conn_src = sqlite3.connect(source_db)
     cur = conn_src.cursor()
@@ -129,7 +123,7 @@ def test_uat_environment_staging_integrity(tmp_path):
     cur.execute("INSERT INTO currencies VALUES ('USD');")
     cur.execute("CREATE TABLE import_companies (id INTEGER PRIMARY KEY, name TEXT);")
     cur.execute("INSERT INTO import_companies VALUES (1, 'Sorour Logistics');")
-    # Operational tables (should be purged/truncated)
+    # Operational rows must survive a refused preparation
     cur.execute("CREATE TABLE import_files (id INTEGER PRIMARY KEY, file_number TEXT);")
     cur.execute("INSERT INTO import_files VALUES (1, 'IMP-2026-001');")
     cur.execute("CREATE TABLE shipments (id INTEGER PRIMARY KEY, tracking_no TEXT);")
@@ -138,13 +132,17 @@ def test_uat_environment_staging_integrity(tmp_path):
     conn_src.close()
 
     uat_target = tmp_path / "sorour_logistics_uat.db"
-    created = create_uat_database(uat_target, source_db=source_db, force=True, confirm=True)
-    assert created is True, f"Failed to prepare isolated UAT test database at {uat_target}"
+    source_before = source_db.read_bytes()
+    with pytest.raises(UnsafeTargetError, match="DISABLED:"):
+        create_uat_database(uat_target, source_db=source_db, force=True, confirm=True,
+                            backups_dir=tmp_path / "backups")
 
-    assert uat_target.exists()
-    assert status_uat(uat_target) is True
+    assert not uat_target.exists()
+    assert list(tmp_path.iterdir()) == [source_db]  # no backups, journals or other outputs
+    assert source_db.read_bytes() == source_before
 
-    conn = sqlite3.connect(f"file:{uat_target.as_posix()}?mode=ro", uri=True)
+    # The refusal must preserve both master and operational data in the original.
+    conn = sqlite3.connect(source_db.as_uri() + "?mode=ro", uri=True)
     cursor = conn.cursor()
     integrity = cursor.execute("PRAGMA integrity_check;").fetchall()
     fk_check = cursor.execute("PRAGMA foreign_key_check;").fetchall()
@@ -156,7 +154,7 @@ def test_uat_environment_staging_integrity(tmp_path):
 
     assert integrity == [('ok',)]
     assert len(fk_check) == 0, f"Foreign key check violations: {fk_check}"
-    assert tariff_count > 0, "Customs tariffs must be preserved in UAT"
-    assert users_count > 0, "Users must be preserved in UAT"
-    assert import_files_count == 0, "Operational import files must be 0 in clean UAT baseline"
-    assert shipments_count == 0, "Operational shipments must be 0 in clean UAT baseline"
+    assert tariff_count == 1
+    assert users_count == 1
+    assert import_files_count == 1
+    assert shipments_count == 1

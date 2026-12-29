@@ -1,18 +1,11 @@
-"""
-Sorour Logistics ERP — UAT Staging Environment Manager
-Creates, seeds, and resets an isolated UAT staging database (`sorour_logistics_uat.db`)
-with 100% verified master data (Tariffs, Incoterms, Currencies, Users) and zero operational records.
-Ensures zero pollution of production data during end-user acceptance testing.
+"""Inspect an offline UAT copy. Creation and reset are disabled pending the sync-policy review.
 
-Safety (update-system-plan A14/R12): the UAT file is ONE explicit --db; it can never be the source or the
-live database. --reset overwrites an existing UAT file, so it needs --confirm, a target that is not in use,
-and takes a verified pre_migration_ backup of the old UAT copy first.
-    python scripts/prepare_uat_environment.py --init  --db sorour_logistics_uat.db
-    python scripts/prepare_uat_environment.py --reset --db sorour_logistics_uat.db --confirm
+    python scripts/prepare_uat_environment.py --status --db <offline-uat-copy>
 """
-import sys
-import sqlite3
 import argparse
+import sqlite3
+import sys
+from contextlib import closing
 from pathlib import Path
 from typing import List, Optional
 
@@ -20,25 +13,23 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from utils.db_safety import sqlite_online_backup  # noqa: E402
 from scripts.db_script_guard import (  # noqa: E402
+    EXIT_REFUSED,
     UnsafeTargetError,
     add_target_arguments,
-    guard_destructive_target,
-    is_live_db,
-    require_target,
-    run_cli_action,
-    run_guarded,
-    same_file_fail_closed,
 )
 
-# Default read-only source, and the conventional UAT file name (pass it explicitly with --db).
+_DISABLED_REASON = (
+    "DISABLED: hardcoded MASTER_DATA_TABLES can wipe SEED_ONCE/REFERENCE_UPSERT tables. "
+    "Refusing to run until derived from modules.production_sync.sync_policy."
+)
+
+# Keep the conventional names for callers that import them.
 PROD_DB = ROOT_DIR / "sorour_logistics.db"
 UAT_DB = ROOT_DIR / "sorour_logistics_uat.db"
 
 
-
-# Master data tables to preserve during UAT seeding
+# Legacy categories for the status display only. Never use these to decide what to delete.
 MASTER_DATA_TABLES = {
     "users",
     "roles",
@@ -83,85 +74,8 @@ def create_uat_database(
     confirm: bool = False,
     backups_dir: Optional[Path] = None,
 ) -> bool:
-    """Clones master data from ``source_db`` (read-only) into ONE explicit UAT ``target_db`` and
-    truncates its operational tables.
-
-    The target may never be the source or the live app database (A14). Overwriting an existing target
-    (``force``) requires ``confirm=True``, a target that is not in use, and a verified backup first.
-    """
-    source = Path(source_db) if source_db else PROD_DB
-    target = require_target(target_db, must_exist=False)
-
-    if not source.exists():
-        print(f"[ERROR] Source database {source} not found.")
-        return False
-    if same_file_fail_closed(target, source) or is_live_db(target):
-        raise UnsafeTargetError(
-            f"Refusing to use {target} as the UAT database: it is the source or the live database."
-        )
-
-    if target.exists() and not force:
-        print(f"[INFO] UAT database {target.name} already exists. Use --reset to reinitialize.")
-        return True
-    if target.exists():
-        # Reset: the old UAT copy is overwritten, so the full guard (in use + verified backup) applies.
-        guard_destructive_target(target, confirm=confirm, tag="uat_reset", backups_dir=backups_dir, forbid=[source])
-
-    print("================================================================================")
-    print("      Sorour Logistics ERP — Preparing Isolated UAT Staging Database            ")
-    print("================================================================================")
-    print(f" [1/4] Cloning live schema and baseline from: {source.name} -> {target.name}...")
-    # Online backup API: consistent copy of the (possibly open, WAL-mode) source; one transaction on target.
-    sqlite_online_backup(source, target, overwrite=target.exists())
-
-    # Belt and braces (A14): never run the DELETEs below against anything but the UAT copy.
-    if same_file_fail_closed(target, source) or is_live_db(target):
-        raise UnsafeTargetError(f"UAT target {target} resolved to the source/live database; aborting.")
-
-    conn = sqlite3.connect(target)
-    cursor = conn.cursor()
-
-    print(" [2/4] Truncating operational tables to ensure 0 mock contamination...")
-    cursor.execute("PRAGMA foreign_keys = OFF;")
-    existing_tables = [r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
-    truncated_count = 0
-    operational_tables = [t for t in existing_tables if t not in MASTER_DATA_TABLES and t != "sqlite_sequence"]
-    for table in operational_tables:
-        cursor.execute(f'DELETE FROM "{table}";')
-        if "sqlite_sequence" in existing_tables:
-            cursor.execute("DELETE FROM sqlite_sequence WHERE name = ?;", (table,))
-        truncated_count += 1
-
-    cursor.execute("PRAGMA foreign_keys = ON;")
-    conn.commit()
-    print(f"       Purged {truncated_count} operational tables cleanly.")
-
-    print(" [3/4] Verifying Master Data record counts in UAT database...")
-    counts_summary = {}
-    for table in MASTER_DATA_TABLES:
-        if table in existing_tables:
-            count = cursor.execute(f'SELECT COUNT(*) FROM "{table}";').fetchone()[0]
-            counts_summary[table] = count
-            print(f"       • Table {table:<30}: {count} rows")
-
-    print(" [4/4] Running SQLite integrity and foreign key validation...")
-    integrity = cursor.execute("PRAGMA integrity_check;").fetchall()
-    fk_check = cursor.execute("PRAGMA foreign_key_check;").fetchall()
-    conn.close()
-
-    if integrity != [('ok',)]:
-        print(f"[ERROR] Integrity check failed: {integrity}")
-        return False
-    if fk_check:
-        print(f"[WARN] Foreign key check reported violations: {fk_check}")
-
-    print("================================================================================")
-    print(f" [SUCCESS] UAT STAGING DATABASE READY: {target}")
-    print(" - Zero operational shipments (0 records)")
-    print(" - Full Egyptian Customs Tariffs & Incoterms preserved")
-    print(f" - Zero risk to the source database ({source.name}): it is only read")
-    print("================================================================================")
-    return True
+    """Refuse creation before inspecting either source or destination."""
+    raise UnsafeTargetError(_DISABLED_REASON)
 
 
 def reset_uat_database(
@@ -171,18 +85,29 @@ def reset_uat_database(
     confirm: bool = False,
     backups_dir: Optional[Path] = None,
 ) -> bool:
-    """Resets the UAT database from a fresh master baseline (backs up the old UAT copy first)."""
-    print("Resetting UAT database...")
-    return create_uat_database(target_db, source_db, force=True, confirm=confirm, backups_dir=backups_dir)
+    """Refuse reset even when an explicit confirmation was provided."""
+    raise UnsafeTargetError(_DISABLED_REASON)
 
 
-def status_uat(uat_db: Optional[Path] = None):
+def status_uat(uat_db: Optional[Path] = None) -> bool:
+    """Inspect a closed, standalone copy without creating SQLite files or taking write locks."""
     uat_path = Path(uat_db) if uat_db else UAT_DB
-    if not uat_path.exists():
-        print(f"[STATUS] UAT Database ({uat_path.name}) DOES NOT EXIST. Run `py scripts/prepare_uat_environment.py --init --db <uat.db>`")
+    if not uat_path.is_file():
+        print(f"[STATUS] UAT Database ({uat_path.name}) DOES NOT EXIST.")
         return False
 
-    conn = sqlite3.connect(uat_path)
+    uat_path = uat_path.resolve()
+    # mode=ro alone can still create -wal/-shm. Immutable reads ignore pending
+    # changes, so refuse a copy with sidecars instead of reporting stale data.
+    if any(Path(f"{uat_path}{suffix}").exists() for suffix in ("-wal", "-shm", "-journal")):
+        print("[STATUS] Cannot verify an active or incomplete copy. Use a closed standalone snapshot.")
+        return False
+    uri = uat_path.as_uri() + "?mode=ro&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
+        return _print_status(conn, uat_path)
+
+
+def _print_status(conn: sqlite3.Connection, uat_path: Path) -> bool:
     cursor = conn.cursor()
     existing_tables = [r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
 
@@ -192,16 +117,16 @@ def status_uat(uat_db: Optional[Path] = None):
     print(f" File Location : {uat_path}")
     print(f" Size          : {uat_path.stat().st_size:,} bytes")
     print("--------------------------------------------------------------------------------")
-    print(" Operational Tables (Must be 0 for clean testing):")
+    print(" Operational Tables (sample of up to 8, not a full readiness check):")
     clean = True
     operational_tables = [t for t in existing_tables if t not in MASTER_DATA_TABLES and t != "sqlite_sequence"]
     for t in operational_tables[:8]:
-        if t in existing_tables:
-            cnt = cursor.execute(f"SELECT COUNT(*) FROM {t};").fetchone()[0]
-            status_str = "[CLEAN]" if cnt == 0 else f"[DATA PRESENT: {cnt}]"
-            if cnt > 0:
-                clean = False
-            print(f"  {status_str:<20} {t:<30}: {cnt} rows")
+        quoted = t.replace('"', '""')
+        cnt = cursor.execute(f'SELECT COUNT(*) FROM "{quoted}"').fetchone()[0]
+        status_str = "[CLEAN]" if cnt == 0 else f"[DATA PRESENT: {cnt}]"
+        if cnt > 0:
+            clean = False
+        print(f"  {status_str:<20} {t:<30}: {cnt} rows")
 
     print("--------------------------------------------------------------------------------")
     print(" Master Data Tables (Baseline):")
@@ -210,32 +135,23 @@ def status_uat(uat_db: Optional[Path] = None):
             cnt = cursor.execute(f"SELECT COUNT(*) FROM {t};").fetchone()[0]
             print(f"  [SEEDED]             {t:<30}: {cnt} rows")
 
-    conn.close()
     print("================================================================================")
     return clean
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Sorour Logistics ERP UAT Staging Manager")
-    parser.add_argument("--init", action="store_true", help="Initialize the UAT database (--db) if it does not exist")
-    parser.add_argument("--reset", action="store_true", help="Force reset the UAT database (--db) to a clean baseline")
+    parser = argparse.ArgumentParser(description=_DISABLED_REASON)
+    parser.add_argument("--init", action="store_true", help="Disabled: UAT initialization")
+    parser.add_argument("--reset", action="store_true", help="Disabled: UAT reset")
     parser.add_argument("--status", action="store_true", help="Inspect UAT database row counts (read-only)")
-    parser.add_argument("--source", default=None, help=f"Master-data source DB, only read (default: {PROD_DB.name})")
-    add_target_arguments(parser, target_help="The UAT database file to create or reset")
+    parser.add_argument("--source", default=None, help="Disabled: master-data source")
+    add_target_arguments(parser, target_help="UAT copy to inspect. All writes are disabled")
 
     args = parser.parse_args(argv)
-    source = Path(args.source) if args.source else None
-    backups_dir = Path(args.backups_dir) if args.backups_dir else None
 
-    if args.reset:
-        def _reset(target: Path, _backups_dir: Optional[Path]):
-            return reset_uat_database(target, source, confirm=True, backups_dir=_backups_dir)
-        return run_cli_action(args, _reset, must_exist=False)
-    if args.init:
-        # Creating a brand-new UAT file destroys nothing; an existing file is left untouched.
-        return run_guarded(lambda: create_uat_database(
-            require_target(args.db, must_exist=False), source, force=False, backups_dir=backups_dir
-        ))
+    if args.reset or args.init:
+        print(f"[REFUSED] {_DISABLED_REASON}", file=sys.stderr)
+        return EXIT_REFUSED
     status_uat(Path(args.db) if args.db else None)
     return 0
 
