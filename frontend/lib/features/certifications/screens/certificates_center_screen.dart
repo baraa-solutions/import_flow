@@ -5,6 +5,7 @@ import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/unified_certificate_model.dart';
 import '../providers/certificates_center_provider.dart';
 import '../widgets/certificate_record_dialog.dart';
@@ -139,6 +140,10 @@ class _CertificatesCenterScreenState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final centerAsync = ref.watch(certificatesCenterProvider);
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canCreate = perms?.can('master_data.create') ?? false;
+    final canEdit = perms?.can('master_data.edit') ?? false;
+    final canDelete = perms?.can('master_data.delete') ?? false;
 
     return SelectionArea(
       child: Scaffold(
@@ -149,13 +154,14 @@ class _CertificatesCenterScreenState
           title: l10n.certsCenterTitle,
           subtitle: l10n.certsCenterSubtitle,
           actions: [
-            AppButton(
-              label: l10n.certsAddBtn,
-              icon: Icons.add,
-              variant: AppButtonVariant.primary,
-              size: AppButtonSize.small,
-              onPressed: _openCreateDialog,
-            ),
+            if (canCreate)
+              AppButton(
+                label: l10n.certsAddBtn,
+                icon: Icons.add,
+                variant: AppButtonVariant.primary,
+                size: AppButtonSize.small,
+                onPressed: _openCreateDialog,
+              ),
             const BackToDashboardButton(),
           ],
         ),
@@ -202,14 +208,15 @@ class _CertificatesCenterScreenState
                 const SizedBox(height: 10),
                 ActionToolbar(
                   primaryActions: [
-                    AppButton(
-                      label: l10n.certsRunExpiryCheckBtn,
-                      icon: Icons.notifications_active_outlined,
-                      variant: AppButtonVariant.warning,
-                      size: AppButtonSize.small,
-                      isLoading: _isCheckingExpiries,
-                      onPressed: _isCheckingExpiries ? null : _runExpiryCheck,
-                    ),
+                    if (canEdit)
+                      AppButton(
+                        label: l10n.certsRunExpiryCheckBtn,
+                        icon: Icons.notifications_active_outlined,
+                        variant: AppButtonVariant.warning,
+                        size: AppButtonSize.small,
+                        isLoading: _isCheckingExpiries,
+                        onPressed: _isCheckingExpiries ? null : _runExpiryCheck,
+                      ),
                   ],
                   searchController: _searchCtrl,
                   onSearchChanged: (_) => _applyFilters(),
@@ -413,8 +420,8 @@ class _CertificatesCenterScreenState
                             return const SizedBox.shrink();
                           }
                           return RowActionsPill(
-                            onEdit: () => _openEditDialog(item),
-                            onDelete: () => _deleteRecord(item),
+                            onEdit: canEdit ? () => _openEditDialog(item) : null,
+                            onDelete: canDelete ? () => _deleteRecord(item) : null,
                           );
                         },
                       ),

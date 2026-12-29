@@ -4,6 +4,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/master_data_export_service.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/incoterm_model.dart';
 import '../providers/incoterms_provider.dart';
 import 'incoterm_edit_dialog.dart';
@@ -79,6 +80,9 @@ class IncotermsDataTable extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canEdit = perms?.can('master_data.edit') ?? false;
+    final canDelete = perms?.can('master_data.delete') ?? false;
 
     return SelectionArea(
       child: Container(
@@ -173,27 +177,29 @@ class IncotermsDataTable extends ConsumerWidget {
                                 ),
                                 RowActionsPill(
                                   onView: () => IncotermEditDialog.show(context, incoterm: i),
-                                  onEdit: () => IncotermEditDialog.show(context, incoterm: i),
+                                  onEdit: canEdit ? () => IncotermEditDialog.show(context, incoterm: i) : null,
                                   onPrint: () {
                                     final matrix =
                                         ref.read(responsibilityMatrixProvider).value ?? [];
                                     MasterDataExportService.printOrSaveIncotermPdf(i, matrix);
                                   },
                                   printTooltip: l10n.exportIncotermsPdfBtn,
-                                  onDelete: () async {
-                                    final confirm = await AppConfirmDialog.showToggleActive(
-                                      context,
-                                      isCurrentlyActive: i.isActive,
-                                      message: i.isActive
-                                          ? l10n.confirmDeactivateIncoterm(i.incotermCode)
-                                          : l10n.confirmActivateIncoterm(i.incotermCode),
-                                    );
-                                    if (confirm == true) {
-                                      await ref
-                                          .read(incotermsProvider.notifier)
-                                          .toggleActive(i.incotermId, i.isActive);
-                                    }
-                                  },
+                                  onDelete: canDelete
+                                      ? () async {
+                                          final confirm = await AppConfirmDialog.showToggleActive(
+                                            context,
+                                            isCurrentlyActive: i.isActive,
+                                            message: i.isActive
+                                                ? l10n.confirmDeactivateIncoterm(i.incotermCode)
+                                                : l10n.confirmActivateIncoterm(i.incotermCode),
+                                          );
+                                          if (confirm == true) {
+                                            await ref
+                                                .read(incotermsProvider.notifier)
+                                                .toggleActive(i.incotermId, i.isActive);
+                                          }
+                                        }
+                                      : null,
                                   deleteTooltip: i.isActive
                                       ? l10n.deactivateIncotermTooltip
                                       : l10n.activateIncotermTooltip,

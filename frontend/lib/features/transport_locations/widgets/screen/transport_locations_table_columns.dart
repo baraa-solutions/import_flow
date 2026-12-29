@@ -172,6 +172,7 @@ class TransportLocationsTableColumns {
         icon: Icons.edit_outlined,
         label: (l) => l.editLocationDialogTitle(item.unLocode),
         color: AppTheme.cobalt,
+        permission: 'master_data.edit',
         run: (_) => onEdit(item),
       ),
       RowAction<TransportLocationModel>(
@@ -185,6 +186,7 @@ class TransportLocationsTableColumns {
         icon: Icons.power_settings_new_rounded,
         label: (l) => item.isActive ? l.deactivateLocationTooltip : l.activateLocationTooltip,
         color: AppTheme.crimson,
+        permission: 'master_data.delete',
         isDestructive: true,
         run: (_) async {
           final confirm = await AppConfirmDialog.showToggleActive(

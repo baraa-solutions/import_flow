@@ -13,6 +13,7 @@ import 'package:frontend/core/widgets/enterprise_data_table/enterprise_data_tabl
 import 'package:frontend/core/widgets/page_header.dart';
 import 'package:frontend/core/widgets/row_actions_pill.dart';
 import 'package:frontend/core/widgets/searchable_dropdown_field.dart';
+import 'package:frontend/features/auth/providers/current_permissions_provider.dart';
 import 'package:frontend/features/customs_tariff/models/customs_tariff_model.dart';
 import 'package:frontend/features/customs_tariff/providers/customs_tariff_provider.dart';
 import 'package:frontend/features/master_items/models/item_supplier_catalog_model.dart';
@@ -30,7 +31,10 @@ Widget _buildTestWrapper({
   List<Override> overrides = const [],
 }) {
   return ProviderScope(
-    overrides: overrides,
+    overrides: [
+      currentPermissionsProvider.overrideWith((_) async => const PermissionSet({'*'})),
+      ...overrides,
+    ],
     child: MaterialApp(
       locale: const Locale('ar'),
       localizationsDelegates: AppLocales.localizationsDelegates,

@@ -222,6 +222,7 @@ class MasterDataActionHelper {
   static List<PopupMenuEntry<String>> buildStandardMoreActionItems({
     required BuildContext context,
     bool includeTsv = true,
+    bool includeImport = true,
   }) {
     final l = context.l10n;
 
@@ -281,16 +282,17 @@ class MasterDataActionHelper {
           ],
         ),
       ),
-      PopupMenuItem(
-        value: 'import_excel',
-        child: Row(
-          children: [
-            const Icon(Icons.upload_file, color: Colors.blueGrey, size: 16),
-            const SizedBox(width: 8),
-            Text(l.importExcel, style: const TextStyle(fontSize: 12.5)),
-          ],
+      if (includeImport)
+        PopupMenuItem(
+          value: 'import_excel',
+          child: Row(
+            children: [
+              const Icon(Icons.upload_file, color: Colors.blueGrey, size: 16),
+              const SizedBox(width: 8),
+              Text(l.importExcel, style: const TextStyle(fontSize: 12.5)),
+            ],
+          ),
         ),
-      ),
     ];
   }
 

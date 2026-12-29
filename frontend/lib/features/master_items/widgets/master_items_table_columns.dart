@@ -152,7 +152,8 @@ class MasterItemsTableHelper {
 
   static List<EnterpriseColumn<MasterItemModel>> buildColumns({
     required BuildContext context,
-    required void Function(MasterItemModel item) onDelete,
+    bool canEdit = true,
+    void Function(MasterItemModel item)? onDelete,
   }) {
     return [
       EnterpriseColumn<MasterItemModel>(
@@ -344,8 +345,8 @@ class MasterItemsTableHelper {
         isLocked: true,
         cellBuilder: (context, item, index) {
           return RowActionsPill(
-            onEdit: () => MasterItemFormDialog.show(context, itemToEdit: item),
-            onDelete: () => onDelete(item),
+            onEdit: canEdit ? () => MasterItemFormDialog.show(context, itemToEdit: item) : null,
+            onDelete: onDelete != null ? () => onDelete(item) : null,
             editTooltip: 'تعديل بيانات الصنف',
             deleteTooltip: 'تعطيل الصنف من الكتالوج',
           );

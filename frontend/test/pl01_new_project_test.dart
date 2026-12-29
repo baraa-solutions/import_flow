@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/locale_provider.dart';
+import 'package:frontend/features/auth/providers/current_permissions_provider.dart';
 import 'package:frontend/features/import_companies/models/import_company_model.dart';
 import 'package:frontend/features/import_companies/providers/import_companies_provider.dart';
 import 'package:frontend/features/incoterms/models/incoterm_model.dart';
@@ -206,6 +207,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            currentPermissionsProvider.overrideWith((_) async => const PermissionSet({'*'})),
             localeProvider.overrideWith((ref) {
               final n = LocaleNotifier();
               n.setLocale(const Locale('ar'));

@@ -19,7 +19,8 @@ class ProjectsActionsBar extends ConsumerWidget {
   final List<String> statuses;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<String> onStatusChanged;
-  final VoidCallback onCreateProject;
+  final VoidCallback? onCreateProject;
+  final bool canImport;
   final VoidCallback onRefresh;
   final VoidCallback onExportTsv;
 
@@ -31,7 +32,8 @@ class ProjectsActionsBar extends ConsumerWidget {
     required this.statuses,
     required this.onSearchChanged,
     required this.onStatusChanged,
-    required this.onCreateProject,
+    this.onCreateProject,
+    this.canImport = true,
     required this.onRefresh,
     required this.onExportTsv,
   });
@@ -44,17 +46,19 @@ class ProjectsActionsBar extends ConsumerWidget {
 
     return ActionToolbar(
       primaryActions: [
-        AppButton(
-          label: l10n.createNewProjectBtn,
-          icon: Icons.add,
-          variant: AppButtonVariant.primary,
-          size: AppButtonSize.medium,
-          onPressed: onCreateProject,
-        ),
+        if (onCreateProject != null)
+          AppButton(
+            label: l10n.createNewProjectBtn,
+            icon: Icons.add,
+            variant: AppButtonVariant.primary,
+            size: AppButtonSize.medium,
+            onPressed: onCreateProject,
+          ),
       ],
       moreActionItems: MasterDataActionHelper.buildStandardMoreActionItems(
         context: context,
         includeTsv: hasProjects,
+        includeImport: canImport,
       ),
       onMoreActionSelected: (val) => MasterDataActionHelper.handleStandardAction(
         context: context,

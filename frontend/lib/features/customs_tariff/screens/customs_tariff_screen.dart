@@ -6,6 +6,7 @@ import '../../../core/services/master_data_export_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../providers/customs_tariff_provider.dart';
 import '../widgets/duty_calculator_dialog.dart';
 import '../widgets/nafeza_details_dialog.dart';
@@ -58,6 +59,8 @@ class _CustomsTariffScreenState extends ConsumerState<CustomsTariffScreen> {
     final tariffsAsync = ref.watch(customsTariffProvider);
     final showInactive = ref.watch(showInactiveCustomsTariffsProvider);
     final validityFilter = ref.watch(customsTariffValidityFilterProvider);
+    final canEdit =
+        ref.watch(currentPermissionsProvider).valueOrNull?.can('customs_tariff.edit') ?? false;
     final density = ref.watch(displayDensityProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -122,6 +125,7 @@ class _CustomsTariffScreenState extends ConsumerState<CustomsTariffScreen> {
                       showInactive: showInactive,
                       validityFilter: validityFilter,
                       hasTariffs: (tariffsAsync.valueOrNull ?? []).isNotEmpty,
+                      canEdit: canEdit,
                       onAddManual: () => showTariffDialog(context, ref, initialModeIndex: 1),
                       onSmartNafeza: () => showTariffDialog(context, ref, initialModeIndex: 0),
                       onDutyCalculator: () => showDutyCalculatorDialog(context, ref),
@@ -196,7 +200,7 @@ class _CustomsTariffScreenState extends ConsumerState<CustomsTariffScreen> {
                           return CustomsTariffTable(
                             tariffs: filteredTariffs,
                             onViewDetails: (t) => showNafezaDetailsDialog(context, ref, t),
-                            onEdit: (t) => showTariffDialog(context, ref, tariff: t),
+                            onEdit: canEdit ? (t) => showTariffDialog(context, ref, tariff: t) : null,
                             onPrint: (t) async {
                               final agreements = await ref
                                   .read(customsTariffProvider.notifier)
@@ -205,23 +209,25 @@ class _CustomsTariffScreenState extends ConsumerState<CustomsTariffScreen> {
                                 await MasterDataExportService.printOrSaveTariffPdf(t, agreements);
                               }
                             },
-                            onToggleActive: (t) async {
-                              final isActive = t.isActive;
-                              final confirm = await AppConfirmDialog.showToggleActive(
-                                context,
-                                isCurrentlyActive: isActive,
-                                message: isActive
-                                    ? l10n.confirmDeactivateTariff(t.hsCode)
-                                    : l10n.confirmActivateTariff(t.hsCode),
-                                confirmLabel: isActive ? l10n.deactivateBtn : l10n.activateBtn,
-                                cancelLabel: l10n.cancel,
-                              );
-                              if (confirm == true) {
-                                await ref
-                                    .read(customsTariffProvider.notifier)
-                                    .toggleActive(t.tariffId, t.isActive);
-                              }
-                            },
+                            onToggleActive: canEdit
+                                ? (t) async {
+                                    final isActive = t.isActive;
+                                    final confirm = await AppConfirmDialog.showToggleActive(
+                                      context,
+                                      isCurrentlyActive: isActive,
+                                      message: isActive
+                                          ? l10n.confirmDeactivateTariff(t.hsCode)
+                                          : l10n.confirmActivateTariff(t.hsCode),
+                                      confirmLabel: isActive ? l10n.deactivateBtn : l10n.activateBtn,
+                                      cancelLabel: l10n.cancel,
+                                    );
+                                    if (confirm == true) {
+                                      await ref
+                                          .read(customsTariffProvider.notifier)
+                                          .toggleActive(t.tariffId, t.isActive);
+                                    }
+                                  }
+                                : null,
                           );
                         },
                       ),

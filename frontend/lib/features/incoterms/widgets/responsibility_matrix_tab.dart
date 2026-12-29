@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/incoterm_model.dart';
 import '../providers/incoterms_provider.dart';
 
@@ -244,6 +245,8 @@ class _ResponsibilityMatrixTabState extends ConsumerState<ResponsibilityMatrixTa
 
   Widget _buildMatrixTable(List<IncotermResponsibilityModel> matrix) {
     final l10n = context.l10n;
+    final canEdit =
+        ref.watch(currentPermissionsProvider).valueOrNull?.can('master_data.edit') ?? false;
 
     return Container(
       decoration: BoxDecoration(
@@ -341,11 +344,12 @@ class _ResponsibilityMatrixTabState extends ConsumerState<ResponsibilityMatrixTa
                                   ),
                                 ),
                               ),
-                              IconButton(
-                                icon: const Icon(Icons.edit, color: AppTheme.cobalt, size: 20),
-                                tooltip: l10n.editResponsibilityTooltip,
-                                onPressed: () => _showEditResponsibilityDialog(context, ref, r),
-                              ),
+                              if (canEdit)
+                                IconButton(
+                                  icon: const Icon(Icons.edit, color: AppTheme.cobalt, size: 20),
+                                  tooltip: l10n.editResponsibilityTooltip,
+                                  onPressed: () => _showEditResponsibilityDialog(context, ref, r),
+                                ),
                             ],
                           ),
                         ),

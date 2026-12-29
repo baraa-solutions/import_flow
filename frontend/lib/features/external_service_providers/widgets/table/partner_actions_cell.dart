@@ -55,7 +55,7 @@ String buildPartnerSummary(BuildContext context, PartnerModel p) {
 
 class PartnerActionsCell extends StatelessWidget {
   final PartnerModel partner;
-  final void Function(PartnerModel) onEdit;
+  final void Function(PartnerModel)? onEdit;
   final void Function(PartnerModel)? onView;
   final void Function(PartnerModel)? onStatementOfAccount;
   final void Function(PartnerModel)? onScorecard;
@@ -65,7 +65,7 @@ class PartnerActionsCell extends StatelessWidget {
   const PartnerActionsCell({
     super.key,
     required this.partner,
-    required this.onEdit,
+    this.onEdit,
     this.onView,
     this.onStatementOfAccount,
     this.onScorecard,
@@ -151,7 +151,7 @@ class PartnerActionsCell extends StatelessWidget {
           ),
           RowActionsPill(
             onView: onView != null ? () => onView!(partner) : null,
-            onEdit: () => onEdit(partner),
+            onEdit: onEdit != null ? () => onEdit!(partner) : null,
             onPrint: onPrint != null ? () => onPrint!(partner) : null,
             onDelete: onToggleActive != null ? () => onToggleActive!(partner) : null,
             deleteTooltip: isActive ? l10n.deactivatePartnerTooltip : l10n.activatePartnerTooltip,

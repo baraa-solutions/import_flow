@@ -10,9 +10,9 @@ import 'suppliers_filter_toolbar.dart';
 class SuppliersDataTable extends StatelessWidget {
   final List<SupplierModel> suppliers;
   final void Function(SupplierModel supplier) onView;
-  final void Function(SupplierModel supplier) onEdit;
+  final void Function(SupplierModel supplier)? onEdit;
   final void Function(SupplierModel supplier) onPrint;
-  final void Function(SupplierModel supplier) onToggleActive;
+  final void Function(SupplierModel supplier)? onToggleActive;
   final void Function(SupplierModel supplier) onHistory;
   final void Function(SupplierModel supplier)? onRouteIntelligence;
   final void Function(SupplierModel supplier)? onScorecard;
@@ -23,9 +23,9 @@ class SuppliersDataTable extends StatelessWidget {
     super.key,
     required this.suppliers,
     required this.onView,
-    required this.onEdit,
+    this.onEdit,
     required this.onPrint,
-    required this.onToggleActive,
+    this.onToggleActive,
     required this.onHistory,
     this.onRouteIntelligence,
     this.onScorecard,
@@ -89,10 +89,10 @@ class SuppliersDataTable extends StatelessWidget {
           globalPosition: details.globalPosition,
           codeToCopy: supplier.supplierCode,
           onView: () => onView(supplier),
-          onEdit: () => onEdit(supplier),
+          onEdit: onEdit != null ? () => onEdit!(supplier) : null,
           onHistory: () => onHistory(supplier),
           isActive: isActive,
-          onToggleActive: () => onToggleActive(supplier),
+          onToggleActive: onToggleActive != null ? () => onToggleActive!(supplier) : null,
         );
       },
       child: Opacity(
@@ -104,9 +104,9 @@ class SuppliersDataTable extends StatelessWidget {
               // Standard 4-Action Row Pill: View, Edit, Print, Delete
               RowActionsPill(
                 onView: () => onView(supplier),
-                onEdit: () => onEdit(supplier),
+                onEdit: onEdit != null ? () => onEdit!(supplier) : null,
                 onPrint: () => onPrint(supplier),
-                onDelete: () => onToggleActive(supplier),
+                onDelete: onToggleActive != null ? () => onToggleActive!(supplier) : null,
                 deleteTooltip: isActive ? l10n.deactivateSupplierTooltip : l10n.activateSupplierTooltip,
               ),
               const SizedBox(width: 4),

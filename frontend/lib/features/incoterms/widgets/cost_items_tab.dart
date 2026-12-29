@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/incoterm_model.dart';
 import '../providers/incoterms_provider.dart';
 
@@ -223,6 +224,9 @@ class CostItemsTab extends ConsumerWidget {
 
   Widget _buildCostItemTable(BuildContext context, WidgetRef ref, List<CostItemModel> items) {
     final l10n = context.l10n;
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canEdit = perms?.can('master_data.edit') ?? false;
+    final canDelete = perms?.can('master_data.delete') ?? false;
 
     return Container(
       decoration: BoxDecoration(
@@ -315,7 +319,7 @@ class CostItemsTab extends ConsumerWidget {
                               ),
                               RowActionsPill(
                                 onView: () => showCostItemDialog(context, ref, item: item),
-                                onEdit: () => showCostItemDialog(context, ref, item: item),
+                                onEdit: canEdit ? () => showCostItemDialog(context, ref, item: item) : null,
                                 onPrint: () {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     AppTheme.snackBar(
@@ -325,18 +329,20 @@ class CostItemsTab extends ConsumerWidget {
                                     ),
                                   );
                                 },
-                                onDelete: () async {
-                                  final confirm = await AppConfirmDialog.showToggleActive(
-                                    context,
-                                    isCurrentlyActive: item.isActive,
-                                    message: item.isActive
-                                        ? l10n.confirmDeactivateCostItem(item.costItemName)
-                                        : l10n.confirmActivateCostItem(item.costItemName),
-                                  );
-                                  if (confirm) {
-                                    ref.read(costItemsProvider.notifier).toggleActive(item.costItemId, item.isActive);
-                                  }
-                                },
+                                onDelete: canDelete
+                                    ? () async {
+                                        final confirm = await AppConfirmDialog.showToggleActive(
+                                          context,
+                                          isCurrentlyActive: item.isActive,
+                                          message: item.isActive
+                                              ? l10n.confirmDeactivateCostItem(item.costItemName)
+                                              : l10n.confirmActivateCostItem(item.costItemName),
+                                        );
+                                        if (confirm) {
+                                          ref.read(costItemsProvider.notifier).toggleActive(item.costItemId, item.isActive);
+                                        }
+                                      }
+                                    : null,
                                 deleteTooltip: item.isActive ? l10n.deactivateCostItemTooltip : l10n.activateCostItemTooltip,
                               ),
                             ],

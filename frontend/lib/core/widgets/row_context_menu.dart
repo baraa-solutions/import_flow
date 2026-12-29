@@ -213,10 +213,10 @@ class RowContextMenuHelper {
     required Offset globalPosition,
     required String codeToCopy,
     VoidCallback? onView,
-    required VoidCallback onEdit,
+    VoidCallback? onEdit,
     required VoidCallback onHistory,
     required bool isActive,
-    required VoidCallback onToggleActive,
+    VoidCallback? onToggleActive,
   }) {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final l = context.l10n;
@@ -246,21 +246,22 @@ class RowContextMenuHelper {
               ],
             ),
           ),
-        PopupMenuItem<String>(
-          value: 'edit',
-          child: Row(
-            children: [
-              const Icon(Icons.edit, size: 18, color: AppTheme.cobalt),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  l.editRecord,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.charcoal),
+        if (onEdit != null)
+          PopupMenuItem<String>(
+            value: 'edit',
+            child: Row(
+              children: [
+                const Icon(Icons.edit, size: 18, color: AppTheme.cobalt),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    l.editRecord,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.charcoal),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         PopupMenuItem<String>(
           value: 'history',
           child: Row(
@@ -291,30 +292,32 @@ class RowContextMenuHelper {
             ],
           ),
         ),
-        const PopupMenuDivider(),
-        PopupMenuItem<String>(
-          value: 'toggle',
-          child: Row(
-            children: [
-              Icon(
-                isActive ? Icons.block : Icons.restore,
-                size: 18,
-                color: isActive ? AppTheme.crimson : AppTheme.emerald,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  isActive ? l.deactivateRecord : l.restoreRecord,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: isActive ? AppTheme.crimson : AppTheme.emerald,
+        if (onToggleActive != null) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem<String>(
+            value: 'toggle',
+            child: Row(
+              children: [
+                Icon(
+                  isActive ? Icons.block : Icons.restore,
+                  size: 18,
+                  color: isActive ? AppTheme.crimson : AppTheme.emerald,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    isActive ? l.deactivateRecord : l.restoreRecord,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isActive ? AppTheme.crimson : AppTheme.emerald,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     ).then((value) {
       if (value == null || !context.mounted) return;
@@ -323,7 +326,7 @@ class RowContextMenuHelper {
           onView?.call();
           break;
         case 'edit':
-          onEdit();
+          onEdit?.call();
           break;
         case 'history':
           onHistory();
@@ -332,7 +335,7 @@ class RowContextMenuHelper {
           CopyHelper.copy(context, codeToCopy);
           break;
         case 'toggle':
-          onToggleActive();
+          onToggleActive?.call();
           break;
       }
     });

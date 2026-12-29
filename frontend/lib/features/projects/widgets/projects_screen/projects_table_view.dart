@@ -11,8 +11,8 @@ import 'projects_helpers.dart';
 class ProjectsTableView extends StatelessWidget {
   final AsyncValue<List<ProjectModel>> projectsAsync;
   final void Function(ProjectModel project) onView;
-  final void Function(ProjectModel project) onEdit;
-  final void Function(ProjectModel project) onToggleActive;
+  final void Function(ProjectModel project)? onEdit;
+  final void Function(ProjectModel project)? onToggleActive;
   final void Function(ProjectModel project) onCopySummary;
   final VoidCallback onRetry;
 
@@ -20,8 +20,8 @@ class ProjectsTableView extends StatelessWidget {
     super.key,
     required this.projectsAsync,
     required this.onView,
-    required this.onEdit,
-    required this.onToggleActive,
+    this.onEdit,
+    this.onToggleActive,
     required this.onCopySummary,
     required this.onRetry,
   });
@@ -135,10 +135,10 @@ class ProjectsTableView extends StatelessWidget {
                               rowSummary: rowSummary,
                               child: RowActionsPill(
                                 onView: () => onView(p),
-                                onEdit: () => onEdit(p),
+                                onEdit: onEdit != null ? () => onEdit!(p) : null,
                                 onPrint: () => onCopySummary(p),
                                 printTooltip: l10n.projectCopySummaryBtn,
-                                onDelete: () => onToggleActive(p),
+                                onDelete: onToggleActive != null ? () => onToggleActive!(p) : null,
                                 deleteTooltip: isActive
                                     ? l10n.deactivateProjectTooltip
                                     : l10n.activateProjectTooltip,

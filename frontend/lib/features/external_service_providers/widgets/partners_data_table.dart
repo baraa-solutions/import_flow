@@ -11,7 +11,7 @@ import 'table/partner_registration_badges_cell.dart';
 /// جدول بيانات الشركاء ومقدمي الخدمات الموحد
 class PartnersDataTable extends StatelessWidget {
   final List<PartnerModel> partners;
-  final void Function(PartnerModel partner) onEdit;
+  final void Function(PartnerModel partner)? onEdit;
   final void Function(PartnerModel partner)? onView;
   final void Function(PartnerModel partner)? onStatementOfAccount;
   final void Function(PartnerModel partner)? onScorecard;
@@ -21,7 +21,7 @@ class PartnersDataTable extends StatelessWidget {
   const PartnersDataTable({
     super.key,
     required this.partners,
-    required this.onEdit,
+    this.onEdit,
     this.onView,
     this.onStatementOfAccount,
     this.onScorecard,
