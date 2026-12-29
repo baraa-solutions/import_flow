@@ -7,6 +7,7 @@ import '../../../core/services/master_data_export_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../audit_logs/widgets/row_history_dialog.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/import_company_model.dart';
 import '../providers/import_companies_provider.dart';
 import '../widgets/import_companies_data_table.dart';
@@ -125,6 +126,10 @@ class _ImportCompaniesScreenState extends ConsumerState<ImportCompaniesScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final companiesAsync = ref.watch(importCompaniesProvider);
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canCreate = perms?.can('master_data.create') ?? false;
+    final canEdit = perms?.can('master_data.edit') ?? false;
+    final canDelete = perms?.can('master_data.delete') ?? false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -151,11 +156,14 @@ class _ImportCompaniesScreenState extends ConsumerState<ImportCompaniesScreen> {
                     _searchQuery = val.toLowerCase();
                   });
                 },
-                onAddCompany: () => ImportCompanyFormDialog.show(context),
-                onExtractAi: () => UniversalEntityExtractorDialog.showImporterExtractor(
-                  context,
-                  onSaved: () => ref.read(importCompaniesProvider.notifier).fetchCompanies(),
-                ),
+                onAddCompany: canCreate ? () => ImportCompanyFormDialog.show(context) : null,
+                onExtractAi: (canCreate || canEdit)
+                    ? () => UniversalEntityExtractorDialog.showImporterExtractor(
+                          context,
+                          onSaved: () => ref.read(importCompaniesProvider.notifier).fetchCompanies(),
+                        )
+                    : null,
+                canImport: canEdit,
                 onCopyTsv: () {
                   final list = companiesAsync.valueOrNull;
                   if (list != null && list.isNotEmpty) {
@@ -206,11 +214,11 @@ class _ImportCompaniesScreenState extends ConsumerState<ImportCompaniesScreen> {
                       onView: (c) => ImportCompanyDetailsDialog.show(
                         context,
                         c,
-                        onEdit: () => ImportCompanyFormDialog.show(context, c),
+                        onEdit: canEdit ? () => ImportCompanyFormDialog.show(context, c) : null,
                       ),
-                      onEdit: (c) => ImportCompanyFormDialog.show(context, c),
+                      onEdit: canEdit ? (c) => ImportCompanyFormDialog.show(context, c) : null,
                       onPrint: _handlePrint,
-                      onToggleActive: _handleToggleActive,
+                      onToggleActive: canDelete ? _handleToggleActive : null,
                       onHistory: (c) {
                         RowHistoryDialog.show(
                           context,

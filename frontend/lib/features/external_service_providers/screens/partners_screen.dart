@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../../core/export/widgets/export_language_dialog.dart';
 import '../../../core/services/master_data_export_service.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/partner_model.dart';
 import '../providers/partners_provider.dart';
 import '../widgets/partner_details_dialog.dart';
@@ -130,6 +131,10 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
     final l10n = context.l10n;
     final partnersAsync = ref.watch(partnersProvider);
     final selectedCategory = ref.watch(selectedPartnerCategoryProvider);
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canCreate = perms?.can('master_data.create') ?? false;
+    final canEdit = perms?.can('master_data.edit') ?? false;
+    final canDelete = perms?.can('master_data.delete') ?? false;
     final partnerList = partnersAsync.asData?.value ?? [];
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -157,8 +162,11 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
                     _searchQuery = v.toLowerCase();
                   });
                 },
-                onAddPartner: () => PartnerRegistrationDialog.show(context),
-                onExtractAi: () => _openExtractorForCategory(context, selectedCategory),
+                onAddPartner: canCreate ? () => PartnerRegistrationDialog.show(context) : null,
+                onExtractAi: (canCreate || canEdit)
+                    ? () => _openExtractorForCategory(context, selectedCategory)
+                    : null,
+                canImport: canEdit,
                 onCopyTsv: () {
                   if (partnerList.isNotEmpty) {
                     PartnersFilterToolbar.copyPartnersTsv(context, partnerList);
@@ -197,9 +205,9 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
                       onView: (partner) => PartnerDetailsDialog.show(
                         context,
                         partner,
-                        onEdit: () => PartnerRegistrationDialog.show(context, partner),
+                        onEdit: canEdit ? () => PartnerRegistrationDialog.show(context, partner) : null,
                       ),
-                      onEdit: (partner) => PartnerRegistrationDialog.show(context, partner),
+                      onEdit: canEdit ? (partner) => PartnerRegistrationDialog.show(context, partner) : null,
                       onStatementOfAccount: (partner) => PartnerStatementOfAccountDialog.show(context, partner),
                       onScorecard: (partner) {
                         if (partner.providerId != null) {
@@ -213,7 +221,7 @@ class _PartnersScreenState extends ConsumerState<PartnersScreen> {
                         }
                       },
                       onPrint: _handlePrint,
-                      onToggleActive: _handleToggleActive,
+                      onToggleActive: canDelete ? _handleToggleActive : null,
                     );
                   },
                 ),

@@ -8,17 +8,17 @@ import 'customs_tariff_export_helper.dart';
 class CustomsTariffTable extends StatelessWidget {
   final List<CustomsTariffModel> tariffs;
   final ValueChanged<CustomsTariffModel> onViewDetails;
-  final ValueChanged<CustomsTariffModel> onEdit;
+  final ValueChanged<CustomsTariffModel>? onEdit;
   final ValueChanged<CustomsTariffModel> onPrint;
-  final ValueChanged<CustomsTariffModel> onToggleActive;
+  final ValueChanged<CustomsTariffModel>? onToggleActive;
 
   const CustomsTariffTable({
     super.key,
     required this.tariffs,
     required this.onViewDetails,
-    required this.onEdit,
+    this.onEdit,
     required this.onPrint,
-    required this.onToggleActive,
+    this.onToggleActive,
   });
 
   static Color getCategoryColor(String? category) {
@@ -239,9 +239,9 @@ class CustomsTariffTable extends StatelessWidget {
                                   ),
                                   RowActionsPill(
                                     onView: () => onViewDetails(tariff),
-                                    onEdit: () => onEdit(tariff),
+                                    onEdit: onEdit != null ? () => onEdit!(tariff) : null,
                                     onPrint: () => onPrint(tariff),
-                                    onDelete: () => onToggleActive(tariff),
+                                    onDelete: onToggleActive != null ? () => onToggleActive!(tariff) : null,
                                     deleteTooltip: tariff.isActive ? l10n.deactivateTariffTooltip : l10n.activateTariffTooltip,
                                   ),
                                 ],

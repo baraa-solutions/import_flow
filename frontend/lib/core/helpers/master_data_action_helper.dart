@@ -221,43 +221,47 @@ class MasterDataActionHelper {
   /// Builds standard PopupMenuItems for ActionToolbar's "More Actions" dropdown.
   static List<PopupMenuEntry<String>> buildStandardMoreActionItems({
     required BuildContext context,
+    bool includeExports = true,
     bool includeTsv = true,
+    bool includeImport = true,
   }) {
     final l = context.l10n;
 
     final isArabic = Directionality.of(context) == TextDirection.rtl;
 
     return [
-      PopupMenuItem(
-        value: 'export_csv',
-        child: Row(
-          children: [
-            const Icon(Icons.description_outlined, color: AppTheme.cobalt, size: 16),
-            const SizedBox(width: 8),
-            Text(isArabic ? 'تصدير ملف (CSV)' : 'Export CSV', style: const TextStyle(fontSize: 12.5)),
-          ],
+      if (includeExports) ...[
+        PopupMenuItem(
+          value: 'export_csv',
+          child: Row(
+            children: [
+              const Icon(Icons.description_outlined, color: AppTheme.cobalt, size: 16),
+              const SizedBox(width: 8),
+              Text(isArabic ? 'تصدير ملف (CSV)' : 'Export CSV', style: const TextStyle(fontSize: 12.5)),
+            ],
+          ),
         ),
-      ),
-      PopupMenuItem(
-        value: 'export_excel',
-        child: Row(
-          children: [
-            const Icon(Icons.table_view_rounded, color: AppTheme.wcagEmerald, size: 16),
-            const SizedBox(width: 8),
-            Text(l.exportExcel, style: const TextStyle(fontSize: 12.5)),
-          ],
+        PopupMenuItem(
+          value: 'export_excel',
+          child: Row(
+            children: [
+              const Icon(Icons.table_view_rounded, color: AppTheme.wcagEmerald, size: 16),
+              const SizedBox(width: 8),
+              Text(l.exportExcel, style: const TextStyle(fontSize: 12.5)),
+            ],
+          ),
         ),
-      ),
-      PopupMenuItem(
-        value: 'export_pdf',
-        child: Row(
-          children: [
-            const Icon(Icons.picture_as_pdf_outlined, color: AppTheme.crimson, size: 16),
-            const SizedBox(width: 8),
-            Text(l.exportPdf, style: const TextStyle(fontSize: 12.5)),
-          ],
+        PopupMenuItem(
+          value: 'export_pdf',
+          child: Row(
+            children: [
+              const Icon(Icons.picture_as_pdf_outlined, color: AppTheme.crimson, size: 16),
+              const SizedBox(width: 8),
+              Text(l.exportPdf, style: const TextStyle(fontSize: 12.5)),
+            ],
+          ),
         ),
-      ),
+      ],
       if (includeTsv) ...[
         PopupMenuItem(
           value: 'copy_tsv',
@@ -281,16 +285,17 @@ class MasterDataActionHelper {
           ],
         ),
       ),
-      PopupMenuItem(
-        value: 'import_excel',
-        child: Row(
-          children: [
-            const Icon(Icons.upload_file, color: Colors.blueGrey, size: 16),
-            const SizedBox(width: 8),
-            Text(l.importExcel, style: const TextStyle(fontSize: 12.5)),
-          ],
+      if (includeImport)
+        PopupMenuItem(
+          value: 'import_excel',
+          child: Row(
+            children: [
+              const Icon(Icons.upload_file, color: Colors.blueGrey, size: 16),
+              const SizedBox(width: 8),
+              Text(l.importExcel, style: const TextStyle(fontSize: 12.5)),
+            ],
+          ),
         ),
-      ),
     ];
   }
 

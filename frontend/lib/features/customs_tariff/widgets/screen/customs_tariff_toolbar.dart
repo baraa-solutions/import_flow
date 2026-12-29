@@ -13,6 +13,7 @@ class CustomsTariffToolbar extends StatelessWidget {
   final bool showInactive;
   final CustomsTariffValidityFilter validityFilter;
   final bool hasTariffs;
+  final bool canEdit;
   final VoidCallback onAddManual;
   final VoidCallback onSmartNafeza;
   final VoidCallback onDutyCalculator;
@@ -30,6 +31,7 @@ class CustomsTariffToolbar extends StatelessWidget {
     required this.showInactive,
     this.validityFilter = CustomsTariffValidityFilter.all,
     required this.hasTariffs,
+    this.canEdit = true,
     required this.onAddManual,
     required this.onSmartNafeza,
     required this.onDutyCalculator,
@@ -48,20 +50,22 @@ class CustomsTariffToolbar extends StatelessWidget {
 
     return ActionToolbar(
       primaryActions: [
-        AppButton(
-          label: l10n.addTariffManualBtn,
-          icon: Icons.add,
-          variant: AppButtonVariant.primary,
-          size: AppButtonSize.small,
-          onPressed: onAddManual,
-        ),
-        AppButton(
-          label: l10n.smartNafezaDiffEngineBtn,
-          icon: Icons.auto_fix_high,
-          variant: AppButtonVariant.warning,
-          size: AppButtonSize.small,
-          onPressed: onSmartNafeza,
-        ),
+        if (canEdit)
+          AppButton(
+            label: l10n.addTariffManualBtn,
+            icon: Icons.add,
+            variant: AppButtonVariant.primary,
+            size: AppButtonSize.small,
+            onPressed: onAddManual,
+          ),
+        if (canEdit)
+          AppButton(
+            label: l10n.smartNafezaDiffEngineBtn,
+            icon: Icons.auto_fix_high,
+            variant: AppButtonVariant.warning,
+            size: AppButtonSize.small,
+            onPressed: onSmartNafeza,
+          ),
         AppButton(
           label: l10n.dutyCalculatorBtn,
           icon: Icons.calculate,
@@ -73,6 +77,7 @@ class CustomsTariffToolbar extends StatelessWidget {
       moreActionItems: MasterDataActionHelper.buildStandardMoreActionItems(
         context: context,
         includeTsv: hasTariffs,
+        includeImport: canEdit,
       ),
       onMoreActionSelected: onMoreActionSelected,
       searchController: searchController,

@@ -4,6 +4,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/master_data_export_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/customs_tariff_model.dart';
 import '../providers/customs_tariff_provider.dart';
 import '../widgets/add_agreement_dialog.dart';
@@ -199,55 +200,65 @@ import 'anti_dumping_hazard_card.dart';
 
                   const SizedBox(height: 16),
                   // Modal Footer Actions
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.emerald,
-                            side: const BorderSide(color: AppTheme.emerald),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
+                  Consumer(
+                    builder: (context, permRef, _) {
+                      final canEdit = permRef
+                              .watch(currentPermissionsProvider)
+                              .valueOrNull
+                              ?.can('customs_tariff.edit') ??
+                          false;
+                      if (!canEdit) return const SizedBox.shrink();
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppTheme.emerald,
+                                side: const BorderSide(color: AppTheme.emerald),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                              icon: const Icon(Icons.verified, size: 18),
+                              label: Text(l10n.verifyTariffBtn),
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                showVerifyTariffDialog(context, ref, tariff);
+                              },
+                            ),
                           ),
-                          icon: const Icon(Icons.verified, size: 18),
-                          label: Text(l10n.verifyTariffBtn),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            showVerifyTariffDialog(context, ref, tariff);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.cobalt,
-                            side: const BorderSide(color: AppTheme.cobalt),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppTheme.cobalt,
+                                side: const BorderSide(color: AppTheme.cobalt),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                              icon: const Icon(Icons.handshake_outlined, size: 18),
+                              label: Text(l10n.addPreferentialAgreementBtn),
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                showAddAgreementDialog(
+                                    context, ref, tariff.hsCode);
+                              },
+                            ),
                           ),
-                          icon: const Icon(Icons.handshake_outlined, size: 18),
-                          label: Text(l10n.addPreferentialAgreementBtn),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            showAddAgreementDialog(
-                                context, ref, tariff.hsCode);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.cobalt,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 12),
-                        ),
-                        icon: const Icon(Icons.edit, size: 18),
-                        label: Text(l10n.editTariffBtn),
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          showTariffDialog(context, ref, tariff: tariff);
-                        },
-                      ),
-                    ],
+                          const SizedBox(width: 8),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.cobalt,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 12),
+                            ),
+                            icon: const Icon(Icons.edit, size: 18),
+                            label: Text(l10n.editTariffBtn),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              showTariffDialog(context, ref, tariff: tariff);
+                            },
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               );

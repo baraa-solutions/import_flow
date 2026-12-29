@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
 import '../../../core/helpers/master_data_action_helper.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../providers/incoterms_provider.dart';
 import '../widgets/cost_items_tab.dart';
 import '../widgets/incoterm_edit_dialog.dart';
@@ -64,6 +65,9 @@ class _IncotermsScreenState extends ConsumerState<IncotermsScreen>
     final showInactiveCostItems = ref.watch(showInactiveCostItemsProvider);
     final incotermsAsync = ref.watch(incotermsProvider);
     final costItemsAsync = ref.watch(costItemsProvider);
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canCreate = perms?.can('master_data.create') ?? false;
+    final canEdit = perms?.can('master_data.edit') ?? false;
 
     return Scaffold(
       backgroundColor: isDark ? AppTheme.darkScaffoldBackground : AppTheme.cloudWhite,
@@ -84,7 +88,8 @@ class _IncotermsScreenState extends ConsumerState<IncotermsScreen>
             children: [
               ActionToolbar(
                 primaryActions: [
-                  if (_tabController.index == 0)
+                  // Backend POST /incoterms requires master_data.edit.
+                  if (_tabController.index == 0 && canEdit)
                     AppButton(
                       label: l10n.addIncotermBtn,
                       variant: AppButtonVariant.primary,
@@ -92,7 +97,7 @@ class _IncotermsScreenState extends ConsumerState<IncotermsScreen>
                       icon: Icons.add,
                       onPressed: () => IncotermEditDialog.show(context),
                     )
-                  else if (_tabController.index == 1)
+                  else if (_tabController.index == 1 && canCreate)
                     AppButton(
                       label: l10n.addCostItemBtn,
                       variant: AppButtonVariant.primary,
@@ -104,6 +109,7 @@ class _IncotermsScreenState extends ConsumerState<IncotermsScreen>
                 moreActionItems: MasterDataActionHelper.buildStandardMoreActionItems(
                   context: context,
                   includeTsv: true,
+                  includeImport: canEdit,
                 ),
                 onMoreActionSelected: (val) => MasterDataActionHelper.handleStandardAction(
                   context: context,

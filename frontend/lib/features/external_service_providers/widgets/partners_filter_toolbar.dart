@@ -12,8 +12,9 @@ import '../providers/partners_provider.dart';
 class PartnersFilterToolbar extends ConsumerWidget {
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
-  final VoidCallback onAddPartner;
-  final VoidCallback onExtractAi;
+  final VoidCallback? onAddPartner;
+  final VoidCallback? onExtractAi;
+  final bool canImport;
   final VoidCallback onCopyTsv;
 
   static const List<String> categories = [
@@ -31,8 +32,9 @@ class PartnersFilterToolbar extends ConsumerWidget {
     super.key,
     required this.searchController,
     required this.onSearchChanged,
-    required this.onAddPartner,
-    required this.onExtractAi,
+    this.onAddPartner,
+    this.onExtractAi,
+    this.canImport = true,
     required this.onCopyTsv,
   });
 
@@ -145,42 +147,45 @@ class PartnersFilterToolbar extends ConsumerWidget {
 
     return ActionToolbar(
       primaryActions: [
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.cobalt,
-            foregroundColor: Colors.white,
-            minimumSize: Size(0, density.buttonHeight),
-            padding: density.buttonPadding,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        if (onAddPartner != null)
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.cobalt,
+              foregroundColor: Colors.white,
+              minimumSize: Size(0, density.buttonHeight),
+              padding: density.buttonPadding,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+            ),
+            icon: Icon(Icons.add, size: density.buttonIconSize),
+            label: Text(
+              l10n.addExternalPartnerBtn,
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
+            ),
+            onPressed: onAddPartner,
           ),
-          icon: Icon(Icons.add, size: density.buttonIconSize),
-          label: Text(
-            l10n.addExternalPartnerBtn,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
+        if (onExtractAi != null)
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.emerald,
+              foregroundColor: Colors.white,
+              minimumSize: Size(0, density.buttonHeight),
+              padding: density.buttonPadding,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+            ),
+            icon: Icon(Icons.auto_awesome_rounded, size: density.buttonIconSize),
+            label: Text(
+              selectedCategory == 'All'
+                  ? l10n.aiCodePartnerBtn
+                  : l10n.aiCodeCategoryPartner(getCategoryLabel(context, selectedCategory)),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
+            ),
+            onPressed: onExtractAi,
           ),
-          onPressed: onAddPartner,
-        ),
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.emerald,
-            foregroundColor: Colors.white,
-            minimumSize: Size(0, density.buttonHeight),
-            padding: density.buttonPadding,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          ),
-          icon: Icon(Icons.auto_awesome_rounded, size: density.buttonIconSize),
-          label: Text(
-            selectedCategory == 'All'
-                ? l10n.aiCodePartnerBtn
-                : l10n.aiCodeCategoryPartner(getCategoryLabel(context, selectedCategory)),
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
-          ),
-          onPressed: onExtractAi,
-        ),
       ],
       moreActionItems: MasterDataActionHelper.buildStandardMoreActionItems(
         context: context,
         includeTsv: partnerList.isNotEmpty,
+        includeImport: canImport,
       ),
       onMoreActionSelected: (val) => MasterDataActionHelper.handleStandardAction(
         context: context,

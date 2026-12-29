@@ -12,8 +12,9 @@ import '../providers/suppliers_provider.dart';
 class SuppliersFilterToolbar extends ConsumerWidget {
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
-  final VoidCallback onAddSupplier;
-  final VoidCallback onExtractAi;
+  final VoidCallback? onAddSupplier;
+  final VoidCallback? onExtractAi;
+  final bool canImport;
   final VoidCallback onCopyTsv;
   final VoidCallback onRefresh;
 
@@ -21,8 +22,9 @@ class SuppliersFilterToolbar extends ConsumerWidget {
     super.key,
     required this.searchController,
     required this.onSearchChanged,
-    required this.onAddSupplier,
-    required this.onExtractAi,
+    this.onAddSupplier,
+    this.onExtractAi,
+    this.canImport = true,
     required this.onCopyTsv,
     required this.onRefresh,
   });
@@ -159,22 +161,25 @@ Global Brand: ${s.hasGlobalBrand ? (s.globalBrandNumber ?? 'Yes') : 'No'} | ISO 
 
     return ActionToolbar(
       primaryActions: [
-        AppButton(
-          label: l10n.addForeignSupplierBtn,
-          icon: Icons.add,
-          variant: AppButtonVariant.primary,
-          onPressed: onAddSupplier,
-        ),
-        AppButton(
-          label: l10n.aiExtractorAndCodingBtn,
-          icon: Icons.auto_awesome_rounded,
-          variant: AppButtonVariant.success,
-          onPressed: onExtractAi,
-        ),
+        if (onAddSupplier != null)
+          AppButton(
+            label: l10n.addForeignSupplierBtn,
+            icon: Icons.add,
+            variant: AppButtonVariant.primary,
+            onPressed: onAddSupplier,
+          ),
+        if (onExtractAi != null)
+          AppButton(
+            label: l10n.aiExtractorAndCodingBtn,
+            icon: Icons.auto_awesome_rounded,
+            variant: AppButtonVariant.success,
+            onPressed: onExtractAi,
+          ),
       ],
       moreActionItems: MasterDataActionHelper.buildStandardMoreActionItems(
         context: context,
         includeTsv: suppliersList.isNotEmpty,
+        includeImport: canImport,
       ),
       onMoreActionSelected: (val) => MasterDataActionHelper.handleStandardAction(
         context: context,

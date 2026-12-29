@@ -10,12 +10,14 @@ import 'master_items_table_columns.dart';
 /// Decomposed component encapsulating the data table and styling.
 class MasterItemsDataTable extends StatelessWidget {
   final List<MasterItemModel> items;
-  final void Function(MasterItemModel item) onDeleteItem;
+  final bool canEdit;
+  final void Function(MasterItemModel item)? onDeleteItem;
 
   const MasterItemsDataTable({
     super.key,
     required this.items,
-    required this.onDeleteItem,
+    this.canEdit = true,
+    this.onDeleteItem,
   });
 
   @override
@@ -36,6 +38,7 @@ class MasterItemsDataTable extends StatelessWidget {
           data: items,
           columns: MasterItemsTableHelper.buildColumns(
             context: context,
+            canEdit: canEdit,
             onDelete: onDeleteItem,
           ),
           isLoading: false,

@@ -7,6 +7,7 @@ import '../../../core/services/master_data_export_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../audit_logs/widgets/row_history_dialog.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/supplier_model.dart';
 import '../providers/suppliers_provider.dart';
 import '../widgets/goeic_verification_dialog.dart';
@@ -122,6 +123,10 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final suppliersAsync = ref.watch(suppliersProvider);
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canCreate = perms?.can('master_data.create') ?? false;
+    final canEdit = perms?.can('master_data.edit') ?? false;
+    final canDelete = perms?.can('master_data.delete') ?? false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -148,11 +153,14 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
                     _searchQuery = val.toLowerCase();
                   });
                 },
-                onAddSupplier: () => SupplierFormDialog.show(context),
-                onExtractAi: () => UniversalEntityExtractorDialog.showSupplierExtractor(
-                  context,
-                  onSaved: () => ref.read(suppliersProvider.notifier).fetchSuppliers(),
-                ),
+                onAddSupplier: canCreate ? () => SupplierFormDialog.show(context) : null,
+                onExtractAi: (canCreate || canEdit)
+                    ? () => UniversalEntityExtractorDialog.showSupplierExtractor(
+                          context,
+                          onSaved: () => ref.read(suppliersProvider.notifier).fetchSuppliers(),
+                        )
+                    : null,
+                canImport: canEdit,
                 onCopyTsv: () {
                   final list = suppliersAsync.valueOrNull;
                   if (list != null && list.isNotEmpty) {
@@ -202,11 +210,11 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
                       onView: (s) => SupplierDetailsDialog.show(
                         context,
                         s,
-                        onEdit: () => SupplierFormDialog.show(context, supplierToEdit: s),
+                        onEdit: canEdit ? () => SupplierFormDialog.show(context, supplierToEdit: s) : null,
                       ),
-                      onEdit: (s) => SupplierFormDialog.show(context, supplierToEdit: s),
+                      onEdit: canEdit ? (s) => SupplierFormDialog.show(context, supplierToEdit: s) : null,
                       onPrint: _handlePrint,
-                      onToggleActive: _handleToggleActive,
+                      onToggleActive: canDelete ? _handleToggleActive : null,
                       onRouteIntelligence: (s) {
                         showRouteIntelligenceDialog(
                           context,

@@ -9,6 +9,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/services/file_save_helper.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/financial_settlement_model.dart';
 import '../providers/financial_settlement_provider.dart';
 import '../widgets/odoo_journal_lines_table.dart';
@@ -166,6 +167,8 @@ class _OdooJournalEntryDialogState extends ConsumerState<OdooJournalEntryDialog>
     final l10n = context.l10n;
     final entry = _journalEntry!;
     final egp = l10n.financialSettlementCurrencyEgp;
+    final canExport =
+        ref.watch(currentPermissionsProvider).valueOrNull?.can('reports.export') ?? false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -262,24 +265,26 @@ class _OdooJournalEntryDialogState extends ConsumerState<OdooJournalEntryDialog>
             spacing: 10,
             runSpacing: 8,
             children: [
-              SettlementFit(
-                child: AppButton(
-                  label: l10n.odooJournalExportCsvBtn,
-                  icon: Icons.file_download,
-                  variant: AppButtonVariant.primary,
-                  isLoading: _isExporting,
-                  onPressed: _isExporting ? null : () => _downloadOdooCsv(entry.settlementId),
+              if (canExport)
+                SettlementFit(
+                  child: AppButton(
+                    label: l10n.odooJournalExportCsvBtn,
+                    icon: Icons.file_download,
+                    variant: AppButtonVariant.primary,
+                    isLoading: _isExporting,
+                    onPressed: _isExporting ? null : () => _downloadOdooCsv(entry.settlementId),
+                  ),
                 ),
-              ),
-              SettlementFit(
-                child: AppButton(
-                  label: l10n.odooJournalExportExcelBtn,
-                  icon: Icons.table_view,
-                  variant: AppButtonVariant.success,
-                  isLoading: _isExporting,
-                  onPressed: _isExporting ? null : () => _downloadOdooExcel(entry.settlementId),
+              if (canExport)
+                SettlementFit(
+                  child: AppButton(
+                    label: l10n.odooJournalExportExcelBtn,
+                    icon: Icons.table_view,
+                    variant: AppButtonVariant.success,
+                    isLoading: _isExporting,
+                    onPressed: _isExporting ? null : () => _downloadOdooExcel(entry.settlementId),
+                  ),
                 ),
-              ),
               SettlementFit(
                 child: AppButton(
                   label: l10n.odooJournalCopyTsvBtn,

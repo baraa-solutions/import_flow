@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/incoterm_model.dart';
 import '../providers/incoterms_provider.dart';
 
@@ -57,7 +58,12 @@ class CostItemsTab extends ConsumerWidget {
     CopyHelper.copy(context, tsv, customMessage: l10n.costItemsExportTsvSuccess);
   }
 
-  static void showCostItemDialog(BuildContext context, WidgetRef ref, {CostItemModel? item}) {
+  static void showCostItemDialog(
+    BuildContext context,
+    WidgetRef ref, {
+    CostItemModel? item,
+    bool readOnly = false,
+  }) {
     final l10n = context.l10n;
     final codeCtrl = TextEditingController(text: item?.costItemCode ?? '');
     final nameCtrl = TextEditingController(text: item?.costItemName ?? '');
@@ -68,115 +74,129 @@ class CostItemsTab extends ConsumerWidget {
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => SelectionArea(
-          child: AlertDialog(
-            title: Text(item == null ? l10n.addCostItemDialogTitle : l10n.editCostItemDialogTitle),
-            content: Form(
-              key: formKey,
-              child: SizedBox(
-                width: 420,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextFormField(
-                      controller: codeCtrl,
-                      decoration: InputDecoration(
-                        labelText: l10n.costItemCodeLabel,
-                        suffixIcon: IconButton(
-                          icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt),
-                          tooltip: l10n.incotermsCopyFieldTooltip,
-                          onPressed: () => CopyHelper.copy(context, codeCtrl.text),
+      builder: (ctx) => Consumer(
+        builder: (ctx, permRef, _) {
+          final requiredPerm = item == null ? 'master_data.create' : 'master_data.edit';
+          final canSave = !readOnly &&
+              (permRef.watch(currentPermissionsProvider).valueOrNull?.can(requiredPerm) ?? false);
+          return StatefulBuilder(
+            builder: (ctx, setDialogState) => SelectionArea(
+              child: AlertDialog(
+                title: Text(item == null ? l10n.addCostItemDialogTitle : l10n.editCostItemDialogTitle),
+                content: Form(
+                  key: formKey,
+                  child: SizedBox(
+                    width: 420,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextFormField(
+                          controller: codeCtrl,
+                          readOnly: !canSave,
+                          decoration: InputDecoration(
+                            labelText: l10n.costItemCodeLabel,
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt),
+                              tooltip: l10n.incotermsCopyFieldTooltip,
+                              onPressed: () => CopyHelper.copy(context, codeCtrl.text),
+                            ),
+                          ),
+                          textCapitalization: TextCapitalization.characters,
+                          validator: (v) => (v == null || v.trim().isEmpty) ? l10n.requiredField : null,
                         ),
-                      ),
-                      textCapitalization: TextCapitalization.characters,
-                      validator: (v) => (v == null || v.trim().isEmpty) ? l10n.requiredField : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: nameCtrl,
-                      decoration: InputDecoration(
-                        labelText: l10n.costItemNameLabel,
-                        suffixIcon: IconButton(
-                          icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt),
-                          tooltip: l10n.incotermsCopyFieldTooltip,
-                          onPressed: () => CopyHelper.copy(context, nameCtrl.text),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: nameCtrl,
+                          readOnly: !canSave,
+                          decoration: InputDecoration(
+                            labelText: l10n.costItemNameLabel,
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt),
+                              tooltip: l10n.incotermsCopyFieldTooltip,
+                              onPressed: () => CopyHelper.copy(context, nameCtrl.text),
+                            ),
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty) ? l10n.requiredField : null,
                         ),
-                      ),
-                      validator: (v) => (v == null || v.trim().isEmpty) ? l10n.requiredField : null,
+                        const SizedBox(height: 12),
+                        SearchableDropdownField<String>(
+                          value: selectedCategory,
+                          labelText: l10n.costCategoryLabel,
+                          enabled: canSave,
+                          items: categories
+                              .map((c) => SearchableDropdownItem<String>(value: c, label: getCategoryLabel(l10n, c)))
+                              .toList(),
+                          onChanged: canSave
+                              ? (val) {
+                                  if (val != null) {
+                                    setDialogState(() => selectedCategory = val);
+                                  }
+                                }
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: descCtrl,
+                          readOnly: !canSave,
+                          decoration: InputDecoration(
+                            labelText: l10n.costItemDescriptionLabel,
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt),
+                              tooltip: l10n.incotermsCopyFieldTooltip,
+                              onPressed: () => CopyHelper.copy(context, descCtrl.text),
+                            ),
+                          ),
+                          maxLines: 2,
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    SearchableDropdownField<String>(
-                      value: selectedCategory,
-                      labelText: l10n.costCategoryLabel,
-                      items: categories
-                          .map((c) => SearchableDropdownItem<String>(value: c, label: getCategoryLabel(l10n, c)))
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setDialogState(() => selectedCategory = val);
+                  ),
+                ),
+                actions: [
+                  AppButton(
+                    label: canSave ? l10n.cancel : l10n.closeBtn,
+                    variant: AppButtonVariant.secondary,
+                    size: AppButtonSize.small,
+                    onPressed: isLoading ? null : () => Navigator.pop(ctx),
+                  ),
+                  if (canSave)
+                    AppButton(
+                      label: item == null ? l10n.addCostItemBtn : l10n.save,
+                      variant: AppButtonVariant.primary,
+                      size: AppButtonSize.small,
+                      isLoading: isLoading,
+                      onPressed: () async {
+                        if (!formKey.currentState!.validate()) return;
+                        setDialogState(() => isLoading = true);
+                        final data = {
+                          'cost_item_code': codeCtrl.text.trim().toUpperCase(),
+                          'cost_item_name': nameCtrl.text.trim(),
+                          'cost_category': selectedCategory,
+                          'description': descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
+                        };
+                        String? error;
+                        if (item == null) {
+                          error = await ref.read(costItemsProvider.notifier).createCostItem(data);
+                        } else {
+                          error = await ref.read(costItemsProvider.notifier).updateCostItem(item.costItemId, data);
+                        }
+                        setDialogState(() => isLoading = false);
+                        if (ctx.mounted) {
+                          if (error != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              AppTheme.snackBar(context, error, severity: AppSeverity.danger),
+                            );
+                          } else {
+                            Navigator.pop(ctx);
+                          }
                         }
                       },
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: descCtrl,
-                      decoration: InputDecoration(
-                        labelText: l10n.costItemDescriptionLabel,
-                        suffixIcon: IconButton(
-                          icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.cobalt),
-                          tooltip: l10n.incotermsCopyFieldTooltip,
-                          onPressed: () => CopyHelper.copy(context, descCtrl.text),
-                        ),
-                      ),
-                      maxLines: 2,
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
-            actions: [
-              AppButton(
-                label: l10n.cancel,
-                variant: AppButtonVariant.secondary,
-                size: AppButtonSize.small,
-                onPressed: isLoading ? null : () => Navigator.pop(ctx),
-              ),
-              AppButton(
-                label: item == null ? l10n.addCostItemBtn : l10n.save,
-                variant: AppButtonVariant.primary,
-                size: AppButtonSize.small,
-                isLoading: isLoading,
-                onPressed: () async {
-                  if (!formKey.currentState!.validate()) return;
-                  setDialogState(() => isLoading = true);
-                  final data = {
-                    'cost_item_code': codeCtrl.text.trim().toUpperCase(),
-                    'cost_item_name': nameCtrl.text.trim(),
-                    'cost_category': selectedCategory,
-                    'description': descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
-                  };
-                  String? error;
-                  if (item == null) {
-                    error = await ref.read(costItemsProvider.notifier).createCostItem(data);
-                  } else {
-                    error = await ref.read(costItemsProvider.notifier).updateCostItem(item.costItemId, data);
-                  }
-                  setDialogState(() => isLoading = false);
-                  if (ctx.mounted) {
-                    if (error != null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        AppTheme.snackBar(context, error, severity: AppSeverity.danger),
-                      );
-                    } else {
-                      Navigator.pop(ctx);
-                    }
-                  }
-                },
-              ),
-            ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -223,6 +243,9 @@ class CostItemsTab extends ConsumerWidget {
 
   Widget _buildCostItemTable(BuildContext context, WidgetRef ref, List<CostItemModel> items) {
     final l10n = context.l10n;
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canEdit = perms?.can('master_data.edit') ?? false;
+    final canDelete = perms?.can('master_data.delete') ?? false;
 
     return Container(
       decoration: BoxDecoration(
@@ -314,8 +337,8 @@ class CostItemsTab extends ConsumerWidget {
                                 ),
                               ),
                               RowActionsPill(
-                                onView: () => showCostItemDialog(context, ref, item: item),
-                                onEdit: () => showCostItemDialog(context, ref, item: item),
+                                onView: () => showCostItemDialog(context, ref, item: item, readOnly: true),
+                                onEdit: canEdit ? () => showCostItemDialog(context, ref, item: item) : null,
                                 onPrint: () {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     AppTheme.snackBar(
@@ -325,18 +348,20 @@ class CostItemsTab extends ConsumerWidget {
                                     ),
                                   );
                                 },
-                                onDelete: () async {
-                                  final confirm = await AppConfirmDialog.showToggleActive(
-                                    context,
-                                    isCurrentlyActive: item.isActive,
-                                    message: item.isActive
-                                        ? l10n.confirmDeactivateCostItem(item.costItemName)
-                                        : l10n.confirmActivateCostItem(item.costItemName),
-                                  );
-                                  if (confirm) {
-                                    ref.read(costItemsProvider.notifier).toggleActive(item.costItemId, item.isActive);
-                                  }
-                                },
+                                onDelete: canDelete
+                                    ? () async {
+                                        final confirm = await AppConfirmDialog.showToggleActive(
+                                          context,
+                                          isCurrentlyActive: item.isActive,
+                                          message: item.isActive
+                                              ? l10n.confirmDeactivateCostItem(item.costItemName)
+                                              : l10n.confirmActivateCostItem(item.costItemName),
+                                        );
+                                        if (confirm) {
+                                          ref.read(costItemsProvider.notifier).toggleActive(item.costItemId, item.isActive);
+                                        }
+                                      }
+                                    : null,
                                 deleteTooltip: item.isActive ? l10n.deactivateCostItemTooltip : l10n.activateCostItemTooltip,
                               ),
                             ],

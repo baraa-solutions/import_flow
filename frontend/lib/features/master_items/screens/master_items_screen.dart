@@ -10,6 +10,7 @@ import '../../../core/widgets/page_header.dart';
 import '../../../core/widgets/states/app_empty_state.dart';
 import '../../../core/widgets/states/app_error_state.dart';
 import '../../../core/widgets/states/app_loading_state.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/master_item_model.dart';
 import '../providers/master_items_provider.dart';
 import '../widgets/master_item_form_dialog.dart';
@@ -66,6 +67,10 @@ class _MasterItemsScreenState extends ConsumerState<MasterItemsScreen> {
   @override
   Widget build(BuildContext context) {
     final masterItemsAsync = ref.watch(masterItemsProvider);
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canCreate = perms?.can('master_data.create') ?? false;
+    final canEdit = perms?.can('master_data.edit') ?? false;
+    final canDelete = perms?.can('master_data.delete') ?? false;
     final l = context.l10n;
     final isArabic = Directionality.of(context) == TextDirection.rtl;
 
@@ -76,14 +81,16 @@ class _MasterItemsScreenState extends ConsumerState<MasterItemsScreen> {
         title: l.masterItemsCatalog,
         subtitle: l.masterItemsCatalogSubtitle,
         actions: [
-          AppButton(
-            label: isArabic ? 'إضافة صنف جديد' : 'Add New Item',
-            icon: Icons.add,
-            variant: AppButtonVariant.primary,
-            size: AppButtonSize.small,
-            onPressed: () => MasterItemFormDialog.show(context),
-          ),
-          const SizedBox(width: 8),
+          if (canCreate) ...[
+            AppButton(
+              label: isArabic ? 'إضافة صنف جديد' : 'Add New Item',
+              icon: Icons.add,
+              variant: AppButtonVariant.primary,
+              size: AppButtonSize.small,
+              onPressed: () => MasterItemFormDialog.show(context),
+            ),
+            const SizedBox(width: 8),
+          ],
           const BackToDashboardButton(),
         ],
       ),
@@ -120,7 +127,8 @@ class _MasterItemsScreenState extends ConsumerState<MasterItemsScreen> {
 
                     return MasterItemsDataTable(
                       items: items,
-                      onDeleteItem: _confirmDeleteItem,
+                      canEdit: canEdit,
+                      onDeleteItem: canDelete ? _confirmDeleteItem : null,
                     );
                   },
                 ),

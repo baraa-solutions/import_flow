@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../../import_companies/providers/import_companies_provider.dart';
 import '../../incoterms/providers/incoterms_provider.dart';
 import '../../suppliers/providers/suppliers_provider.dart';
@@ -91,11 +92,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     ProjectFormDialog.show(context, ref: ref, project: project);
   }
 
-  void _onViewProject(ProjectModel project) {
+  void _onViewProject(ProjectModel project, {required bool canEdit}) {
     ProjectDetailsDialog.show(
       context,
       project,
-      onEdit: () => _onEditProject(project),
+      onEdit: canEdit ? () => _onEditProject(project) : null,
     );
   }
 
@@ -131,6 +132,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   @override
   Widget build(BuildContext context) {
     final projectsAsync = ref.watch(projectsProvider);
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canCreate = perms?.can('master_data.create') ?? false;
+    final canEdit = perms?.can('master_data.edit') ?? false;
+    final canDelete = perms?.can('master_data.delete') ?? false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final projectsList = projectsAsync.valueOrNull ?? const [];
 
@@ -153,7 +158,8 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 statuses: _statuses,
                 onSearchChanged: _onSearchChanged,
                 onStatusChanged: _onStatusChanged,
-                onCreateProject: _onCreateProject,
+                onCreateProject: canCreate ? _onCreateProject : null,
+                canImport: canEdit,
                 onRefresh: _onRefresh,
                 onExportTsv: () => _onExportTsv(projectsList),
               ),
@@ -161,9 +167,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
               Expanded(
                 child: ProjectsTableView(
                   projectsAsync: projectsAsync,
-                  onView: _onViewProject,
-                  onEdit: _onEditProject,
-                  onToggleActive: _onToggleActive,
+                  onView: (p) => _onViewProject(p, canEdit: canEdit),
+                  onEdit: canEdit ? _onEditProject : null,
+                  onToggleActive: canDelete ? _onToggleActive : null,
                   onCopySummary: _onCopySummary,
                   onRetry: _onRefresh,
                 ),

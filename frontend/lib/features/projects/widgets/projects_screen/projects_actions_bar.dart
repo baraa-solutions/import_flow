@@ -7,6 +7,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/density_provider.dart';
 import '../../../../core/widgets/action_toolbar.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
+import '../../../auth/providers/current_permissions_provider.dart';
 import '../../models/project_model.dart';
 import 'projects_filter_bar.dart';
 import 'projects_helpers.dart';
@@ -19,7 +20,8 @@ class ProjectsActionsBar extends ConsumerWidget {
   final List<String> statuses;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<String> onStatusChanged;
-  final VoidCallback onCreateProject;
+  final VoidCallback? onCreateProject;
+  final bool canImport;
   final VoidCallback onRefresh;
   final VoidCallback onExportTsv;
 
@@ -31,7 +33,8 @@ class ProjectsActionsBar extends ConsumerWidget {
     required this.statuses,
     required this.onSearchChanged,
     required this.onStatusChanged,
-    required this.onCreateProject,
+    this.onCreateProject,
+    this.canImport = true,
     required this.onRefresh,
     required this.onExportTsv,
   });
@@ -40,21 +43,26 @@ class ProjectsActionsBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final density = ref.watch(displayDensityProvider);
+    final canViewReports =
+        ref.watch(currentPermissionsProvider).valueOrNull?.can('reports.view') ?? false;
     final hasProjects = projects != null && projects!.isNotEmpty;
 
     return ActionToolbar(
       primaryActions: [
-        AppButton(
-          label: l10n.createNewProjectBtn,
-          icon: Icons.add,
-          variant: AppButtonVariant.primary,
-          size: AppButtonSize.medium,
-          onPressed: onCreateProject,
-        ),
+        if (onCreateProject != null)
+          AppButton(
+            label: l10n.createNewProjectBtn,
+            icon: Icons.add,
+            variant: AppButtonVariant.primary,
+            size: AppButtonSize.medium,
+            onPressed: onCreateProject,
+          ),
       ],
       moreActionItems: MasterDataActionHelper.buildStandardMoreActionItems(
         context: context,
+        includeExports: canViewReports,
         includeTsv: hasProjects,
+        includeImport: canImport,
       ),
       onMoreActionSelected: (val) => MasterDataActionHelper.handleStandardAction(
         context: context,

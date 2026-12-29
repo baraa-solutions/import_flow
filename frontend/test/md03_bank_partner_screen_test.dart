@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/core/widgets/custom_text_field.dart';
+import 'package:frontend/features/auth/providers/current_permissions_provider.dart';
 import 'package:frontend/features/external_service_providers/models/partner_model.dart';
 import 'package:frontend/features/external_service_providers/providers/partners_provider.dart';
 import 'package:frontend/features/external_service_providers/screens/partners_screen.dart';
@@ -26,6 +27,7 @@ void main() {
   Widget createTestWidget() {
     return ProviderScope(
       overrides: [
+        currentPermissionsProvider.overrideWith((_) async => const PermissionSet({'*'})),
         localeProvider.overrideWith((ref) {
           final n = LocaleNotifier();
           n.setLocale(const Locale('ar'));

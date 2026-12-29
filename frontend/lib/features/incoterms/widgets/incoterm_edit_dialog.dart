@@ -4,26 +4,30 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/master_data_export_service.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../models/incoterm_model.dart';
 import '../providers/incoterms_provider.dart';
 
 /// Edit/Create dialog for an Incoterm rule.
 class IncotermEditDialog extends ConsumerStatefulWidget {
   final IncotermModel? incoterm;
+  final bool readOnly;
 
   const IncotermEditDialog({
     super.key,
     this.incoterm,
+    this.readOnly = false,
   });
 
   /// Static helper to display the dialog.
   static Future<void> show(
     BuildContext context, {
     IncotermModel? incoterm,
+    bool readOnly = false,
   }) {
     return showDialog(
       context: context,
-      builder: (ctx) => IncotermEditDialog(incoterm: incoterm),
+      builder: (ctx) => IncotermEditDialog(incoterm: incoterm, readOnly: readOnly),
     );
   }
 
@@ -93,6 +97,8 @@ class _IncotermEditDialogState extends ConsumerState<IncotermEditDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final isEditing = widget.incoterm != null;
+    final canSave = !widget.readOnly &&
+        (ref.watch(currentPermissionsProvider).valueOrNull?.can('master_data.edit') ?? false);
 
     return SelectionArea(
       child: AlertDialog(
@@ -107,6 +113,7 @@ class _IncotermEditDialogState extends ConsumerState<IncotermEditDialog> {
               children: [
                 TextFormField(
                   controller: _codeCtrl,
+                  readOnly: !canSave,
                   decoration: InputDecoration(
                     labelText: l10n.incotermCodeLabel,
                     suffixIcon: IconButton(
@@ -122,6 +129,7 @@ class _IncotermEditDialogState extends ConsumerState<IncotermEditDialog> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _nameCtrl,
+                  readOnly: !canSave,
                   decoration: InputDecoration(
                     labelText: l10n.incotermFullNameLabel,
                     suffixIcon: IconButton(
@@ -136,6 +144,7 @@ class _IncotermEditDialogState extends ConsumerState<IncotermEditDialog> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _versionCtrl,
+                  readOnly: !canSave,
                   decoration: InputDecoration(
                     labelText: l10n.incotermVersionLabel,
                     suffixIcon: IconButton(
@@ -148,6 +157,7 @@ class _IncotermEditDialogState extends ConsumerState<IncotermEditDialog> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _descCtrl,
+                  readOnly: !canSave,
                   decoration: InputDecoration(
                     labelText: l10n.incotermDescriptionLabel,
                     suffixIcon: IconButton(
@@ -197,18 +207,19 @@ class _IncotermEditDialogState extends ConsumerState<IncotermEditDialog> {
         ),
       actions: [
         AppButton(
-          label: l10n.cancel,
+          label: canSave ? l10n.cancel : l10n.closeBtn,
           variant: AppButtonVariant.secondary,
           size: AppButtonSize.small,
           onPressed: _isLoading ? null : () => Navigator.pop(context),
         ),
-        AppButton(
-          label: isEditing ? l10n.save : l10n.addIncotermBtn,
-          variant: AppButtonVariant.primary,
-          size: AppButtonSize.small,
-          isLoading: _isLoading,
-          onPressed: _handleSubmit,
-        ),
+        if (canSave)
+          AppButton(
+            label: isEditing ? l10n.save : l10n.addIncotermBtn,
+            variant: AppButtonVariant.primary,
+            size: AppButtonSize.small,
+            isLoading: _isLoading,
+            onPressed: _handleSubmit,
+          ),
       ],
     ),
     );

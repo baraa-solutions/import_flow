@@ -13,12 +13,14 @@ class CurrenciesExchangeRateTable extends ConsumerWidget {
   final List<CurrencyModel> currencies;
   final void Function(CurrencyModel currency)? onEditCurrency;
   final void Function(CurrencyModel currency)? onViewHistory;
+  final bool canDelete;
 
   const CurrenciesExchangeRateTable({
     super.key,
     required this.currencies,
     this.onEditCurrency,
     this.onViewHistory,
+    this.canDelete = true,
   });
 
   /// Copy a list of currencies as TSV to the clipboard.
@@ -133,9 +135,9 @@ class CurrenciesExchangeRateTable extends ConsumerWidget {
               const SizedBox(width: 4),
               RowActionsPill(
                 onView: () => onViewHistory?.call(c),
-                onEdit: () => onEditCurrency?.call(c),
+                onEdit: onEditCurrency != null ? () => onEditCurrency!(c) : null,
                 onPrint: () => MasterDataExportService.printOrSaveCurrencyPdf(c),
-                onDelete: c.isBaseCurrency
+                onDelete: (c.isBaseCurrency || !canDelete)
                     ? null
                     : () async {
                         final confirm = await AppConfirmDialog.showToggleActive(

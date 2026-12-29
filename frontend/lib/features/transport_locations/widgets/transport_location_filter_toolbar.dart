@@ -15,7 +15,8 @@ class TransportLocationFilterToolbar extends ConsumerWidget {
   final List<String> locationTypes;
   final ValueChanged<String> onTypeChanged;
   final ValueChanged<String> onSearchChanged;
-  final VoidCallback onAddLocation;
+  final VoidCallback? onAddLocation;
+  final bool canImport;
   final VoidCallback onRefresh;
   final VoidCallback onCopyTsv;
   final bool hasData;
@@ -27,7 +28,8 @@ class TransportLocationFilterToolbar extends ConsumerWidget {
     required this.locationTypes,
     required this.onTypeChanged,
     required this.onSearchChanged,
-    required this.onAddLocation,
+    this.onAddLocation,
+    this.canImport = true,
     required this.onRefresh,
     required this.onCopyTsv,
     required this.hasData,
@@ -62,25 +64,27 @@ class TransportLocationFilterToolbar extends ConsumerWidget {
 
     return ActionToolbar(
       primaryActions: [
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.cobalt,
-            foregroundColor: Colors.white,
-            minimumSize: Size(0, density.buttonHeight),
-            padding: density.buttonPadding,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        if (onAddLocation != null)
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.cobalt,
+              foregroundColor: Colors.white,
+              minimumSize: Size(0, density.buttonHeight),
+              padding: density.buttonPadding,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+            ),
+            icon: Icon(Icons.add_location_alt, size: density.buttonIconSize),
+            label: Text(
+              l10n.addTransportLocationBtn,
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
+            ),
+            onPressed: onAddLocation,
           ),
-          icon: Icon(Icons.add_location_alt, size: density.buttonIconSize),
-          label: Text(
-            l10n.addTransportLocationBtn,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: density.buttonFontSize),
-          ),
-          onPressed: onAddLocation,
-        ),
       ],
       moreActionItems: MasterDataActionHelper.buildStandardMoreActionItems(
         context: context,
         includeTsv: hasData,
+        includeImport: canImport,
       ),
       onMoreActionSelected: (val) => MasterDataActionHelper.handleStandardAction(
         context: context,

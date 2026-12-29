@@ -8,6 +8,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/current_permissions_provider.dart';
 import '../../simulation/widgets/what_if_simulator_dialog.dart';
 import '../providers/currencies_provider.dart';
 import '../widgets/currencies_exchange_rate_table.dart';
@@ -192,6 +193,11 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final currenciesAsync = ref.watch(currenciesProvider);
+    final perms = ref.watch(currentPermissionsProvider).valueOrNull;
+    final canCreate = perms?.can('master_data.create') ?? false;
+    final canEdit = perms?.can('master_data.edit') ?? false;
+    final canEditTariff = perms?.can('customs_tariff.edit') ?? false;
+    final canDelete = perms?.can('master_data.delete') ?? false;
     final density = ref.watch(displayDensityProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -202,14 +208,16 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
         title: l10n.currenciesScreenTitle,
         subtitle: l10n.currenciesScreenSubtitle,
         actions: [
-          AppButton(
-            label: l10n.addCurrencyBtn,
-            variant: AppButtonVariant.primary,
-            size: AppButtonSize.small,
-            icon: Icons.add,
-            onPressed: () => CurrencyFormDialog.show(context),
-          ),
-          const SizedBox(width: 8),
+          if (canCreate) ...[
+            AppButton(
+              label: l10n.addCurrencyBtn,
+              variant: AppButtonVariant.primary,
+              size: AppButtonSize.small,
+              icon: Icons.add,
+              onPressed: () => CurrencyFormDialog.show(context),
+            ),
+            const SizedBox(width: 8),
+          ],
           const BackToDashboardButton(),
           const SizedBox(width: 8),
         ],
@@ -222,31 +230,33 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
             children: [
               ActionToolbar(
                 primaryActions: [
-                  AppButton(
-                    label: l10n.syncCbeRatesBtn,
-                    variant: AppButtonVariant.primary,
-                    size: AppButtonSize.small,
-                    icon: Icons.account_balance,
-                    tooltip: l10n.cbeRateSellBasisNote,
-                    isLoading: _isSyncingCbe,
-                    onPressed: _isSyncingCbe ? null : () => _syncCbeExchangeRates(context),
-                  ),
-                  AppButton(
-                    label: l10n.importCbeExcelBtn,
-                    variant: AppButtonVariant.secondary,
-                    size: AppButtonSize.small,
-                    icon: Icons.upload_file,
-                    tooltip: l10n.cbeRateSellBasisNote,
-                    isLoading: _isImportingCbeExcel,
-                    onPressed: _isImportingCbeExcel ? null : () => _importCbeExcel(context),
-                  ),
-                  AppButton(
-                    label: l10n.updateExchangeRatesBtn,
-                    variant: AppButtonVariant.success,
-                    size: AppButtonSize.small,
-                    icon: Icons.rate_review,
-                    onPressed: () => CurrencyRateUpdateDialog.show(context),
-                  ),
+                  if (canEdit) ...[
+                    AppButton(
+                      label: l10n.syncCbeRatesBtn,
+                      variant: AppButtonVariant.primary,
+                      size: AppButtonSize.small,
+                      icon: Icons.account_balance,
+                      tooltip: l10n.cbeRateSellBasisNote,
+                      isLoading: _isSyncingCbe,
+                      onPressed: _isSyncingCbe ? null : () => _syncCbeExchangeRates(context),
+                    ),
+                    AppButton(
+                      label: l10n.importCbeExcelBtn,
+                      variant: AppButtonVariant.secondary,
+                      size: AppButtonSize.small,
+                      icon: Icons.upload_file,
+                      tooltip: l10n.cbeRateSellBasisNote,
+                      isLoading: _isImportingCbeExcel,
+                      onPressed: _isImportingCbeExcel ? null : () => _importCbeExcel(context),
+                    ),
+                    AppButton(
+                      label: l10n.updateExchangeRatesBtn,
+                      variant: AppButtonVariant.success,
+                      size: AppButtonSize.small,
+                      icon: Icons.rate_review,
+                      onPressed: () => CurrencyRateUpdateDialog.show(context),
+                    ),
+                  ],
                 ],
                 moreActionItems: [
                   PopupMenuItem<String>(
@@ -279,20 +289,22 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
                       ],
                     ),
                   ),
-                  PopupMenuItem<String>(
-                    value: 'sync_customs',
-                    child: Row(
-                      children: [
-                        const Icon(Icons.sync, size: 16, color: AppTheme.charcoal),
-                        const SizedBox(width: 8),
-                        Text(l10n.syncOfficialCustomsRatesBtn),
-                      ],
+                  if (canEdit && canEditTariff)
+                    PopupMenuItem<String>(
+                      value: 'sync_customs',
+                      child: Row(
+                        children: [
+                          const Icon(Icons.sync, size: 16, color: AppTheme.charcoal),
+                          const SizedBox(width: 8),
+                          Text(l10n.syncOfficialCustomsRatesBtn),
+                        ],
+                      ),
                     ),
-                  ),
                   const PopupMenuDivider(),
                   ...MasterDataActionHelper.buildStandardMoreActionItems(
                     context: context,
                     includeTsv: (currenciesAsync.valueOrNull ?? []).isNotEmpty,
+                    includeImport: canEdit,
                   ),
                 ],
                 onMoreActionSelected: (val) {
@@ -369,7 +381,8 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
                   data: (currencies) {
                     return CurrenciesExchangeRateTable(
                       currencies: currencies,
-                      onEditCurrency: (c) => CurrencyFormDialog.show(context, currency: c),
+                      onEditCurrency: canEdit ? (c) => CurrencyFormDialog.show(context, currency: c) : null,
+                      canDelete: canDelete,
                       onViewHistory: (c) => CurrencyRateHistoryDialog.show(context, ref, c),
                     );
                   },

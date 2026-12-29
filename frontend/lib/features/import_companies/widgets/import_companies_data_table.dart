@@ -9,18 +9,18 @@ import 'import_companies_filter_toolbar.dart';
 class ImportCompaniesDataTable extends StatelessWidget {
   final List<ImportCompanyModel> companies;
   final void Function(ImportCompanyModel company) onView;
-  final void Function(ImportCompanyModel company) onEdit;
+  final void Function(ImportCompanyModel company)? onEdit;
   final void Function(ImportCompanyModel company) onPrint;
-  final void Function(ImportCompanyModel company) onToggleActive;
+  final void Function(ImportCompanyModel company)? onToggleActive;
   final void Function(ImportCompanyModel company) onHistory;
 
   const ImportCompaniesDataTable({
     super.key,
     required this.companies,
     required this.onView,
-    required this.onEdit,
+    this.onEdit,
     required this.onPrint,
-    required this.onToggleActive,
+    this.onToggleActive,
     required this.onHistory,
   });
 
@@ -123,10 +123,10 @@ class ImportCompaniesDataTable extends StatelessWidget {
           globalPosition: details.globalPosition,
           codeToCopy: company.importerId ?? company.importerName,
           onView: () => onView(company),
-          onEdit: () => onEdit(company),
+          onEdit: onEdit != null ? () => onEdit!(company) : null,
           onHistory: () => onHistory(company),
           isActive: isActive,
-          onToggleActive: () => onToggleActive(company),
+          onToggleActive: onToggleActive != null ? () => onToggleActive!(company) : null,
         );
       },
       child: Opacity(
@@ -151,9 +151,9 @@ class ImportCompaniesDataTable extends StatelessWidget {
               // Standard 4-Action Row Pill: View, Edit, Print, Delete
               RowActionsPill(
                 onView: () => onView(company),
-                onEdit: () => onEdit(company),
+                onEdit: onEdit != null ? () => onEdit!(company) : null,
                 onPrint: () => onPrint(company),
-                onDelete: () => onToggleActive(company),
+                onDelete: onToggleActive != null ? () => onToggleActive!(company) : null,
                 deleteTooltip: isActive ? l10n.deactivateCompanyTooltip : l10n.activateCompanyTooltip,
               ),
               const SizedBox(width: 8),

@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/export/widgets/export_language_dialog.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/services/master_data_export_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../auth/providers/current_permissions_provider.dart';
 import '../../models/partner_model.dart';
 import '../partner_statement_of_account_dialog.dart';
 import 'partner_share_modals.dart';
 
-class PartnerActionsToolbar extends StatelessWidget {
+class PartnerActionsToolbar extends ConsumerWidget {
   final PartnerModel partner;
   final VoidCallback? onEdit;
   final VoidCallback onClose;
@@ -21,8 +23,10 @@ class PartnerActionsToolbar extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final canViewTradeFinance =
+        ref.watch(currentPermissionsProvider).valueOrNull?.can('trade_finance.view') ?? false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
@@ -157,21 +161,22 @@ class PartnerActionsToolbar extends StatelessWidget {
               ),
 
               // 6. Statement of Account Shortcut
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.cobalt,
-                  side: const BorderSide(color: AppTheme.cobalt),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 10),
+              if (canViewTradeFinance)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.cobalt,
+                    side: const BorderSide(color: AppTheme.cobalt),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                  ),
+                  icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                  label: Text(l10n.partnerStatementShortcutBtn,
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.bold)),
+                  onPressed: () {
+                    PartnerStatementOfAccountDialog.show(context, partner);
+                  },
                 ),
-                icon: const Icon(Icons.receipt_long_rounded, size: 16),
-                label: Text(l10n.partnerStatementShortcutBtn,
-                    style: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.bold)),
-                onPressed: () {
-                  PartnerStatementOfAccountDialog.show(context, partner);
-                },
-              ),
             ],
           ),
 
