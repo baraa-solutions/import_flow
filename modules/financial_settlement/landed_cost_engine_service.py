@@ -320,6 +320,8 @@ def apply_settlement_field_total(
             "exchange_rate": 1.0,
             "amount_egp": adjustment,
             "allocation_rule": spec["allocation_rule"],
+            "payer": "Importer",
+            "is_seller_paid": False,
             "is_recalc_adjustment": True,
         })
     return rows
