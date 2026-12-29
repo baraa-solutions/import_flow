@@ -516,22 +516,33 @@ def reconcile_reviewed_batch_service(
     bearer_is_valid = raw_charge_bearer in ("OUR", "SHA", "BEN")
     charge_needs_review = not bearer_is_valid
 
-    def _parse_opt_charge(key: str) -> Optional[float]:
+    def _parse_opt_charge(key: str, swift_tag: str) -> Optional[float]:
+        nonlocal charge_needs_review
         raw_val = (field_map.get(key) or "").strip()
         if not raw_val:
             return None
         try:
             parsed_val = float(raw_val)
-            return parsed_val if parsed_val >= 0 else None
         except ValueError:
+            charge_needs_review = True
+            recon_notes.append(
+                f"MT103 {swift_tag}: unparseable {key}='{raw_val}'; manual review required"
+            )
             return None
+        if not (parsed_val >= 0):
+            charge_needs_review = True
+            recon_notes.append(
+                f"MT103 {swift_tag}: invalid negative/non-finite {key}='{raw_val}'; manual review required"
+            )
+            return None
+        return parsed_val
 
     norm_swift_ccy = (currency or "").strip().upper() or None
-    parsed_33b_amt = _parse_opt_charge("instructed_amount")
+    parsed_33b_amt = _parse_opt_charge("instructed_amount", ":33B:")
     raw_33b_ccy = (field_map.get("instructed_currency") or "").strip().upper() or None
-    parsed_71f_amt = _parse_opt_charge("sender_charges_amount")
+    parsed_71f_amt = _parse_opt_charge("sender_charges_amount", ":71F:")
     raw_71f_ccy = (field_map.get("sender_charges_currency") or "").strip().upper() or None
-    parsed_71g_amt = _parse_opt_charge("receiver_charges_amount")
+    parsed_71g_amt = _parse_opt_charge("receiver_charges_amount", ":71G:")
     raw_71g_ccy = (field_map.get("receiver_charges_currency") or "").strip().upper() or None
 
     has_71f = parsed_71f_amt is not None and parsed_71f_amt > 0

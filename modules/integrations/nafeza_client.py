@@ -206,7 +206,8 @@ def get_external_tracking_mode(db=None, explicit_mode: Optional[str] = None) -> 
             if db_mode in ("LIVE", "PRODUCTION"):
                 return "LIVE"
         except Exception as exc:
-            logger.warning("Failed to read EXTERNAL_TRACKING_MODE from system_parameters: %s", exc)
+            logger.exception("Failed to read EXTERNAL_TRACKING_MODE from system_parameters: %s", exc)
+            raise
 
     return DEFAULT_TRACKING_MODE
 
@@ -883,28 +884,46 @@ class NafezaIntegrationClient:
     def sync_official_customs_exchange_rates(self, db, rates_override: Optional[Dict[str, float]] = None):
         """
         Syncs official Egyptian Customs foreign exchange rates (سعر الصرف الجمركي الرسمي).
-        Updates exchange_rates and currencies in DB.
+        Updates exchange_rates and currencies in DB without fabricating fallback rates.
         """
+        import math
         from datetime import date
         from decimal import Decimal
+        from fastapi import HTTPException, status
         from modules.currencies.model import Currency, ExchangeRate
+        from modules.currencies.service import clear_currency_cache
         from .schemas import CustomsExchangeRateSyncResponse, CustomsExchangeRateItem
 
-        default_customs_rates = {
-            "USD": 48.6500,
-            "EUR": 53.2500,
-            "GBP": 63.4000,
-            "CNY": 6.8200,
-            "SAR": 12.9700,
-            "AED": 13.2500,
-            "JPY": 0.3250,
-        }
+        if not rates_override:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "Live Nafeza customs exchange rate sync is not configured and no explicit "
+                    "rates_override payload was provided. Refusing to seed hard-coded fallback rates."
+                ),
+            )
 
-        rates_to_apply = rates_override or default_customs_rates
+        validated_rates: Dict[str, float] = {}
+        for raw_code, raw_val in rates_override.items():
+            code = str(raw_code or "").strip().upper()
+            try:
+                rate_val = float(raw_val)
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid customs exchange rate for '{code}': {raw_val!r}.",
+                ) from exc
+            if not code or not math.isfinite(rate_val) or rate_val <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Customs exchange rate for '{code}' must be a positive finite number (got {raw_val!r}).",
+                )
+            validated_rates[code] = rate_val
+
         today = date.today()
         items: list[CustomsExchangeRateItem] = []
 
-        for code, rate_val in rates_to_apply.items():
+        for code, rate_val in validated_rates.items():
             curr = db.query(Currency).filter(Currency.currency_code == code, Currency.is_active == True).first()
             if not curr:
                 # Create currency if missing
@@ -921,17 +940,26 @@ class NafezaIntegrationClient:
             prev_rate = db.query(ExchangeRate).filter(
                 ExchangeRate.currency_id == curr.currency_id,
                 ExchangeRate.is_active == True,
-            ).order_by(ExchangeRate.effective_date.desc()).first()
+            ).order_by(ExchangeRate.effective_date.desc(), ExchangeRate.rate_id.desc()).first()
 
             prev_val = float(prev_rate.customs_rate) if prev_rate else None
+            # Preserve existing commercial_rate; never fabricate a synthetic spread.
+            commercial_rate_dec = prev_rate.commercial_rate if prev_rate is not None else Decimal(str(rate_val))
 
-            # Create new official rate
+            # Deactivate existing active rows for (currency_id, today) before inserting the new official rate.
+            db.query(ExchangeRate).filter(
+                ExchangeRate.currency_id == curr.currency_id,
+                ExchangeRate.effective_date == today,
+                ExchangeRate.is_active == True,
+            ).update({"is_active": False, "version": ExchangeRate.version + 1}, synchronize_session=False)
+
             rate_entry = ExchangeRate(
                 currency_id=curr.currency_id,
-                commercial_rate=Decimal(str(round(rate_val * 1.005, 4))),
+                commercial_rate=commercial_rate_dec,
                 customs_rate=Decimal(str(rate_val)),
                 effective_date=today,
                 is_active=True,
+                created_by="NAFEZA_SYNC",
             )
             db.add(rate_entry)
             db.commit()
@@ -943,9 +971,11 @@ class NafezaIntegrationClient:
                     exchange_rate=rate_val,
                     previous_rate=prev_val,
                     effective_date=today.isoformat(),
-                    source="مصلحة الجمارك المصرية / البنك المركزي",
+                    source="مصلحة الجمارك المصرية",
                 )
             )
+
+        clear_currency_cache()
 
         return CustomsExchangeRateSyncResponse(
             status="SUCCESS",

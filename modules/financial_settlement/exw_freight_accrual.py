@@ -158,7 +158,7 @@ def resolve_awarded_freight_estimate(
                             found_freight_breakdown = True
                         elif native_amt > 0:
                             if fx is None:
-                                from modules.financial_settlement.fx_policy import SettlementFx
+                                from modules.financial_settlement.landed_cost_engine_service import SettlementFx
                                 fx = SettlementFx(db)
                                 usd_rate = fx.rate_or_none("USD", ref_date)
                             ccy_rate = fx.rate_or_none(ch_curr, ref_date)

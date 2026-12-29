@@ -199,7 +199,8 @@ class CurrencyService:
         if code == "EGP":
             return 1.0, ref_date, None
 
-        cache_key = (code, rate_type, ref_date)
+        rtype = (rate_type or "commercial").lower().strip()
+        cache_key = (code, rtype, ref_date)
         now = time.time()
         with _CURRENCY_CACHE_LOCK:
             cached_rate = _RATE_CACHE.get(cache_key)
@@ -229,7 +230,7 @@ class CurrencyService:
                 as_of_date=as_of_str,
             )
 
-        rate_val = float(rate_obj.commercial_rate) if rate_type == "commercial" else float(rate_obj.customs_rate)
+        rate_val = float(rate_obj.commercial_rate) if rtype == "commercial" else float(rate_obj.customs_rate)
         with _CURRENCY_CACHE_LOCK:
             _RATE_CACHE[cache_key] = (now, rate_val, rate_obj.effective_date, rate_obj.rate_id)
         return rate_val, rate_obj.effective_date, rate_obj.rate_id
@@ -428,11 +429,14 @@ class CurrencyService:
             prev = self.repo.get_latest_rate(curr.currency_id, target_date=entry.effective_date)
             sell_dec = Decimal(f"{entry.sell_rate:.4f}")
 
+            # Preserve an existing official customs_rate; CBE sell sync updates commercial_rate only.
+            customs_dec = prev.customs_rate if prev is not None else sell_dec
+
             batch_items.append(
                 {
                     "currency_id": curr.currency_id,
                     "commercial_rate": sell_dec,
-                    "customs_rate": sell_dec,
+                    "customs_rate": customs_dec,
                     "effective_date": entry.effective_date,
                     "created_by": created_by,
                 }

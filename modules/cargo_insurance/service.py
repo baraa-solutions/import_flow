@@ -426,8 +426,7 @@ class CargoInsuranceService:
             self.repo.add(certificate)
             return certificate
 
-        try:
-            certificate = build()
+        def sync_import_file() -> None:
             if data.import_file_id:
                 from modules.import_files.model import ImportFile
                 imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == data.import_file_id).first()
@@ -435,10 +434,15 @@ class CargoInsuranceService:
                     imp_file.is_uninsured = calc_result.is_uninsured
                     imp_file.deemed_insurance_rate = calc_result.deemed_insurance_rate
                     imp_file.deemed_insurance_amount_egp = calc_result.deemed_insurance_amount_egp
+
+        try:
+            certificate = build()
+            sync_import_file()
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
             certificate = build()
+            sync_import_file()
             self.db.commit()
         self.db.refresh(certificate)
         return certificate
