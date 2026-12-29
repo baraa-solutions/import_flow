@@ -27,6 +27,7 @@ from database.database import Base
 from modules.customs_clearance.model import CustomsClearanceRecord
 from modules.financial_settlement.model import LandedCostSettlementRecord
 from modules.financial_settlement.odoo_export_service import (
+    classify_odoo_cost_category,
     generate_odoo_journal_entry_service,
 )
 from modules.financial_settlement.schemas import OdooExportConfig
@@ -329,7 +330,7 @@ def test_odoo_valuation_uplift_keeps_schedule_tax_in_customs_base(db_session):
         },
         {
             "invoice_no": "D46-U/schedule",
-            "category": "Customs",
+            "category": "Taxes",
             "duty_component": "schedule_tax_amount",
             "provider_name": "Egypt Customs",
             "currency": "EGP",
@@ -366,10 +367,119 @@ def test_odoo_valuation_uplift_keeps_schedule_tax_in_customs_base(db_session):
     # 20% uplift ratio -> uplift_duty_addition = 3,000.00
     uplift_line = next(l for l in je.lines if l.account_code == "110400" and l.cost_category == "Customs")
     _assert_eq(uplift_line.debit, 3000.0, "Valuation uplift duty addition")
+    sched_payable = next(l for l in je.lines if "D46-U/schedule" in l.label)
+    assert sched_payable.account_code == "210500"
+    assert sched_payable.cost_category == "Customs"
     vat_input = sum(l.debit for l in je.lines if l.account_code == "110500")
     _assert_eq(vat_input, 14000.0, "VAT Input debit")
     assert je.is_balanced is True
     _assert_eq(je.difference, 0.0, "JE difference")
+
+
+def test_odoo_classify_taxes_and_schedule_tax_to_customs():
+    """M-1: 'Taxes' and 'Schedule Tax' map to Customs (210500), not Other (210800)."""
+    assert classify_odoo_cost_category("Taxes") == "Customs"
+    assert classify_odoo_cost_category("Schedule Tax") == "Customs"
+    assert classify_odoo_cost_category("taxes") == "Customs"
+    assert classify_odoo_cost_category("Clearance / Taxes") == "Clearance"
+    assert classify_odoo_cost_category("Income Tax") == "Other"
+    assert classify_odoo_cost_category("Bank Charges") == "Other"
+
+
+def test_odoo_negative_vat_input_stays_balanced(db_session):
+    """M-2: Negative total_vat_input (downward VAT adj) credits VAT Input account symmetrically."""
+    imp = _make_import_file(db_session, "IMP-M2-NEG-VAT")
+    expenses = [
+        {
+            "invoice_no": "RECALC-ADJ-vat_amount",
+            "category": "VAT",
+            "duty_component": "vat_amount",
+            "provider_name": "Egypt Customs",
+            "currency": "EGP",
+            "amount_fx": -2000.0,
+            "exchange_rate": 1.0,
+            "amount_egp": -2000.0,
+            "allocation_rule": "Value-Based",
+        },
+    ]
+    rec = LandedCostSettlementRecord(
+        settlement_code="LCS-M2-VAT-NEG",
+        import_file_id=imp.import_file_id,
+        incoterm_code="FOB",
+        expense_invoices=expenses,
+        item_landed_costs=[],
+        total_fob_egp=100000.0,
+        total_expenses_egp=-2000.0,
+        total_landed_cost_egp=98000.0,
+        average_markup_factor=0.98,
+        status="Approved",
+        accountant_name="tester",
+        is_active=True,
+    )
+    db_session.add(rec)
+    db_session.commit()
+
+    je = generate_odoo_journal_entry_service(
+        db_session,
+        rec.settlement_id,
+        OdooExportConfig(import_vat_recoverable=True),
+    )
+
+    vat_line = next(l for l in je.lines if l.account_code == "110500")
+    _assert_eq(vat_line.debit, 0.0, "Negative VAT adjustment debit")
+    _assert_eq(vat_line.credit, 2000.0, "Negative VAT adjustment credit")
+    inv_debit = sum(l.debit for l in je.lines if l.account_code == "110400")
+    _assert_eq(inv_debit, 100000.0, "Inventory debit excludes VAT adjustment")
+    _assert_eq(je.total_debit, 102000.0, "Total debit")
+    _assert_eq(je.total_credit, 102000.0, "Total credit")
+    assert je.is_balanced is True
+    _assert_eq(je.difference, 0.0, "JE balance difference")
+
+
+def test_odoo_zero_amount_vendor_row_ignores_vat_amount_egp(db_session):
+    """L-1: Zero-amount vendor row with stray vat_amount_egp must not shift Inventory to VAT Input."""
+    imp = _make_import_file(db_session, "IMP-M2-ZERO-VAT")
+    expenses = [
+        {
+            "invoice_no": "BRK-ZERO-01",
+            "category": "Brokerage",
+            "provider_name": "El-Nour Broker",
+            "currency": "EGP",
+            "amount_fx": 0.0,
+            "exchange_rate": 1.0,
+            "amount_egp": 0.0,
+            "vat_amount_egp": 1400.0,
+            "allocation_rule": "Value-Based",
+        },
+    ]
+    rec = LandedCostSettlementRecord(
+        settlement_code="LCS-M2-VAT-ZERO",
+        import_file_id=imp.import_file_id,
+        incoterm_code="FOB",
+        expense_invoices=expenses,
+        item_landed_costs=[],
+        total_fob_egp=100000.0,
+        total_expenses_egp=0.0,
+        total_landed_cost_egp=100000.0,
+        average_markup_factor=1.0,
+        status="Approved",
+        accountant_name="tester",
+        is_active=True,
+    )
+    db_session.add(rec)
+    db_session.commit()
+
+    je = generate_odoo_journal_entry_service(
+        db_session,
+        rec.settlement_id,
+        OdooExportConfig(import_vat_recoverable=True),
+    )
+
+    assert [l for l in je.lines if l.account_code == "110500"] == []
+    inv_debit = sum(l.debit for l in je.lines if l.account_code == "110400")
+    _assert_eq(inv_debit, 100000.0, "Full FOB stays in Inventory")
+    assert je.is_balanced is True
+    _assert_eq(je.difference, 0.0, "JE balance difference")
 
 
 def test_odoo_non_recoverable_vat_flag_unchanged(db_session):
