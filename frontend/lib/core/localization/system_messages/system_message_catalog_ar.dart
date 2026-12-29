@@ -244,6 +244,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'DOC_ACID_CONFLICT': {
     'note': 'رقم ACID {acid_number} يختلف عن الرقم المسجل في الملف {import_file_code} ({current_acid_number}).',
   },
+  'DOC_ACID_AMBIGUOUS': {
+    'note': 'يوجد أكثر من جلسة ACID نشطة بنفس الرقم ({acid_number}). يرجى تحديد ملف الاستيراد صراحةً.',
+  },
 
   'DOC_ACID_REGISTERED': {
     'title': 'تم قيد وتدقيق رقم ACID: {acid_number}',

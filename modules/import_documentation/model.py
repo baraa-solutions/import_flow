@@ -17,6 +17,19 @@ class AcidRegistrationSession(Base):
     """
 
     __tablename__ = "acid_registration_sessions"
+    __table_args__ = (
+        Index(
+            "uq_acid_sessions_active_number",
+            "acid_number",
+            unique=True,
+            sqlite_where=text(
+                "is_active = 1 AND UPPER(TRIM(acid_number)) NOT IN ('', 'PENDING', 'REQUESTED', 'DRAFT')"
+            ),
+            postgresql_where=text(
+                "is_active = 1 AND UPPER(TRIM(acid_number)) NOT IN ('', 'PENDING', 'REQUESTED', 'DRAFT')"
+            ),
+        ),
+    )
 
     acid_id: Mapped[int] = mapped_column(
         Integer, primary_key=True, index=True, autoincrement=True

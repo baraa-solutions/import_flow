@@ -12,8 +12,10 @@ class CargoXValidators:
 
     @staticmethod
     def validate_acid_number(acid_number: str) -> str:
-        clean_acid = re.sub(r'[^0-9]', '', acid_number.strip())
-        if len(clean_acid) != 19:
+        from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+
+        clean_acid = normalize_acid_value(acid_number)
+        if not is_valid_issued_acid(clean_acid):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"رقم الـ ACID الجمركي غير صالح: يجب أن يتكون من 19 رقماً بالضبط طبقاً لمنظومة نافذة (تم إدخال: {len(clean_acid)} رقم).",

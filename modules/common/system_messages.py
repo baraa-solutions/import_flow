@@ -1514,6 +1514,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "DOC_ACID_CONFLICT": {
         "note": "ACID number {acid_number} differs from the ACID on file {import_file_code} ({current_acid_number}).",
     },
+    "DOC_ACID_AMBIGUOUS": {
+        "note": "Multiple active ACID sessions share ACID number {acid_number}; specify the import file explicitly.",
+    },
     "SDU_INVOICE_NUMBER_REQUIRED": {
         "note": "Invoice number is required to link invoice data to the import file.",
     },

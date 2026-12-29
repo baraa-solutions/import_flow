@@ -86,14 +86,15 @@ def _check_acid_conflict(db: Session, import_file_id: Optional[int], acid_number
     """Rejects linking or updating an ACID session with a different 19-digit number than the file has (BE03-T06)."""
     if not import_file_id or not acid_number:
         return
-    acid_clean = acid_number.strip()
-    if len(acid_clean) != 19 or not acid_clean.isdigit():
+    from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+    acid_clean = normalize_acid_value(acid_number)
+    if not is_valid_issued_acid(acid_clean):
         return
     imp = _get_active_import_file(db, import_file_id)
     if not imp:
         return
-    current_acid = (imp.acid_number or "").strip()
-    if len(current_acid) == 19 and current_acid.isdigit() and current_acid != acid_clean:
+    current_acid = normalize_acid_value(imp.acid_number)
+    if is_valid_issued_acid(current_acid) and current_acid != acid_clean:
         file_code = imp.import_file_code or imp.custom_file_number or f"IMP-{imp.import_file_id}"
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

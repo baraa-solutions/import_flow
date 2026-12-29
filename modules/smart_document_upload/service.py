@@ -895,8 +895,12 @@ def cross_check_invoice_and_bl_service(
 def _acid_or_400(raw: Optional[str]) -> Optional[str]:
     if raw is None or not str(raw).strip():
         return None
-    acid = str(raw).strip()
-    if not ACID_PATTERN.fullmatch(acid):
+    from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+
+    acid = normalize_acid_value(raw)
+    if not acid:
+        return None
+    if not is_valid_issued_acid(acid):
         raise HTTPException(
             status_code=http_status.HTTP_400_BAD_REQUEST,
             detail={
@@ -1015,7 +1019,9 @@ def apply_extracted_invoice_service(db: Session, payload: ApplyInvoiceRequest, u
     acid = _acid_or_400(data.acid_number)
     incoterm = _incoterm_or_400(db, data.incoterms)
     currency = _currency_or_400(data.currency)
-    current_acid = (file_record.acid_number or "").strip()
+    from modules.common.acid_rules import normalize_acid_value
+
+    current_acid = normalize_acid_value(file_record.acid_number)
     if acid and current_acid and current_acid != acid:
         raise HTTPException(
             status_code=http_status.HTTP_409_CONFLICT,

@@ -761,7 +761,11 @@ def create_import_file_service(
             if pis:
                 payload.pi_number = ", ".join(pis)
 
-    # 3.8. Validate ACID first 9 digits importer tax match (WP-1.4)
+    # 3.8. Normalize ACID (preserving placeholders) & validate first 9 digits importer tax match (WP-1.4)
+    if payload.acid_number is not None:
+        from modules.common.acid_rules import normalize_acid_value
+
+        payload.acid_number = normalize_acid_value(payload.acid_number) or None
     validators.validate_acid_tax_id_for_import_file(db, payload.acid_number, payload.company_id)
 
     explicit_custom_num = bool(payload.custom_file_number and payload.custom_file_number.strip())
@@ -988,7 +992,11 @@ def update_import_file_service(
             if pis:
                 update_dict["pi_number"] = ", ".join(pis)
 
-    # Validate ACID first 9 digits importer tax match (WP-1.4)
+    # Normalize ACID (preserving placeholders) & validate first 9 digits importer tax match (WP-1.4)
+    if "acid_number" in update_dict and update_dict["acid_number"] is not None:
+        from modules.common.acid_rules import normalize_acid_value
+
+        update_dict["acid_number"] = normalize_acid_value(update_dict["acid_number"]) or None
     if "acid_number" in update_dict or "company_id" in update_dict:
         eff_acid = update_dict.get("acid_number", existing.acid_number)
         eff_comp = update_dict.get("company_id", existing.company_id)
@@ -1166,23 +1174,26 @@ def update_import_file_service(
         except Exception:
             logger.exception("Failed to auto generate system tasks for import file %s", import_file_id)
 
-        # Propagate ACID Number to Import Requirements Assessments
+        # Propagate normalized ACID Number to Import Requirements Assessments
         if updated_file.acid_number:
             try:
+                from modules.common.acid_rules import normalize_acid_value
                 from modules.import_requirements.model import ImportRequirementAssessment
                 from modules.import_requirements.service import sync_regulatory_tasks_and_alerts
 
-                assessments = (
-                    db.query(ImportRequirementAssessment)
-                    .filter(ImportRequirementAssessment.import_file_id == import_file_id)
-                    .all()
-                )
-                for a in assessments:
-                    a.acid_number = updated_file.acid_number
-                db.commit()
-                for a in assessments:
-                    sync_regulatory_tasks_and_alerts(db, a.assessment_id)
-                db.commit()
+                normalized_prop_acid = normalize_acid_value(updated_file.acid_number)
+                if normalized_prop_acid:
+                    assessments = (
+                        db.query(ImportRequirementAssessment)
+                        .filter(ImportRequirementAssessment.import_file_id == import_file_id)
+                        .all()
+                    )
+                    for a in assessments:
+                        a.acid_number = normalized_prop_acid
+                    db.commit()
+                    for a in assessments:
+                        sync_regulatory_tasks_and_alerts(db, a.assessment_id)
+                    db.commit()
             except Exception:
                 logger.exception(
                     "Failed to propagate ACID number %s for import file %s",

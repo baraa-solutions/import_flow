@@ -103,15 +103,18 @@ def extract_arrival_notice_data(subject: str, body: str) -> Dict[str, Any]:
                 bl_number = candidate
                 break
 
-    # 2. Extract Egyptian ACID Number (10 to 20 digits)
+    # 2. Extract Egyptian ACID Number (ASCII, Arabic-Indic, or Persian digits; optional spaces/hyphens)
     acid_number = None
     acid_match = re.search(
-        r"(?:ACID|نافذة|القيد\s*المسبق|رقم\s*الـ?\s*ACID)[\s:#-]*([0-9]{9,20})\b",
+        r"(?:ACID|نافذة|القيد\s*المسبق|رقم\s*الـ?\s*ACID)[\s:#\-–—]*"
+        r"([0-9\u0660-\u0669\u06F0-\u06F9](?:[ \t\-–—]?[0-9\u0660-\u0669\u06F0-\u06F9]){8,19})"
+        r"(?![0-9\u0660-\u0669\u06F0-\u06F9])",
         combined_text,
         re.IGNORECASE,
     )
     if acid_match:
-        acid_number = acid_match.group(1).strip()
+        from modules.common.acid_rules import normalize_acid_value
+        acid_number = normalize_acid_value(acid_match.group(1))
 
     # 3. Extract Purchase Order Number (PO / Order)
     po_number = None
@@ -243,7 +246,12 @@ def process_inbound_email_service(
             task_code=created_task.task_code,
         )
     else:
-        if bl_number:
+        if match_reason and match_reason.startswith(repository.AMBIGUOUS_ACID_REASON_PREFIX):
+            ambiguous_acid = match_reason.split(":", 1)[1].strip() or acid_number
+            status_str = "Ambiguous_ACID"
+            msg = f"تم العثور على أكثر من شحنة نشطة مسجلة برقم ACID [{ambiguous_acid}]؛ يرجى تحديد الشحنة يدوياً."
+            log_msg = sys_msg("DOC_ACID_AMBIGUOUS", acid_number=ambiguous_acid)
+        elif bl_number:
             status_str = "Unmatched_BL"
             msg = f"تم استخراج البوليصة [{bl_number}] ولكن لم يتم العثور على شحنة نشطة مسجلة بهذا الرقم."
             log_msg = sys_msg("EMAIL_PARSE_UNMATCHED_BL", bl_number=bl_number)

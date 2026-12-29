@@ -45,6 +45,7 @@ from enum import Enum
 from typing import Any, Dict, Optional
 
 _ARABIC_INDIC_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+ACID_PENDING_VALUES = frozenset({"", "PENDING", "REQUESTED", "DRAFT"})
 
 
 class AcidSeverity(str, Enum):
@@ -94,6 +95,31 @@ def normalize_acid_digits(value: Optional[str]) -> str:
         return ""
     s = str(value).strip().translate(_ARABIC_INDIC_MAP)
     return re.sub(r"[^0-9]", "", s)
+
+
+def normalize_acid_value(value: Optional[str]) -> str:
+    """
+    Normalizes an ACID value for validation, comparison, and persistence (DEC-ACID-03):
+    - None/blank -> ""
+    - Placeholder words ('PENDING', 'REQUESTED', 'DRAFT') -> uppercase
+    - Translates Arabic-Indic (٠-٩) and Persian (۰-۹) digits to ASCII
+    - Strips whitespace and hyphens ('-', '–', '—') only so malformed characters are rejected
+      by strict validators instead of being silently dropped.
+    """
+    if value is None:
+        return ""
+    s = str(value).strip()
+    if not s:
+        return ""
+    upper = s.upper()
+    if upper in ACID_PENDING_VALUES:
+        return upper
+    return re.sub(r"[\s\-–—]+", "", s.translate(_ARABIC_INDIC_MAP))
+
+
+def is_valid_issued_acid(value: Optional[str]) -> bool:
+    """Returns True strictly when value consists of exactly 19 ASCII decimal digits."""
+    return bool(value) and len(value) == 19 and value.isascii() and value.isdigit()
 
 
 def get_acid_tax_mismatch_severity() -> str:
