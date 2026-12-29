@@ -1189,6 +1189,20 @@ def create_coo_review_service(
     else:
         saved_session = repo.create_coo_review(db, schema, commit=False, user=actor_name)
     if saved_session is not None:
+        if authority_info is not None:
+            log_material_exception_audit(
+                db,
+                entity_type="CertificateOfOriginReviewSession",
+                entity_id=saved_session.coo_review_id,
+                entity_code=saved_session.coo_review_code,
+                authority_info=authority_info,
+                affected_fields=strict_affected,
+                blocking_reasons=strict_blocking,
+                notes=saved_session.notes,
+                old_status="Draft Generated" if existing else None,
+                last_edited_by=last_edited_by,
+                commit=False,
+            )
         from modules.import_documentation.readiness_clearance_service import (
             invalidate_readiness_clearance_for_file,
         )
@@ -1201,20 +1215,6 @@ def create_coo_review_service(
         )
         db.commit()
         db.refresh(saved_session)
-
-    if authority_info is not None and saved_session is not None:
-        log_material_exception_audit(
-            db,
-            entity_type="CertificateOfOriginReviewSession",
-            entity_id=saved_session.coo_review_id,
-            entity_code=saved_session.coo_review_code,
-            authority_info=authority_info,
-            affected_fields=strict_affected,
-            blocking_reasons=strict_blocking,
-            notes=saved_session.notes,
-            old_status="Draft Generated" if existing else None,
-            last_edited_by=last_edited_by,
-        )
 
     # If approved/certified (not draft or Correction Requested), sync to Customs Document Approvals and Central Lifecycle (DOC-11)
     if not is_draft and saved_session is not None and saved_session.status in _COO_APPROVED_STATUSES:
@@ -1381,6 +1381,20 @@ def update_coo_review_service(
     old_status = review.status
     saved = repo.update_coo_review(db, review_id, clean, commit=False, user=_actor(user))
     if saved is not None:
+        if authority_info is not None:
+            log_material_exception_audit(
+                db,
+                entity_type="CertificateOfOriginReviewSession",
+                entity_id=saved.coo_review_id,
+                entity_code=saved.coo_review_code,
+                authority_info=authority_info,
+                affected_fields=strict_affected,
+                blocking_reasons=strict_blocking,
+                notes=saved.notes,
+                old_status=old_status,
+                last_edited_by=last_edited_by,
+                commit=False,
+            )
         from modules.import_documentation.readiness_clearance_service import (
             invalidate_readiness_clearance_for_file,
         )
@@ -1393,19 +1407,6 @@ def update_coo_review_service(
         )
         db.commit()
         db.refresh(saved)
-    if authority_info is not None and saved is not None:
-        log_material_exception_audit(
-            db,
-            entity_type="CertificateOfOriginReviewSession",
-            entity_id=saved.coo_review_id,
-            entity_code=saved.coo_review_code,
-            authority_info=authority_info,
-            affected_fields=strict_affected,
-            blocking_reasons=strict_blocking,
-            notes=saved.notes,
-            old_status=old_status,
-            last_edited_by=last_edited_by,
-        )
     if becomes_certified:
         import sys
         _facade = sys.modules.get("modules.import_documentation.service")
@@ -1803,6 +1804,20 @@ def create_inspection_review_service(
     else:
         saved = repo.create_inspection_review(db, schema, commit=False, user=actor_name)
     if saved is not None:
+        if authority_info is not None:
+            log_material_exception_audit(
+                db,
+                entity_type="InspectionCertificateReviewSession",
+                entity_id=saved.inspection_review_id,
+                entity_code=saved.inspection_review_code,
+                authority_info=authority_info,
+                affected_fields=strict_affected,
+                blocking_reasons=strict_blocking,
+                notes=None,
+                old_status=old_status,
+                last_edited_by=last_edited_by,
+                commit=False,
+            )
         from modules.import_documentation.readiness_clearance_service import (
             invalidate_readiness_clearance_for_file,
         )
@@ -1815,20 +1830,6 @@ def create_inspection_review_service(
         )
         db.commit()
         db.refresh(saved)
-
-    if authority_info is not None and saved is not None:
-        log_material_exception_audit(
-            db,
-            entity_type="InspectionCertificateReviewSession",
-            entity_id=saved.inspection_review_id,
-            entity_code=saved.inspection_review_code,
-            authority_info=authority_info,
-            affected_fields=strict_affected,
-            blocking_reasons=strict_blocking,
-            notes=None,
-            old_status=old_status,
-            last_edited_by=last_edited_by,
-        )
 
     # Two-way sync: update InspectionRequest with certificate details
     if saved.inspection_request_id:
@@ -1939,6 +1940,20 @@ def update_inspection_review_service(
     old_status = review.status
     saved = repo.update_inspection_review(db, review_id, clean, commit=False, user=actor_name)
     if saved is not None:
+        if authority_info is not None:
+            log_material_exception_audit(
+                db,
+                entity_type="InspectionCertificateReviewSession",
+                entity_id=saved.inspection_review_id,
+                entity_code=saved.inspection_review_code,
+                authority_info=authority_info,
+                affected_fields=strict_affected,
+                blocking_reasons=strict_blocking,
+                notes=None,
+                old_status=old_status,
+                last_edited_by=last_edited_by,
+                commit=False,
+            )
         from modules.import_documentation.readiness_clearance_service import (
             invalidate_readiness_clearance_for_file,
         )
@@ -1951,19 +1966,6 @@ def update_inspection_review_service(
         )
         db.commit()
         db.refresh(saved)
-    if authority_info is not None and saved is not None:
-        log_material_exception_audit(
-            db,
-            entity_type="InspectionCertificateReviewSession",
-            entity_id=saved.inspection_review_id,
-            entity_code=saved.inspection_review_code,
-            authority_info=authority_info,
-            affected_fields=strict_affected,
-            blocking_reasons=strict_blocking,
-            notes=None,
-            old_status=old_status,
-            last_edited_by=last_edited_by,
-        )
 
     # Two-way sync: update InspectionRequest with certificate details
     if saved.inspection_request_id:

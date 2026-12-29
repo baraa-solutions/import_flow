@@ -1479,15 +1479,9 @@ def evaluate_action_block_override(
             "blocking_reasons": list(gate.blocking_reasons),
         }
 
-    # Align with actual D25 runtime enforcement (checks BLOCKED / REVOKED / STALE clearances first,
-    # falling back to live 7-doc readiness gaps if no clearance row exists yet).
+    # Align 100% with actual D25 runtime enforcement (BLOCKED / REVOKED / STALE clearances only;
+    # valid non-stale ISSUED/EXCEPTION_ISSUED clearances and files with no clearance row report allowed=True).
     blocking_reasons = get_clearance_block_reasons_for_file(db, payload.import_file_id)
-    if not blocking_reasons:
-        readiness = evaluate_document_readiness(db, payload.import_file_id)
-        if not readiness["all_ready"]:
-            blocking_reasons = [
-                f"{b['doc_key']} is {b['status']}" for b in readiness["blocking_docs"]
-            ]
 
     return {
         "allowed": len(blocking_reasons) == 0,

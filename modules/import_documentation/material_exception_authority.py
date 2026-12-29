@@ -120,6 +120,7 @@ def log_material_exception_audit(
     old_status: Optional[str] = None,
     last_edited_by: Optional[str] = None,
     extra_new_data: Optional[Dict[str, Any]] = None,
+    commit: bool = True,
 ) -> Dict[str, Any]:
     """Write canonical `MATERIAL_EXCEPTION_APPROVED` row in `AuditLog`."""
     from modules.audit_logs.service import AuditLogService
@@ -161,6 +162,7 @@ def log_material_exception_audit(
             f"{authority_info['reason']} | Fields: {', '.join(unique_fields) or 'N/A'} | "
             f"same_as_last_editor={same_as_last_editor}"
         ),
+        commit=commit,
     )
     return meta
 
@@ -180,6 +182,7 @@ def validate_and_log_material_exception(
     old_status: Optional[str] = None,
     last_edited_by: Optional[str] = None,
     extra_new_data: Optional[Dict[str, Any]] = None,
+    commit: bool = True,
 ) -> Dict[str, Any]:
     """Validate manager override authority + reason, then immediately log to `AuditLog`."""
     auth_info = validate_manager_override_authority(
@@ -200,6 +203,7 @@ def validate_and_log_material_exception(
         old_status=old_status,
         last_edited_by=last_edited_by,
         extra_new_data=extra_new_data,
+        commit=commit,
     )
 
 

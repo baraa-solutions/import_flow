@@ -535,14 +535,15 @@ class PackingListsService:
             ensure_net_le_gross(eff_net, eff_gross)
 
             old_data = _packing_list_snapshot(pl)
+            old_import_file_id = pl.import_file_id
             self._cas_bump_pl(
                 packing_list_id,
                 expected_version=expected_version,
                 actor=actor,
                 extra_values=data,
             )
-            eff_file_id = data.get("import_file_id") if "import_file_id" in data else pl.import_file_id
-            for fid in {pl.import_file_id, eff_file_id}:
+            eff_file_id = data.get("import_file_id") if "import_file_id" in data else old_import_file_id
+            for fid in {old_import_file_id, eff_file_id}:
                 if fid:
                     from modules.import_documentation.readiness_clearance_service import (
                         invalidate_readiness_clearance_for_file,

@@ -552,3 +552,33 @@ def test_d25_evaluate_readonly_stale_clearance_blocks_and_strict_bool(client, db
     assert stale_pay.status_code == 409
     assert "STALE" in str(stale_pay.json()["detail"])
 
+    # 4. Valid non-stale EXCEPTION_ISSUED clearance reports allowed=True in read-only /evaluate
+    db_session.query(DocumentReadinessClearance).filter_by(import_file_id=imp_file.import_file_id).delete()
+    db_session.commit()
+    fp_now = evaluate_document_readiness(db_session, imp_file.import_file_id)["source_version_fingerprint"]
+    db_session.add(
+        DocumentReadinessClearance(
+            clearance_code="DRC-EXC-VALID",
+            import_file_id=imp_file.import_file_id,
+            status="EXCEPTION_ISSUED",
+            is_exception=True,
+            exception_reason="Dual-manager approved exception",
+            approved_by_1="admin",
+            approved_by_2="gm_user",
+            source_version_fingerprint=fp_now,
+            is_active=True,
+        )
+    )
+    db_session.commit()
+    ev_exc = client.post(
+        "/api/v1/import-documentation/action-block-overrides/evaluate",
+        json={
+            "import_file_id": imp_file.import_file_id,
+            "action_type": "START_CLEARANCE",
+        },
+        headers=_auth_header(admin),
+    )
+    assert ev_exc.status_code == 200, ev_exc.text
+    assert ev_exc.json()["allowed"] is True
+    assert ev_exc.json()["blocking_reasons"] == []
+

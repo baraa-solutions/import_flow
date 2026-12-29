@@ -936,10 +936,10 @@ def create_draft_bl_review_service(
     if is_draft:
         if existing_draft and existing_draft.is_draft:
             update_schema = _drop_stale_blocking_codes(DraftBLReviewUpdate(**schema.model_dump(exclude_unset=True)))
-            saved_session = repo.update_draft_bl_review(db, existing_draft.bl_review_id, update_schema, user=actor)
+            saved_session = repo.update_draft_bl_review(db, existing_draft.bl_review_id, update_schema, commit=False, user=actor)
             is_update = True
         else:
-            saved_session = repo.create_draft_bl_review(db, schema, user=actor)
+            saved_session = repo.create_draft_bl_review(db, schema, commit=False, user=actor)
     else:
         existing_certified = repo.get_draft_bl_review_by_file_id(db, schema.import_file_id, include_inactive=False, include_drafts=False)
         if existing_certified:
@@ -950,7 +950,7 @@ def create_draft_bl_review_service(
                     f"يرجى استعراض المراجعة الحالية أو إنشاء إصدار جديد (Version) بدلاً من إنشاء جلسة مكررة."
                 ),
             )
-        saved_session = repo.create_draft_bl_review(db, schema, user=actor)
+        saved_session = repo.create_draft_bl_review(db, schema, commit=False, user=actor)
 
     if saved_session:
         _sync_model_extra_fields(saved_session, schema)
@@ -1043,7 +1043,7 @@ def update_draft_bl_review_service(
     clean.reviewed_by = actor
     clean.reviewed_at = datetime.now(timezone.utc)
 
-    updated = repo.update_draft_bl_review(db, review_id, _drop_stale_blocking_codes(clean), user=actor)
+    updated = repo.update_draft_bl_review(db, review_id, _drop_stale_blocking_codes(clean), commit=False, user=actor)
     if updated:
         _sync_model_extra_fields(updated, schema)
         from modules.import_documentation.readiness_clearance_service import (

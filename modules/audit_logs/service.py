@@ -64,6 +64,7 @@ class AuditLogService:
         reason_note: Optional[str] = None,
         import_file_id: Optional[int] = None,
         field_name: Optional[str] = None,
+        commit: bool = True,
     ) -> AuditLog:
         normalized_reason = (reason_code or "").strip().upper() or None
         cleaned_note = (reason_note or "").strip() or None
@@ -101,8 +102,11 @@ class AuditLogService:
             performed_by=performed_by,
         )
         self.db.add(log_obj)
-        self.db.commit()
-        self.db.refresh(log_obj)
+        if commit:
+            self.db.commit()
+            self.db.refresh(log_obj)
+        else:
+            self.db.flush()
         return log_obj
 
     def log_value_change(
