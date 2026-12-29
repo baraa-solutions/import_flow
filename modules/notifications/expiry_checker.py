@@ -3,9 +3,12 @@ Smart Alerts & Expiry Checker Engine
 Comprehensive proactive monitoring for Egyptian Customs, Freight Logistics, and Import Finance Operations.
 """
 
+import logging
 from datetime import date, datetime, timezone, timedelta
 from typing import List, Optional
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 from modules.import_companies.model import ImportCompany
 from modules.import_documentation.model import AcidRegistrationSession, BankingDocumentSession
@@ -123,6 +126,19 @@ class ExpiryCheckerService:
 
         # 19. Pre-Shipment Inspection Daily Single-Slot Dedup Watchdog (D04)
         new_notifications.extend(self._check_preshipment_inspection_daily_alerts())
+
+        # 20. 48-Hour Task Due Reminders & Idempotent Manager Morning Digest (D22/D23)
+        try:
+            from .morning_digest_service import (
+                build_manager_morning_digest,
+                check_48h_task_reminders,
+            )
+
+            new_notifications.extend(check_48h_task_reminders(self.db))
+            build_manager_morning_digest(self.db, target_role="MANAGER")
+        except Exception:  # noqa: BLE001
+            self.db.rollback()
+            logger.warning("Morning digest / 48h reminder hook failed during expiry check", exc_info=True)
 
         return new_notifications
 

@@ -925,6 +925,38 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'HOLIDAYS_CALENDAR_EMPTY_FOR_YEAR': {
     'note': 'لا توجد إجازات مسجلة في تقويم العطلات البنكية لسنة {year}؛ تم الاحتساب دون استبعاد إجازات لتلك السنة.',
   },
+  'AUDIT_REASON_REQUIRED': {
+    'note': 'يجب اختيار سبب تغيير نشط وصالح عند تعديل قيمة محفوظة.',
+  },
+  'AUDIT_REASON_INVALID': {
+    'note': 'سبب التغيير \'{reason_code}\' غير موجود أو غير نشط.',
+  },
+  'AUDIT_REASON_DUPLICATE': {
+    'note': 'كود سبب التغيير \'{reason_code}\' مسجل بالفعل.',
+  },
+  'AUDIT_REASON_NOT_FOUND': {
+    'note': 'سبب التغيير رقم #{reason_id} غير موجود.',
+  },
+  'SMART_TASK_EVIDENCE_REQUIRED': {
+    'note': 'يجب إرفاق دليل (رابط مرفق أو ملاحظة دليل) لإغلاق هذه المهمة.',
+  },
+  'SMART_TASK_NA_REASON_REQUIRED': {
+    'note': 'يجب كتابة سبب لا يقل عن 5 أحرف لتحديد المهمة كـ غير منطبقة.',
+  },
+  'SMART_TASK_NA_MANAGER_REQUIRED': {
+    'note': 'تحديد مهمة إلزامية أو مولدة تلقائياً كـ غير منطبقة يتطلب اعتماد المدير المخول.',
+  },
+  'SMART_TASK_INVALID_EXECUTION_KIND': {
+    'note': 'نوع التنفيذ \'{execution_kind}\' غير صالح. القيم المسموحة: INTERNAL, EXTERNAL_FOLLOW_UP.',
+  },
+  'NOTIF_TASK_DUE_48H_REMINDER': {
+    'title': 'مهمة مستحقة خلال 48 ساعة: {task_code}',
+    'body': 'المهمة \'{title}\' ({task_code}) للملف {import_file_code} مستحقة بتاريخ {due_date}.',
+  },
+  'NOTIF_MANAGER_MORNING_DIGEST': {
+    'title': 'الملخص التشغيلي الصباحي: {digest_date}',
+    'body': 'ملخص يوم {digest_date}: {overdue_tasks_count} مهمة متأخرة و{daily_inspections_count} تنبيه فحص نشط.',
+  },
   'NOTIF_CERTIFICATE_EXPIRING': {
     'title': 'شهادة قاربت على الانتهاء: {cert_type} ({holder_name})',
     'body': 'شهادة {cert_type} رقم {cert_number} الخاصة بـ {holder_name} متبقي عليها {days_left} يوماً وتنتهي بتاريخ {expiry_date}. يرجى التجديد قبل الانتهاء.',

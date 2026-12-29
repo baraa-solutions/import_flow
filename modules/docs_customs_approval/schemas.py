@@ -59,6 +59,8 @@ class DiscrepancyTicketResponse(BaseModel):
     status: str
     resolved_at: Optional[datetime] = None
     resolved_by: Optional[str] = None
+    discrepancy_tier: Optional[int] = None
+    discrepancy_tier_code: Optional[str] = None
     is_active: bool
     created_at: datetime
     updated_at: datetime

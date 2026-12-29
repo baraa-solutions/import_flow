@@ -1,10 +1,11 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
+from starlette.concurrency import run_in_threadpool
 from modules.auth.router import get_current_user
 from sqlalchemy.orm import Session
 
 from database.database import get_db
-from modules.auth.permissions import require_permission
+from modules.auth.permissions import require_any_permission, require_permission
 from modules.users.model import User
 from .schemas import (
     FileClosureCreate,
@@ -155,6 +156,25 @@ def official_close_import_file(
 # ==============================================================================
 # CLO-05: 36-Date Lifecycle Audit Timeline Endpoints
 # ==============================================================================
+
+@router.get("/audit-timeline/{import_file_id}/export.xlsx")
+async def export_shipment_audit_timeline_xlsx(
+    import_file_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_any_permission("audit_logs.view", "reports.export", "import_files.view")),
+):
+    """D12: Export shipment lifecycle audit timeline and revision log as an RTL XLSX workbook."""
+    from .timeline_export_service import export_shipment_timeline_xlsx_bytes, safe_export_filename
+
+    timeline = await run_in_threadpool(get_shipment_audit_timeline_service, db, import_file_id)
+    xlsx_bytes = await run_in_threadpool(export_shipment_timeline_xlsx_bytes, timeline)
+    filename = safe_export_filename(timeline.import_file_code)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
 
 @router.get("/audit-timeline/{import_file_id}", response_model=ShipmentAuditTimelineResponse)
 def get_shipment_audit_timeline(

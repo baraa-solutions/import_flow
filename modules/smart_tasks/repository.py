@@ -29,6 +29,8 @@ def create_task(
     msg_params: Optional[Dict[str, Any]] = None,
     step_code: Optional[str] = None,
     commit: bool = True,
+    na_approved_by: Optional[str] = None,
+    na_approved_at: Optional[datetime] = None,
 ) -> SmartTask:
     """``msg_code`` / ``msg_params`` / ``step_code`` are server-only (system tasks): the request schema never
     carries them, so user tasks never get a code.
@@ -53,6 +55,12 @@ def create_task(
             status=schema.status,
             notes=schema.notes,
             attachment_url=schema.attachment_url,
+            execution_kind=schema.execution_kind or "INTERNAL",
+            evidence_required=schema.evidence_required,
+            evidence_note=schema.evidence_note,
+            na_reason=schema.na_reason,
+            na_approved_by=na_approved_by,
+            na_approved_at=na_approved_at,
             msg_code=msg_code,
             msg_params=dict(msg_params) if msg_params else None,
             step_code=step_code,

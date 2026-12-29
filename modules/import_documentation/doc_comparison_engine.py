@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from modules.common.doc_sequence import parse_flexible_date
 from modules.common.system_parameters import get_float_parameter, get_parameter
+from modules.import_documentation.discrepancy_order import annotate_discrepancy_tier, sort_discrepancies
 
 logger = logging.getLogger(__name__)
 
@@ -469,7 +470,7 @@ def compare_field_values(
     act_empty = _is_empty_value(actual_value)
 
     if act_empty and exp_empty:
-        return {
+        return annotate_discrepancy_tier({
             "field_key": spec.field_key,
             "field_label_ar": spec.field_label_ar,
             "field_label_en": spec.field_label_en,
@@ -480,13 +481,13 @@ def compare_field_values(
             "is_material": material,
             "severity": "NONE",
             "reason": "غير مطلوب أو غير متوفر في المصدرين / Not set in both sources",
-        }
+        })
 
     if act_empty:
         missing_material = (
             spec.missing_actual_is_material if spec.missing_actual_is_material is not None else material
         )
-        return {
+        return annotate_discrepancy_tier({
             "field_key": spec.field_key,
             "field_label_ar": spec.field_label_ar,
             "field_label_en": spec.field_label_en,
@@ -497,11 +498,11 @@ def compare_field_values(
             "is_material": missing_material,
             "severity": "BLOCKING" if missing_material else "WARNING",
             "reason": f"الحقل ناقص في المستند المرفوع (المتوقع: {expected_value})",
-        }
+        })
 
     if exp_empty:
         if spec.missing_expected_passthrough:
-            return {
+            return annotate_discrepancy_tier({
                 "field_key": spec.field_key,
                 "field_label_ar": spec.field_label_ar,
                 "field_label_en": spec.field_label_en,
@@ -512,8 +513,8 @@ def compare_field_values(
                 "is_material": False,
                 "severity": "NONE",
                 "reason": "قيمة مرصودة من المستند المرفوع لعدم وجود قيمة مسجلة بالنظام",
-            }
-        return {
+            })
+        return annotate_discrepancy_tier({
             "field_key": spec.field_key,
             "field_label_ar": spec.field_label_ar,
             "field_label_en": spec.field_label_en,
@@ -524,7 +525,7 @@ def compare_field_values(
             "is_material": material,
             "severity": "BLOCKING" if material else "WARNING",
             "reason": f"الحقل ناقص في بيانات النظام (الفعلي بالمستند: {actual_value})",
-        }
+        })
 
     ctype = spec.compare_type
     matched = False
@@ -686,7 +687,7 @@ def compare_field_values(
         status = "DIFFERENT"
         severity = "BLOCKING" if material else "WARNING"
 
-    return {
+    return annotate_discrepancy_tier({
         "field_key": spec.field_key,
         "field_label_ar": spec.field_label_ar,
         "field_label_en": spec.field_label_en,
@@ -697,7 +698,7 @@ def compare_field_values(
         "is_material": material,
         "severity": severity,
         "reason": reason,
-    }
+    })
 
 
 def compare_records(
@@ -754,6 +755,12 @@ def compare_records(
         overall_status = "NON_MATERIAL_DIFF"
     else:
         overall_status = "MATCH"
+
+    results = sort_discrepancies(
+        results,
+        field_key_getter=lambda r: r.get("field_key"),
+        severity_getter=lambda r: r.get("severity"),
+    )
 
     return {
         "doc_type": doc_type,

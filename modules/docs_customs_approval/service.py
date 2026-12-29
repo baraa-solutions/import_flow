@@ -901,6 +901,16 @@ def resolve_rectification_ticket_service(
     return ticket
 
 
+def _ticket_d20_tier(ticket: DiscrepancyRectificationTicket) -> Tuple[int, str]:
+    """Classify a ticket by ``issue_category`` first; consult ``description`` only for generic/empty categories."""
+    from modules.import_documentation.discrepancy_order import classify_discrepancy_tier
+
+    cat = (getattr(ticket, "issue_category", None) or "").strip()
+    if cat and cat.lower() not in ("other", "general", "misc"):
+        return classify_discrepancy_tier(cat)
+    return classify_discrepancy_tier(getattr(ticket, "description", None), cat)
+
+
 def list_rectification_tickets_service(
     db: Session,
     include_inactive: bool = False,
@@ -913,7 +923,9 @@ def list_rectification_tickets_service(
     limit: Optional[int] = None,
     return_total: bool = False,
 ) -> Union[List[DiscrepancyRectificationTicket], Tuple[List[DiscrepancyRectificationTicket], int]]:
-    return repo.list_tickets(
+    from modules.import_documentation.discrepancy_order import _severity_rank
+
+    items, total = repo.list_tickets(
         db,
         include_inactive=include_inactive,
         import_file_id=import_file_id,
@@ -921,10 +933,37 @@ def list_rectification_tickets_service(
         status=status,
         severity=severity,
         search=search,
-        skip=skip,
-        limit=limit,
-        return_total=return_total,
+        skip=0,
+        limit=None,
+        return_total=True,
     )
+
+    annotated = []
+    for t in items:
+        tier_rank, tier_code = _ticket_d20_tier(t)
+        t.discrepancy_tier = tier_rank
+        t.discrepancy_tier_code = tier_code
+        annotated.append(
+            (
+                (
+                    tier_rank,
+                    _severity_rank(getattr(t, "severity", None)),
+                    str(getattr(t, "issue_category", None) or "").strip().lower(),
+                    getattr(t, "ticket_id", 0) or 0,
+                ),
+                t,
+            )
+        )
+    annotated.sort(key=lambda pair: pair[0])
+    sorted_items = [t for _key, t in annotated]
+
+    safe_skip = max(0, skip or 0)
+    if limit is not None:
+        page_items = sorted_items[safe_skip : safe_skip + limit]
+    else:
+        page_items = sorted_items[safe_skip:]
+
+    return (page_items, total) if return_total else page_items
 
 
 # --- Docs Customs Approval Sessions Services (STEP-09) ---

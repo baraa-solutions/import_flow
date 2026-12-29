@@ -348,6 +348,14 @@ async def lifespan(app: FastAPI):
         eta_stop_event = asyncio.Event()
         eta_scheduler_task = asyncio.create_task(eta_scheduler_loop(eta_stop_event))
 
+    digest_stop_event = None
+    digest_scheduler_task = None
+    if getattr(_settings, "ENABLE_MORNING_DIGEST_SCHEDULER", False) and not os.getenv("PYTEST_CURRENT_TEST"):
+        from modules.notifications.morning_digest_service import morning_digest_scheduler_loop
+
+        digest_stop_event = asyncio.Event()
+        digest_scheduler_task = asyncio.create_task(morning_digest_scheduler_loop(digest_stop_event))
+
     try:
         yield
     finally:
@@ -360,6 +368,15 @@ async def lifespan(app: FastAPI):
                 pass
             except Exception as _sched_exc:  # noqa: BLE001
                 _logging.getLogger("main").warning("ETA scheduler shutdown error: %s", _sched_exc)
+        if digest_stop_event is not None and digest_scheduler_task is not None:
+            digest_stop_event.set()
+            digest_scheduler_task.cancel()
+            try:
+                await digest_scheduler_task
+            except asyncio.CancelledError:
+                pass
+            except Exception as _digest_exc:  # noqa: BLE001
+                _logging.getLogger("main").warning("Morning digest scheduler shutdown error: %s", _digest_exc)
 
 
 # Interactive API docs expose the full route map: served only when ENABLE_API_DOCS is set.

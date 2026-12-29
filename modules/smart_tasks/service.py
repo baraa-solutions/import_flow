@@ -9,6 +9,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, Response, status
 
+from modules.common.errors import CodedHTTPException
 from modules.common.pagination import PageParams
 
 from modules.smart_tasks.model import SmartTask
@@ -23,6 +24,134 @@ from modules.import_files.model import ImportFile
 from modules.common.system_messages import msg, render_en
 
 
+def _require_manager_task_authority(
+    db: Session,
+    *,
+    reason: str,
+    actor: Optional[Any] = None,
+    user_name: str = "System",
+) -> Dict[str, Any]:
+    from modules.import_documentation.material_exception_authority import (
+        validate_manager_override_authority,
+    )
+
+    try:
+        return validate_manager_override_authority(
+            db,
+            reason=reason,
+            actor=actor,
+            user=user_name,
+        )
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_403_FORBIDDEN:
+            raise CodedHTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "SMART_TASK_NA_MANAGER_REQUIRED",
+                "Manager override authority is required to mark a required or system-generated task as Not Applicable.",
+            ) from exc
+        raise
+
+
+def _is_system_or_required_task(task_type: Optional[str], evidence_required: Optional[bool]) -> bool:
+    return bool(evidence_required) or (task_type or "").strip().lower() == "system generated"
+
+
+def _apply_task_closure_guards(
+    db: Session,
+    *,
+    existing_task_type: Optional[str],
+    existing_evidence_required: Optional[bool],
+    existing_attachment_url: Optional[str],
+    existing_evidence_note: Optional[str],
+    existing_na_reason: Optional[str],
+    update_data: Dict[str, Any],
+    actor: Optional[Any] = None,
+    user_name: str = "System",
+) -> None:
+    # Block non-manager two-step bypass: flipping evidence_required True -> False
+    # or changing task_type away from "System Generated" (even when status is omitted).
+    if (
+        "evidence_required" in update_data
+        and bool(existing_evidence_required)
+        and not bool(update_data["evidence_required"])
+    ):
+        _require_manager_task_authority(
+            db,
+            reason="Relaxing evidence_required on a required task",
+            actor=actor,
+            user_name=user_name,
+        )
+
+    if "task_type" in update_data:
+        norm_new_type = str(update_data["task_type"] or "").strip().lower()
+        if (existing_task_type or "").strip().lower() == "system generated" and norm_new_type != "system generated":
+            _require_manager_task_authority(
+                db,
+                reason="Changing task_type away from System Generated",
+                actor=actor,
+                user_name=user_name,
+            )
+        elif norm_new_type == "system generated":
+            update_data["task_type"] = "System Generated"
+
+    target_status = update_data.get("status")
+    if not target_status:
+        return
+
+    norm_status = str(target_status).strip().lower()
+    effective_evidence_required = bool(
+        update_data["evidence_required"]
+        if "evidence_required" in update_data
+        else existing_evidence_required
+    )
+    effective_task_type = (
+        update_data["task_type"] if "task_type" in update_data else existing_task_type
+    )
+
+    if norm_status == "completed" and effective_evidence_required:
+        attachment_url = (
+            update_data["attachment_url"]
+            if "attachment_url" in update_data
+            else existing_attachment_url
+        )
+        evidence_note = (
+            update_data["evidence_note"]
+            if "evidence_note" in update_data
+            else existing_evidence_note
+        )
+        if not str(attachment_url or "").strip() and not str(evidence_note or "").strip():
+            raise CodedHTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "SMART_TASK_EVIDENCE_REQUIRED",
+                "Evidence (attachment URL or evidence note) is required to complete this task.",
+            )
+
+    if norm_status in ("not applicable", "cancelled"):
+        na_reason_val = (
+            update_data["na_reason"]
+            if "na_reason" in update_data
+            else existing_na_reason
+        )
+        clean_reason = str(na_reason_val or "").strip()
+        if len(clean_reason) < 5:
+            raise CodedHTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "SMART_TASK_NA_REASON_REQUIRED",
+                "A reason of at least 5 characters is required to mark a task as Not Applicable.",
+            )
+        update_data["na_reason"] = clean_reason
+
+        if _is_system_or_required_task(effective_task_type, effective_evidence_required):
+            auth_info = _require_manager_task_authority(
+                db,
+                reason=clean_reason,
+                actor=actor,
+                user_name=user_name,
+            )
+            update_data["na_approved_by"] = auth_info["approved_by"]
+            update_data["na_approved_at"] = datetime.now(timezone.utc)
+
+
 def create_task_service(
     db: Session,
     schema: SmartTaskCreate,
@@ -31,13 +160,38 @@ def create_task_service(
     msg_params: Optional[dict] = None,
     step_code: Optional[str] = None,
     commit: bool = True,
+    actor: Optional[Any] = None,
 ) -> SmartTask:
     """``msg_code`` / ``msg_params`` / ``step_code`` are for server-generated tasks only (routers never pass them).
     ``commit=False``: flush only, for callers that commit their own transaction afterwards."""
     val.validate_task_create(schema)
+    na_approved_by: Optional[str] = None
+    na_approved_at: Optional[datetime] = None
+    norm_status = str(schema.status or "").strip().lower()
+    if norm_status in ("completed", "not applicable", "cancelled"):
+        guard_data: Dict[str, Any] = {
+            "status": schema.status,
+            "attachment_url": schema.attachment_url,
+            "evidence_note": schema.evidence_note,
+            "na_reason": schema.na_reason,
+        }
+        _apply_task_closure_guards(
+            db,
+            existing_task_type=schema.task_type,
+            existing_evidence_required=schema.evidence_required,
+            existing_attachment_url=schema.attachment_url,
+            existing_evidence_note=schema.evidence_note,
+            existing_na_reason=schema.na_reason,
+            update_data=guard_data,
+            actor=actor,
+            user_name=user_name,
+        )
+        schema.na_reason = guard_data.get("na_reason", schema.na_reason)
+        na_approved_by = guard_data.get("na_approved_by")
+        na_approved_at = guard_data.get("na_approved_at")
     return repo.create_task(
         db, schema, created_by=user_name, msg_code=msg_code, msg_params=msg_params, step_code=step_code,
-        commit=commit,
+        commit=commit, na_approved_by=na_approved_by, na_approved_at=na_approved_at,
     )
 
 
@@ -45,15 +199,77 @@ def create_task_service(
 _CODED_TEXT_FIELDS = ("title", "description", "notes")
 
 
-def update_task_service(db: Session, task_id: int, schema: SmartTaskUpdate, user_name: str = "System") -> SmartTask:
+def update_task_service(
+    db: Session,
+    task_id: int,
+    schema: SmartTaskUpdate,
+    user_name: str = "System",
+    actor: Optional[Any] = None,
+) -> SmartTask:
     update_data = schema.model_dump(exclude_unset=True)
     existing = repo.get_task_by_id(db, task_id)
-    if existing is not None and existing.msg_code and any(
+    if existing is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"المهمة رقم '{task_id}' غير موجودة.",
+        )
+
+    _apply_task_closure_guards(
+        db,
+        existing_task_type=existing.task_type,
+        existing_evidence_required=existing.evidence_required,
+        existing_attachment_url=existing.attachment_url,
+        existing_evidence_note=existing.evidence_note,
+        existing_na_reason=existing.na_reason,
+        update_data=update_data,
+        actor=actor,
+        user_name=user_name,
+    )
+
+    if existing.msg_code and any(
         field in update_data and update_data[field] != getattr(existing, field) for field in _CODED_TEXT_FIELDS
     ):
         # The stored English render no longer matches the code: drop the code so every client shows the edit.
         update_data["msg_code"] = None
         update_data["msg_params"] = None
+    task = repo.update_task(db, task_id, update_data, updated_by=user_name)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"المهمة رقم '{task_id}' غير موجودة.",
+        )
+    return task
+
+
+def mark_task_not_applicable_service(
+    db: Session,
+    task_id: int,
+    na_reason: str,
+    *,
+    user_name: str = "System",
+    actor: Optional[Any] = None,
+) -> SmartTask:
+    existing = repo.get_task_by_id(db, task_id)
+    if existing is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"المهمة رقم '{task_id}' غير موجودة.",
+        )
+    update_data: Dict[str, Any] = {
+        "status": "Not Applicable",
+        "na_reason": na_reason,
+    }
+    _apply_task_closure_guards(
+        db,
+        existing_task_type=existing.task_type,
+        existing_evidence_required=existing.evidence_required,
+        existing_attachment_url=existing.attachment_url,
+        existing_evidence_note=existing.evidence_note,
+        existing_na_reason=existing.na_reason,
+        update_data=update_data,
+        actor=actor,
+        user_name=user_name,
+    )
     task = repo.update_task(db, task_id, update_data, updated_by=user_name)
     if not task:
         raise HTTPException(

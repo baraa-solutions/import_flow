@@ -87,6 +87,7 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     # Admin-editable or hybrid tables: prod edits win on dev->prod (INSERT OR IGNORE),
     # preserved on clean prod reset (note: external_service_providers is filtered to
     # Shipping Lines during clean prod reset).
+    "audit_change_reasons": SyncPolicy.SEED_ONCE,
     "budget_variance_settings": SyncPolicy.SEED_ONCE,
     "cairo_bank_holidays": SyncPolicy.SEED_ONCE,
     "carrier_demurrage_rates": SyncPolicy.SEED_ONCE,
@@ -212,6 +213,7 @@ TABLE_SYNC_POLICIES: Dict[str, SyncPolicy] = {
     "logistics_payment_vouchers": SyncPolicy.OPERATIONAL,
     "logistics_service_invoices": SyncPolicy.OPERATIONAL,
     "master_items": SyncPolicy.OPERATIONAL,
+    "morning_digest_runs": SyncPolicy.OPERATIONAL,
     "multimodal_freight_details": SyncPolicy.OPERATIONAL,
     "ocr_corrections_log": SyncPolicy.OPERATIONAL,
     "original_documents_collection_sessions": SyncPolicy.OPERATIONAL,

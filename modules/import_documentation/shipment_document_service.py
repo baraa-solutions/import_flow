@@ -799,6 +799,17 @@ def get_central_archive_service(db: Session, import_file_id: int) -> CentralArch
         "overall_status": assessment.overall_status if assessment else "Completed / Inferred",
     }
 
+    # D20: Annotate and sort all discrepancies by canonical 4-tier order before rendering notices
+    from modules.import_documentation.discrepancy_order import annotate_discrepancy_tier, sort_discrepancies
+
+    for disc_item in all_discrepancies:
+        annotate_discrepancy_tier(disc_item, field_key=disc_item.get("field"))
+    all_discrepancies = sort_discrepancies(
+        all_discrepancies,
+        field_key_getter=lambda d: d.get("field"),
+        severity_getter=lambda d: d.get("severity"),
+    )
+
     # Generate Supplier Email & WhatsApp text
     sys_acid = (acid_session.acid_number if acid_session else None) or imp_file.acid_number or "N/A"
     email_lines = [

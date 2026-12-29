@@ -9,6 +9,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from modules.common.excel_safe import escape_excel_cell
+
 from .schemas import DocumentValidityReportResponse
 
 STATUS_LABELS_AR = {
@@ -26,9 +28,7 @@ DOC_TYPE_LABELS_AR = {
 
 
 def _sanitize_excel_cell(value: Any) -> Any:
-    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
-        return "'" + value
-    return value
+    return escape_excel_cell(value)
 
 
 def build_document_validity_workbook(

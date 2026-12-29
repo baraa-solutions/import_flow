@@ -965,6 +965,39 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "HOLIDAYS_CALENDAR_EMPTY_FOR_YEAR": {
         "note": "No registered Cairo bank holidays found for year {year}; holiday exclusion used zero holidays for that year.",
     },
+    # ── Batch 6 Stage 1 (PR-6A): D12 Audit Trail, D22/D23 Smart Tasks & Manager Morning Digest ──
+    "AUDIT_REASON_REQUIRED": {
+        "note": "A valid active change reason is required when modifying a saved value.",
+    },
+    "AUDIT_REASON_INVALID": {
+        "note": "Change reason '{reason_code}' does not exist or is inactive.",
+    },
+    "AUDIT_REASON_DUPLICATE": {
+        "note": "Change reason code '{reason_code}' already exists.",
+    },
+    "AUDIT_REASON_NOT_FOUND": {
+        "note": "Change reason #{reason_id} was not found.",
+    },
+    "SMART_TASK_EVIDENCE_REQUIRED": {
+        "note": "Evidence (attachment URL or evidence note) is required to complete this task.",
+    },
+    "SMART_TASK_NA_REASON_REQUIRED": {
+        "note": "A reason of at least 5 characters is required to mark a task as Not Applicable.",
+    },
+    "SMART_TASK_NA_MANAGER_REQUIRED": {
+        "note": "Manager override authority is required to mark a required or system-generated task as Not Applicable.",
+    },
+    "SMART_TASK_INVALID_EXECUTION_KIND": {
+        "note": "Invalid execution_kind '{execution_kind}'. Allowed: INTERNAL, EXTERNAL_FOLLOW_UP.",
+    },
+    "NOTIF_TASK_DUE_48H_REMINDER": {
+        "title": "Task due within 48 hours: {task_code}",
+        "body": "Task '{title}' ({task_code}) for file {import_file_code} is due on {due_date}.",
+    },
+    "NOTIF_MANAGER_MORNING_DIGEST": {
+        "title": "Morning operational digest: {digest_date}",
+        "body": "Daily summary for {digest_date}: {overdue_tasks_count} overdue task(s) and {daily_inspections_count} active inspection alert(s).",
+    },
     # ── Observability alerts / daily report ─────────────────────────────────────
     "ALERT_BACKUP_OVERDUE": {
         "title": "Backup overdue or missing",
