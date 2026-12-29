@@ -409,6 +409,62 @@ def row_amount_egp(exp: Dict[str, Any]) -> float:
     return round(fx * use_rate, 2)
 
 
+_ENGINE_BUCKET_KEYS = (
+    "allocated_freight_egp",
+    "allocated_customs_egp",
+    "allocated_clearance_egp",
+    "allocated_transport_egp",
+    "allocated_demurrage_egp",
+    "allocated_other_egp",
+)
+
+
+def _cents_from_float(value: float) -> int:
+    """Convert a float rounded to 2dp into exact integer cents."""
+    return int(Decimal(f"{round(float(value), 2):.2f}") * 100)
+
+
+def _redistribute_cents_largest_remainder(
+    raw_values: List[float],
+    target_total: float,
+) -> List[float]:
+    """Round ``raw_values`` to 2dp so their sum equals ``round(target_total, 2)`` exactly.
+
+    Uses exact integer-cent largest-remainder redistribution with deterministic index
+    tie-breaking (matching ``scale_item_fobs_to_header``), without changing the global
+    rounding policy. Avoids pushing non-negative inputs below zero.
+    """
+    n = len(raw_values)
+    if n == 0:
+        return []
+    target_cents = _cents_from_float(target_total)
+    scaled = [float(v) * 100.0 for v in raw_values]
+    base_cents = [int(math.floor(s)) for s in scaled]
+    remainders = [s - b for s, b in zip(scaled, base_cents)]
+    deficit = target_cents - sum(base_cents)
+
+    if deficit > 0:
+        order = sorted(range(n), key=lambda idx: (-remainders[idx], idx))
+        for k in range(deficit):
+            base_cents[order[k % n]] += 1
+    elif deficit < 0:
+        order = sorted(range(n), key=lambda idx: (remainders[idx], idx))
+        remaining = -deficit
+        for idx in order:
+            if remaining == 0:
+                break
+            if raw_values[idx] < 0 or base_cents[idx] > 0:
+                base_cents[idx] -= 1
+                remaining -= 1
+        k = 0
+        while remaining > 0:
+            base_cents[order[k % n]] -= 1
+            remaining -= 1
+            k += 1
+
+    return [round(c / 100.0, 2) for c in base_cents]
+
+
 def calculate_landed_cost_engine(
     expenses: List[Dict[str, Any]],
     items: List[Dict[str, Any]],
@@ -478,8 +534,10 @@ def calculate_landed_cost_engine(
         rule = exp.get("allocation_rule", "Value-Based")
 
         ratios, actual_rule, _ = allocation_ratios(items, rule)
+        raw_shares = [amount_egp * ratios[idx] for idx in range(len(items))]
+        allocated_shares = _redistribute_cents_largest_remainder(raw_shares, amount_egp)
         for idx, item in enumerate(items):
-            allocated_share = amount_egp * ratios[idx]
+            allocated_share = allocated_shares[idx]
 
             if category in ENGINE_FREIGHT_CATEGORIES or bucket == "Freight":
                 item["allocated_freight_egp"] += allocated_share
@@ -502,18 +560,39 @@ def calculate_landed_cost_engine(
             else:
                 item["allocated_other_egp"] += allocated_share
 
-    # Compute final landed cost per item
+    # Finalize clean 2dp buckets and reconcile item totals exactly to header total (M2-ALLOC-CENTS)
+    header_total_egp = round(total_fob_egp + total_expenses_egp, 2)
+    header_expenses_egp = round(total_expenses_egp, 2)
+    raw_totals: List[float] = []
     for item in items:
+        for key in _ENGINE_BUCKET_KEYS:
+            item[key] = round(item[key], 2)
+        tot_alloc = round(sum(item[key] for key in _ENGINE_BUCKET_KEYS), 2)
+        raw_totals.append(item["fob_total_egp"] + tot_alloc)
+
+    target_total_cents = _cents_from_float(header_total_egp)
+    rounded_total_cents = sum(_cents_from_float(t) for t in raw_totals)
+    if rounded_total_cents != target_total_cents:
+        final_totals = _redistribute_cents_largest_remainder(raw_totals, header_total_egp)
+        # Push expense-side residual into each adjusted item's largest expense bucket so
+        # FOB + buckets == total remains consistent without fabricating expenses for FOB drift.
+        exp_cents_sum = sum(_cents_from_float(item[key]) for item in items for key in _ENGINE_BUCKET_KEYS)
+        exp_residual_cents = _cents_from_float(header_expenses_egp) - exp_cents_sum
+        if exp_residual_cents != 0:
+            for idx, item in enumerate(items):
+                delta_cents = _cents_from_float(final_totals[idx]) - _cents_from_float(raw_totals[idx])
+                if delta_cents == 0:
+                    continue
+                bucket_key = max(_ENGINE_BUCKET_KEYS, key=lambda k: (abs(item[k]), item[k]))
+                candidate = round(item[bucket_key] + delta_cents / 100.0, 2)
+                if item[bucket_key] < 0 or candidate >= 0:
+                    item[bucket_key] = candidate
+    else:
+        final_totals = [round(t, 2) for t in raw_totals]
+
+    for idx, item in enumerate(items):
         qty = _unit_qty(item.get("qty", 1))
-        tot_alloc = (
-            item["allocated_freight_egp"] +
-            item["allocated_customs_egp"] +
-            item["allocated_clearance_egp"] +
-            item["allocated_transport_egp"] +
-            item["allocated_demurrage_egp"] +
-            item["allocated_other_egp"]
-        )
-        item["total_landed_cost_egp"] = item["fob_total_egp"] + tot_alloc
+        item["total_landed_cost_egp"] = final_totals[idx]
         item["unit_landed_cost_egp"] = item["total_landed_cost_egp"] / qty
         item["markup_factor"] = (
             item["unit_landed_cost_egp"] / item["fob_unit_egp"]
@@ -529,8 +608,8 @@ def calculate_landed_cost_engine(
     return {
         "incoterm_code": incoterm_normalized,
         "total_fob_egp": round(total_fob_egp, 2),
-        "total_expenses_egp": round(total_expenses_egp, 2),
-        "total_landed_cost_egp": round(total_landed_cost_egp, 2),
+        "total_expenses_egp": header_expenses_egp,
+        "total_landed_cost_egp": header_total_egp,
         "average_markup_factor": round(average_markup_factor, 4),
         "item_landed_costs": items,
     }
