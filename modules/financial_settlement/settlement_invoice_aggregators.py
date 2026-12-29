@@ -904,7 +904,7 @@ def aggregate_inland_transport_invoices(
                 )
             )
 
-        # D05: Loading Waiting / Detention as a separate expense line item (never merged into inland freight)
+        # D05 / FIX-08: Loading Waiting as a separate Inland Transport line item (never merged into inland freight or demurrage)
         wait_status = getattr(tr, "waiting_term_status", None)
         wait_egp_raw = getattr(tr, "waiting_cost_egp", None)
         if wait_status == "CALCULATED" and wait_egp_raw is None:
@@ -956,8 +956,8 @@ def aggregate_inland_transport_invoices(
                         party_type="TRANSPORT",
                         party_type_ar="شركة النقل الداخلي",
                         party_name=tr.carrier_name or "الناقل الداخلي",
-                        category="Loading Waiting / Detention",
-                        category_ar="انتظار التحميل / عطلية الشاحنة",
+                        category="Inland Transport - Loading Waiting",
+                        category_ar="انتظار التحميل (النقل الداخلي)",
                         currency=wait_curr,
                         exchange_rate=wait_fx,
                         amount_fc=wait_fc,
