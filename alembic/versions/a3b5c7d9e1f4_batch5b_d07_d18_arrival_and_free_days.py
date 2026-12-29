@@ -281,28 +281,24 @@ def downgrade() -> None:
             continue
         existing_cols = {c["name"] for c in inspector.get_columns(table_name)}
         cols_to_drop = [c for c in free_days_cols if c in existing_cols]
-        if not cols_to_drop:
+        existing_cks = {c["name"] for c in inspector.get_check_constraints(table_name) if c.get("name")}
+        cks_to_drop = (
+            _matching_ck_names(existing_cks, f"ck_{prefix}_source_type")
+            + _matching_ck_names(existing_cks, f"ck_{prefix}_holiday_rule")
+            + _matching_ck_names(existing_cks, f"ck_{prefix}_free_days_start_trigger")
+        )
+        if not cols_to_drop and not cks_to_drop:
             continue
-        if is_sqlite and not _missing_fk_targets(inspector, existing_tables, table_name):
-            # Use batch_alter_table to drop columns along with their inline CHECK constraints cleanly.
-            with op.batch_alter_table(table_name, schema=None) as batch_op:
-                for col in cols_to_drop:
-                    batch_op.drop_column(col)
-        elif is_sqlite:
-            for col in cols_to_drop:
-                conn.execute(sa.text(f"ALTER TABLE {table_name} DROP COLUMN {col}"))
-        else:
-            existing_cks = {c["name"] for c in inspector.get_check_constraints(table_name) if c.get("name")}
-            cks_to_drop = (
-                _matching_ck_names(existing_cks, f"ck_{prefix}_source_type")
-                + _matching_ck_names(existing_cks, f"ck_{prefix}_holiday_rule")
-                + _matching_ck_names(existing_cks, f"ck_{prefix}_free_days_start_trigger")
-            )
+        if not _missing_fk_targets(inspector, existing_tables, table_name):
+            # Drop CHECK constraints before dropping their columns on both SQLite and non-SQLite.
             with op.batch_alter_table(table_name, schema=None) as batch_op:
                 for ck_name in dict.fromkeys(cks_to_drop):
                     batch_op.drop_constraint(op.f(ck_name), type_="check")
                 for col in cols_to_drop:
                     batch_op.drop_column(col)
+        elif is_sqlite:
+            for col in cols_to_drop:
+                conn.execute(sa.text(f"ALTER TABLE {table_name} DROP COLUMN {col}"))
 
     # 2. demurrage_trackings
     if _DEM_TRACKINGS in existing_tables:
@@ -321,20 +317,20 @@ def downgrade() -> None:
             )
             if c in existing_cols
         ]
-        if cols_to_drop:
+        existing_cks = {c["name"] for c in inspector.get_check_constraints(_DEM_TRACKINGS) if c.get("name")}
+        cks_to_drop = (
+            _matching_ck_names(existing_cks, "ck_dt_source_mode")
+            + _matching_ck_names(existing_cks, "ck_dt_arrival_date_source")
+        )
+        if cols_to_drop or cks_to_drop:
             if not _missing_fk_targets(inspector, existing_tables, _DEM_TRACKINGS):
-                existing_cks = {c["name"] for c in inspector.get_check_constraints(_DEM_TRACKINGS) if c.get("name")}
                 existing_fks = {fk["name"] for fk in inspector.get_foreign_keys(_DEM_TRACKINGS) if fk.get("name")}
                 with op.batch_alter_table(_DEM_TRACKINGS, schema=None) as batch_op:
-                    if not is_sqlite:
-                        for fk_name in ("fk_dt_port_storage_accrual_id", "fk_dt_linked_container_charge_id"):
-                            if fk_name in existing_fks:
-                                batch_op.drop_constraint(fk_name, type_="foreignkey")
-                        for ck_name in (
-                            _matching_ck_names(existing_cks, "ck_dt_source_mode")
-                            + _matching_ck_names(existing_cks, "ck_dt_arrival_date_source")
-                        ):
-                            batch_op.drop_constraint(op.f(ck_name), type_="check")
+                    for fk_name in ("fk_dt_port_storage_accrual_id", "fk_dt_linked_container_charge_id"):
+                        if fk_name in existing_fks:
+                            batch_op.drop_constraint(fk_name, type_="foreignkey")
+                    for ck_name in dict.fromkeys(cks_to_drop):
+                        batch_op.drop_constraint(op.f(ck_name), type_="check")
                     for col in cols_to_drop:
                         batch_op.drop_column(col)
             elif is_sqlite:

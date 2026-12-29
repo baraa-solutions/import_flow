@@ -1027,7 +1027,7 @@ def aggregate_demurrage_invoices(
     from modules.port_storage.model import PortStorageAccrual
 
     active_accruals = (
-        db.query(PortStorageAccrual.accrual_id, PortStorageAccrual.container_number)
+        db.query(PortStorageAccrual)
         .filter(
             PortStorageAccrual.import_file_id == import_file_id,
             PortStorageAccrual.is_active == True,
@@ -1035,14 +1035,14 @@ def aggregate_demurrage_invoices(
         .all()
     )
     accrued_storage_containers: set[str] = {
-        (c_no or "").strip().upper()
-        for _aid, c_no in active_accruals
-        if (c_no or "").strip()
+        (a.container_number or "").strip().upper()
+        for a in active_accruals
+        if (a.container_number or "").strip()
     }
     accrual_container_by_id: dict[int, str] = {
-        int(aid): (c_no or "").strip().upper()
-        for aid, c_no in active_accruals
-        if aid is not None and (c_no or "").strip()
+        int(a.accrual_id): (a.container_number or "").strip().upper()
+        for a in active_accruals
+        if a.accrual_id is not None and (a.container_number or "").strip()
     }
 
     seen_linked_charge_ids: set[int] = set()
