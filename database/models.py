@@ -39,7 +39,22 @@ from modules.freight_booking.model import ShipmentBooking, ShipmentEtaTrackingLo
 from modules.freight_data_connector.model import DemurrageRule, ExternalApiQuotaLog, FreightIndexSnapshot, PortDemurrageTariff
 from modules.freight_quotations.model import FreightQuotationItem, FreightRFQRequest
 from modules.import_companies.model import ImportCompany
-from modules.import_documentation.model import AcidRegistrationSession, BankingDocumentSession, CertificateOfOriginReviewSession, CooCertificateItem, CustomsDeclarationDraft, DraftBLReviewSession, InspectionCertificateReviewSession, InvoiceBLMatchSession, POPackingReconciliationSession, ShipmentDocumentItem, ShipmentDocumentVersion
+from modules.import_documentation.model import (
+    AcidRegistrationSession,
+    ActionBlockOverride,
+    BankingDocumentSession,
+    CertificateOfOriginReviewSession,
+    CooCertificateItem,
+    CustomsDeclarationDraft,
+    DocumentReadinessClearance,
+    DocumentReadinessWaiver,
+    DraftBLReviewSession,
+    InspectionCertificateReviewSession,
+    InvoiceBLMatchSession,
+    POPackingReconciliationSession,
+    ShipmentDocumentItem,
+    ShipmentDocumentVersion,
+)
 from modules.import_documentation.packing_list_item_variants_model import PackingListItemVariant
 from modules.import_files.model import ImportFile
 from modules.import_requirements.model import ImportRequirementAssessment

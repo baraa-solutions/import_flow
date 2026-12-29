@@ -592,7 +592,15 @@ def _require_reject_permission(db: Session, item: PaymentRequestSession, changes
 
 
 def approve_payment_request_service(
-    db: Session, payment_id: int, current_user_name: Optional[str] = None
+    db: Session,
+    payment_id: int,
+    current_user_name: Optional[str] = None,
+    *,
+    actor: Optional[Any] = None,
+    manager_override: bool = False,
+    override_reason: Optional[str] = None,
+    follow_up_owner: Optional[str] = None,
+    follow_up_due_date: Optional[Any] = None,
 ) -> PaymentRequestSession:
     """Draft / Pending Approval -> Approved, with a notification to the Finance Officer."""
     db_item = _get_payment(db, payment_id)
@@ -600,6 +608,28 @@ def approve_payment_request_service(
     from modules.financial_approval.third_party_payment_service import require_valid_third_party_authorization
 
     require_valid_third_party_authorization(db, db_item)
+
+    if db_item.import_file_id:
+        from modules.common.action_blocking_policy import (
+            enforce_or_override_action_block,
+            get_clearance_block_reasons_for_file,
+        )
+        d25_reasons = get_clearance_block_reasons_for_file(db, db_item.import_file_id)
+        if d25_reasons:
+            enforce_or_override_action_block(
+                db,
+                import_file_id=db_item.import_file_id,
+                action_type="APPROVE_PAYMENT",
+                entity_type="PaymentRequestSession",
+                entity_id=db_item.payment_id,
+                blocking_reasons=d25_reasons,
+                actor_user=actor,
+                manager_override=bool(manager_override),
+                override_reason=override_reason,
+                follow_up_owner=follow_up_owner,
+                follow_up_due_date=follow_up_due_date,
+                commit=False,
+            )
 
     db_item.status = PAYMENT_APPROVED
     db_item.version = (db_item.version or 1) + 1

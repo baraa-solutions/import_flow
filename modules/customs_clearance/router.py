@@ -226,7 +226,7 @@ def authorize_customs_broker(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
-    return authorize_customs_broker_service(db, payload, user=current_user.username)
+    return authorize_customs_broker_service(db, payload, user=current_user.username, actor=current_user)
 
 
 @router.post("/delivery-order-payment", response_model=CustomsClearanceResponse, summary="سداد إذن التسليم الملاحي واستلام D/O (CS-02)")
@@ -338,7 +338,7 @@ def register_customs_declaration_46(
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
-    return register_customs_declaration_46_service(db, payload, user=current_user.username)
+    return register_customs_declaration_46_service(db, payload, user=current_user.username, actor=current_user)
 
 
 @router.post("/record-inspection-sampling", response_model=CustomsClearanceResponse, summary="تسجيل الكشف والمعاينة وسحب العينات ومطابقة الرقابة (CL-01)")

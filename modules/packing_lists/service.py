@@ -475,6 +475,17 @@ class PackingListsService:
             agg = compute_packing_list_aggregates([u for u in pl.handling_units if u.is_active])
             for k, v in agg.items():
                 setattr(pl, k, v)
+            if pl.import_file_id:
+                from modules.import_documentation.readiness_clearance_service import (
+                    invalidate_readiness_clearance_for_file,
+                )
+                invalidate_readiness_clearance_for_file(
+                    self.db,
+                    pl.import_file_id,
+                    reason=f"Packing list {pl.packing_list_number or pl.packing_list_id} created",
+                    actor=actor,
+                    commit=False,
+                )
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
@@ -530,6 +541,19 @@ class PackingListsService:
                 actor=actor,
                 extra_values=data,
             )
+            eff_file_id = data.get("import_file_id") if "import_file_id" in data else pl.import_file_id
+            for fid in {pl.import_file_id, eff_file_id}:
+                if fid:
+                    from modules.import_documentation.readiness_clearance_service import (
+                        invalidate_readiness_clearance_for_file,
+                    )
+                    invalidate_readiness_clearance_for_file(
+                        self.db,
+                        fid,
+                        reason=f"Packing list {pl.packing_list_number or pl.packing_list_id} updated",
+                        actor=actor,
+                        commit=False,
+                    )
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -569,6 +593,17 @@ class PackingListsService:
                 actor=actor,
                 extra_values={**agg, "status": "CONFIRMED"},
             )
+            if pl.import_file_id:
+                from modules.import_documentation.readiness_clearance_service import (
+                    invalidate_readiness_clearance_for_file,
+                )
+                invalidate_readiness_clearance_for_file(
+                    self.db,
+                    pl.import_file_id,
+                    reason=f"Packing list {pl.packing_list_number or pl.packing_list_id} confirmed",
+                    actor=actor,
+                    commit=False,
+                )
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -606,6 +641,17 @@ class PackingListsService:
                 actor=actor,
                 extra_values={"is_active": False},
             )
+            if pl.import_file_id:
+                from modules.import_documentation.readiness_clearance_service import (
+                    invalidate_readiness_clearance_for_file,
+                )
+                invalidate_readiness_clearance_for_file(
+                    self.db,
+                    pl.import_file_id,
+                    reason=f"Packing list {pl.packing_list_number or pl.packing_list_id} deleted",
+                    actor=actor,
+                    commit=False,
+                )
             self.db.commit()
         except Exception:
             self.db.rollback()

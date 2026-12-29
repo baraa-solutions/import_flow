@@ -2998,4 +2998,39 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'CC_CLEARANCE_NOT_FOUND': {
     'note': 'Customs clearance record was not found.',
   },
+  'DOC_READINESS_CLEARANCE_ISSUED': {
+    'title': 'Document readiness clearance issued: {clearance_code}',
+    'body': 'All required documents for {import_file_code} are final-approved. Supplier upload clearance {clearance_code} issued without exception.',
+  },
+  'DOC_READINESS_CLEARANCE_EXCEPTION_ISSUED': {
+    'title': 'Document readiness exception issued: {clearance_code}',
+    'body': 'Dual-manager readiness exception {clearance_code} issued for {import_file_code} by {approved_by_1} and {approved_by_2}. Reason: {reason}.',
+  },
+  'DOC_READINESS_CLEARANCE_REVOKED': {
+    'title': 'Document readiness clearance revoked: {clearance_code}',
+    'body': 'Clearance {clearance_code} for {import_file_code} was revoked due to a post-approval change: {reason}.',
+  },
+  'DOC_READINESS_CLEARANCE_BLOCKED': {
+    'note': 'Document readiness clearance is blocked for {import_file_code}. Missing or unapproved documents: {blocking_docs}.',
+  },
+  'DOC_READINESS_WAIVER_REASON_REQUIRED': {
+    'note': 'A reason of at least 5 characters is required to mark {doc_key} as not applicable.',
+  },
+  'DOC_READINESS_WAIVER_MANAGER_REQUIRED': {
+    'note': 'Manager override authority is required to waive {doc_key} because the system considers it required.',
+  },
+  'DOC_READINESS_DUAL_MANAGER_REQUIRED': {
+    'note': 'Exception readiness clearance requires two distinct active managers with override authority and a reason of at least 5 characters.',
+  },
+  'D25_ACTION_BLOCKED_BY_POLICY': {
+    'note': 'Action {action_type} is blocked by policy on import file {import_file_code}. Blocking reasons: {blocking_reasons}.',
+  },
+  'D25_OVERRIDE_REASON_REQUIRED': {
+    'note': 'A justification of at least 5 characters is required to override policy block for {action_type}.',
+  },
+  'D25_FOLLOW_UP_TASK': {
+    'title': 'Complete policy override requirements: {action_type} ({import_file_code})',
+    'body': 'Manager {approved_by} overrode a policy block for {action_type} on {import_file_code}. Reason: {reason}. Pending items: {blocking_reasons}.',
+    'note': 'Auto-generated completion task for D25 override on {action_type}.',
+  },
 };

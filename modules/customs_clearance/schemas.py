@@ -1,5 +1,5 @@
 from typing import Optional, List, Dict, Any, Literal
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -103,6 +103,11 @@ class CustomsBrokerAuthorizationSubmit(BaseModel):
     customs_office_name: Optional[str] = Field(None, description="الميناء الجمركي المعني بالتخليص")
     authorization_notes: Optional[str] = Field(None, description="ملاحظات وتوجيهات التفويض")
     generate_mandate_letter: bool = Field(True, description="توليد خطاب تفويض جمركي رسمي")
+    # D25 audited policy override fields (optional)
+    manager_override: bool = False
+    override_reason: Optional[str] = None
+    follow_up_owner: Optional[str] = None
+    follow_up_due_date: Optional[date] = None
 
 # CS-02: Delivery Order (D/O) Payment & Receipt Schema
 class DeliveryOrderPaymentSubmit(BaseModel):
@@ -170,6 +175,11 @@ class CustomsDeclaration46Submit(BaseModel):
     duty_variance_percentage: Optional[float] = Field(None, description="نسبة الفرق عن التقدير المبدئي")
     nafeza_claim_number: Optional[str] = Field(None, description="رقم مطالبة نافذة")
     nafeza_claim_date: Optional[datetime] = Field(None, description="تاريخ مطالبة نافذة")
+    # D25 audited policy override fields (optional)
+    manager_override: bool = False
+    override_reason: Optional[str] = None
+    follow_up_owner: Optional[str] = None
+    follow_up_due_date: Optional[date] = None
 
 
 # Revised Estimate Submission Schema

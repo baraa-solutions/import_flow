@@ -287,6 +287,17 @@ def reconcile_po_final_adjustments_service(
             session.swift_exception_reason = None
             session.swift_exception_date = None
 
+    db.flush()
+    from modules.import_documentation.readiness_clearance_service import (
+        invalidate_readiness_clearance_for_file,
+    )
+    invalidate_readiness_clearance_for_file(
+        db,
+        request.import_file_id,
+        reason="PO final adjustments reconciled",
+        actor=actor,
+        commit=False,
+    )
     db.commit()
     if swift_data.get("has_swift_record"):
         best_effort(db, sync_supplier_refund_for_file, "Sync supplier refund after final invoice adjustments",
@@ -753,6 +764,17 @@ def create_po_reconciliation_session_service(
         existing.is_active = True
         existing.updated_at = datetime.now(timezone.utc)
         existing.updated_by = actor
+        db.flush()
+        from modules.import_documentation.readiness_clearance_service import (
+            invalidate_readiness_clearance_for_file,
+        )
+        invalidate_readiness_clearance_for_file(
+            db,
+            existing.import_file_id,
+            reason=f"PO reconciliation session {existing.session_code} reactivated",
+            actor=actor,
+            commit=False,
+        )
         db.commit()
         db.refresh(existing)
         session = existing
@@ -760,6 +782,17 @@ def create_po_reconciliation_session_service(
         session = repo.create_po_reconciliation_session(db, schema, commit=False, user=actor)
         for field, value in swift_audit.items():
             setattr(session, field, value)
+        db.flush()
+        from modules.import_documentation.readiness_clearance_service import (
+            invalidate_readiness_clearance_for_file,
+        )
+        invalidate_readiness_clearance_for_file(
+            db,
+            session.import_file_id,
+            reason=f"PO reconciliation session {session.session_code} created",
+            actor=actor,
+            commit=False,
+        )
         db.commit()
         db.refresh(session)
 
@@ -880,6 +913,17 @@ def update_po_reconciliation_session_service(
     if updated is not None and swift_audit:
         for field, value in swift_audit.items():
             setattr(updated, field, value)
+    if updated is not None:
+        from modules.import_documentation.readiness_clearance_service import (
+            invalidate_readiness_clearance_for_file,
+        )
+        invalidate_readiness_clearance_for_file(
+            db,
+            updated.import_file_id,
+            reason=f"PO reconciliation session {updated.session_code} updated",
+            actor=actor,
+            commit=False,
+        )
     db.commit()
     if updated is not None:
         db.refresh(updated)
@@ -900,6 +944,16 @@ def delete_po_reconciliation_session_service(db: Session, session_id: int, user:
             detail=f"جلسة المطابقة رقم {session_id} غير موجودة للحذف.",
         )
     repo.delete_po_reconciliation_session(db, session_id)
+    from modules.import_documentation.readiness_clearance_service import (
+        invalidate_readiness_clearance_for_file,
+    )
+    invalidate_readiness_clearance_for_file(
+        db,
+        session.import_file_id,
+        reason=f"PO reconciliation session {session.session_code} deleted",
+        actor=_actor(user, session.certified_by),
+        commit=False,
+    )
     _audit_po_recon(db, session, "DELETE", _actor(user, session.certified_by))
     db.commit()
     return {"message": f"تم حذف جلسة المطابقة رقم {session_id} بنجاح", "deleted": True}

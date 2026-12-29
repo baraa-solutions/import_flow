@@ -70,6 +70,29 @@ class ClonePaymentRequestRequest(BaseModel):
     remarks: Optional[str] = None
 
 
+class PaymentApprovalRequest(BaseModel):
+    """Optional D25 override payload for POST /payment-requests/{payment_id}/approve."""
+    model_config = ConfigDict(extra="ignore")
+
+    manager_override: bool = False
+    override_reason: Optional[str] = None
+    follow_up_owner: Optional[str] = None
+    follow_up_due_date: Optional[date] = None
+
+    @field_validator("manager_override", mode="before")
+    @classmethod
+    def _strict_bool_override(cls, v: Any) -> bool:
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            low = v.strip().lower()
+            if low in ("true", "1", "yes"):
+                return True
+            if low in ("false", "0", "no", ""):
+                return False
+        raise ValueError("manager_override must be a boolean")
+
+
 class PaymentRequestUpdate(BaseModel):
     """C4: the SWIFT reconciliation fields (``swift_reference_no`` ... ``swift_reconciliation_notes``) are ignored
     (written only by pay / reconcile); ``swift_code`` (beneficiary BIC) stays editable. ``status`` may only follow the user transitions (validators)."""

@@ -954,6 +954,16 @@ def create_draft_bl_review_service(
 
     if saved_session:
         _sync_model_extra_fields(saved_session, schema)
+        from modules.import_documentation.readiness_clearance_service import (
+            invalidate_readiness_clearance_for_file,
+        )
+        invalidate_readiness_clearance_for_file(
+            db,
+            saved_session.import_file_id,
+            reason=f"Draft B/L review {saved_session.bl_review_code} created/updated",
+            actor=actor,
+            commit=False,
+        )
         db.commit()
         db.refresh(saved_session)
 
@@ -1036,6 +1046,16 @@ def update_draft_bl_review_service(
     updated = repo.update_draft_bl_review(db, review_id, _drop_stale_blocking_codes(clean), user=actor)
     if updated:
         _sync_model_extra_fields(updated, schema)
+        from modules.import_documentation.readiness_clearance_service import (
+            invalidate_readiness_clearance_for_file,
+        )
+        invalidate_readiness_clearance_for_file(
+            db,
+            updated.import_file_id,
+            reason=f"Draft B/L review {updated.bl_review_code} updated",
+            actor=actor,
+            commit=False,
+        )
         db.commit()
         db.refresh(updated)
     _audit_draft_bl(db, updated, "UPDATE", schema.model_dump(mode="json", exclude_unset=True), actor)
@@ -1092,6 +1112,17 @@ def update_draft_bl_checklist_service(
         review.stage = "Stage 4: Dual Approval"
         review.status = "REVIEWED_PENDING_APPROVAL"
 
+    db.flush()
+    from modules.import_documentation.readiness_clearance_service import (
+        invalidate_readiness_clearance_for_file,
+    )
+    invalidate_readiness_clearance_for_file(
+        db,
+        review.import_file_id,
+        reason=f"Draft B/L review {review.bl_review_code} checklist updated",
+        actor=actor,
+        commit=False,
+    )
     db.commit()
     db.refresh(review)
     return review
@@ -1204,6 +1235,17 @@ def process_dual_approval_service(
         review.approved_by = f"{review.importer_approved_by} & {review.broker_approved_by}"
         review.approved_at = now
 
+    db.flush()
+    from modules.import_documentation.readiness_clearance_service import (
+        invalidate_readiness_clearance_for_file,
+    )
+    invalidate_readiness_clearance_for_file(
+        db,
+        review.import_file_id,
+        reason=f"Draft B/L review {review.bl_review_code} dual approval updated",
+        actor=approver,
+        commit=False,
+    )
     db.commit()
     db.refresh(review)
     if authority_info is not None:
@@ -1354,6 +1396,17 @@ def create_new_draft_version_service(
         parent.is_active = False
         parent.updated_by = _actor(user)
     db.add(new_session)
+    db.flush()
+    from modules.import_documentation.readiness_clearance_service import (
+        invalidate_readiness_clearance_for_file,
+    )
+    invalidate_readiness_clearance_for_file(
+        db,
+        new_session.import_file_id,
+        reason=f"New Draft B/L version {new_session.bl_review_code} created",
+        actor=_actor(user),
+        commit=False,
+    )
     db.commit()
     db.refresh(new_session)
     return new_session
@@ -1424,6 +1477,17 @@ def approve_draft_bl_service(
     review.status = "FINAL"
     review.approved_by = f"{review.importer_approved_by} & {review.broker_approved_by}"
     review.approved_at = now
+    db.flush()
+    from modules.import_documentation.readiness_clearance_service import (
+        invalidate_readiness_clearance_for_file,
+    )
+    invalidate_readiness_clearance_for_file(
+        db,
+        review.import_file_id,
+        reason=f"Draft B/L review {review.bl_review_code} approved",
+        actor=approver,
+        commit=False,
+    )
     db.commit()
     db.refresh(review)
     if authority_info is not None:
@@ -1481,6 +1545,16 @@ def delete_draft_bl_review_service(db: Session, review_id: int, user: Optional[s
         )
     _reject_terminal_draft_bl(review)  # an approved (FINAL) review is a record of the approval: never deleted
     repo.delete_draft_bl_review(db, review_id)
+    from modules.import_documentation.readiness_clearance_service import (
+        invalidate_readiness_clearance_for_file,
+    )
+    invalidate_readiness_clearance_for_file(
+        db,
+        review.import_file_id,
+        reason=f"Draft B/L review {review.bl_review_code} deleted",
+        actor=_actor(user),
+        commit=False,
+    )
     # The table has no updated_by / deleted_by column (DOC-26, deferred): the deleting user goes to the audit log.
     _audit_draft_bl(db, review, "DELETE", {"is_active": False}, _actor(user))
     db.commit()

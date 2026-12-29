@@ -23,6 +23,10 @@ class FileClosureCreate(BaseModel):
     is_draft: bool = False
     override_reason: Optional[str] = None
     expected_resolution_date: Optional[date] = None
+    # D25 audited policy override fields (optional; NEVER overrides D01 po_installments_open)
+    manager_override: bool = False
+    follow_up_owner: Optional[str] = None
+    follow_up_due_date: Optional[date] = None
 
 class FileClosureUpdate(BaseModel):
     closure_checklist: Optional[ClosureChecklistSchema] = None

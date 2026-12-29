@@ -9,7 +9,7 @@ The acting user always comes from the authenticated user, never from the payload
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Query, Response, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
@@ -31,6 +31,7 @@ from modules.financial_approval.schemas import (
     ImportBudgetCreate,
     ImportBudgetResponse,
     ImportBudgetUpdate,
+    PaymentApprovalRequest,
     PaymentRequestCreate,
     PaymentRequestResponse,
     PaymentRequestUpdate,
@@ -270,8 +271,23 @@ def update_payment_request(
 
 
 @router.post("/payment-requests/{payment_id}/approve", response_model=PaymentRequestResponse)
-def approve_payment_request(payment_id: int, db: Session = Depends(get_db), current_user: User = Depends(can_approve)):
-    return service.approve_payment_request_service(db, payment_id, current_user_name=current_user.username)
+def approve_payment_request(
+    payment_id: int,
+    payload: Optional[PaymentApprovalRequest] = Body(default=None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_approve),
+):
+    body = payload or PaymentApprovalRequest()
+    return service.approve_payment_request_service(
+        db,
+        payment_id,
+        current_user_name=current_user.username,
+        actor=current_user,
+        manager_override=bool(body.manager_override),
+        override_reason=body.override_reason,
+        follow_up_owner=body.follow_up_owner,
+        follow_up_due_date=body.follow_up_due_date,
+    )
 
 
 @router.post("/payment-requests/{payment_id}/pay", response_model=PaymentRequestResponse)

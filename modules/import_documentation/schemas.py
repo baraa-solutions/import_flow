@@ -1425,3 +1425,32 @@ class CentralArchiveResponse(BaseModel):
     supplier_whatsapp_rectification_text: str = ""
 
 
+# --- Batch 6B: D19 Readiness Clearance & D25 Action Block Overrides ---
+class ReadinessClearanceIssueRequest(BaseModel):
+    import_file_id: int
+
+
+class ReadinessClearanceExceptionRequest(BaseModel):
+    import_file_id: int
+    approver_2_user_id: Optional[int] = None
+    approver_2_username: Optional[str] = None
+    exception_reason: Optional[str] = None
+
+
+class ReadinessWaiverCreateRequest(BaseModel):
+    import_file_id: int
+    doc_key: str
+    reason: Optional[str] = None
+
+
+class ActionBlockEvaluateRequest(BaseModel):
+    import_file_id: int
+    action_type: Literal["START_CLEARANCE", "APPROVE_PAYMENT", "CLOSE_FILE"]
+    entity_type: Optional[str] = None
+    entity_id: Optional[int] = None
+    manager_override: bool = False
+    override_reason: Optional[str] = None
+    follow_up_owner: Optional[str] = None
+    follow_up_due_date: Optional[date] = None
+
+
