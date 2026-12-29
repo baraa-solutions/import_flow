@@ -428,8 +428,8 @@ class LifecycleAutoSyncEngine:
         booking = cls._get_model_safe(db, "modules.freight_booking.model", "ShipmentBooking", import_file_id)
         bdoc = cls._get_model_safe(db, "modules.import_documentation.model", "BankingDocumentSession", import_file_id)
         warehouse = cls._get_model_safe(db, "modules.warehouse_receiving.model", "WarehouseReceivingRecord", import_file_id)
-        settlement = cls._get_model_safe(db, "modules.financial_settlement.model", "FinancialSettlementRecord", import_file_id)
-        closure = cls._get_model_safe(db, "modules.file_closure.model", "FileClosureRecord", import_file_id)
+        settlement = cls._get_model_safe(db, "modules.financial_settlement.model", "LandedCostSettlementRecord", import_file_id)
+        closure = cls._get_model_safe(db, "modules.file_closure.model", "ImportFileClosureRecord", import_file_id)
 
         # 2. Resolve port/vessel arrival anchor & predicted warehouse ETA
         vessel_anchor_dt, vessel_anchor_source, vessel_delay_days = cls._resolve_vessel_arrival_anchor(

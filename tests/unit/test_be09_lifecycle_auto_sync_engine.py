@@ -302,3 +302,35 @@ def test_predicted_warehouse_eta_uses_similar_shipments_history(db_session):
     assert step_19_details["predicted_warehouse_arrival_date"] == str(expected_pred_date)
     assert "calculation_breakdown" in step_19_details
 
+
+def test_sync_file_timeline_loads_settlement_and_closure_models(db_session):
+    """F32:7: sync_file_timeline must query LandedCostSettlementRecord and ImportFileClosureRecord."""
+    from modules.financial_settlement.model import LandedCostSettlementRecord
+    from modules.file_closure.model import ImportFileClosureRecord
+
+    settlement = LandedCostSettlementRecord(
+        settlement_code="LCS-2026-0001",
+        import_file_id=1,
+        incoterm_code="FOB",
+        total_landed_cost_egp=125000.0,
+        status="Approved",
+        is_active=True,
+    )
+    closure = ImportFileClosureRecord(
+        closure_code="CLS-2026-0001",
+        import_file_id=1,
+        status="Closed",
+        closed_at=datetime(2026, 11, 20, 10, 0, 0),
+        is_active=True,
+    )
+    db_session.add(settlement)
+    db_session.add(closure)
+    db_session.commit()
+
+    res = LifecycleAutoSyncEngine.sync_file_timeline(db_session, import_file_id=1, commit=True)
+    snaps = {s.stage_code: s for s in res["snapshots"]}
+
+    assert snaps["STEP_20"].event_details_json["settlement_code"] == "LCS-2026-0001"
+    assert snaps["STEP_21"].event_details_json["closure_code"] == "CLS-2026-0001"
+
+
