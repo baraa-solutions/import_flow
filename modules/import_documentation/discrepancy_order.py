@@ -45,7 +45,6 @@ _TIER_1_TOKENS = frozenset(
         "importer",
         "supplier",
         "identity",
-        "bl_number",
     }
 )
 _TIER_1_PHRASES: Tuple[Tuple[str, ...], ...] = (
@@ -202,6 +201,8 @@ def classify_discrepancy_tier(
 
     if token_set & _TIER_1_TOKENS or any(_matches_phrase(tokens, p) for p in _TIER_1_PHRASES):
         return 1, TIER_1_CODE
+    if any(_matches_phrase(tokens, p) for p in (("unit", "price"), ("unit", "prices"), ("unit", "value"))):
+        return 3, TIER_3_CODE
     if token_set & _TIER_2_TOKENS or any(_matches_phrase(tokens, p) for p in _TIER_2_PHRASES):
         return 2, TIER_2_CODE
     if token_set & _TIER_3_TOKENS or any(_matches_phrase(tokens, p) for p in _TIER_3_PHRASES):

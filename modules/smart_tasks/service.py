@@ -82,17 +82,17 @@ def _apply_task_closure_guards(
             user_name=user_name,
         )
 
-    if (
-        "task_type" in update_data
-        and (existing_task_type or "").strip().lower() == "system generated"
-        and str(update_data["task_type"] or "").strip().lower() != "system generated"
-    ):
-        _require_manager_task_authority(
-            db,
-            reason="Changing task_type away from System Generated",
-            actor=actor,
-            user_name=user_name,
-        )
+    if "task_type" in update_data:
+        norm_new_type = str(update_data["task_type"] or "").strip().lower()
+        if (existing_task_type or "").strip().lower() == "system generated" and norm_new_type != "system generated":
+            _require_manager_task_authority(
+                db,
+                reason="Changing task_type away from System Generated",
+                actor=actor,
+                user_name=user_name,
+            )
+        elif norm_new_type == "system generated":
+            update_data["task_type"] = "System Generated"
 
     target_status = update_data.get("status")
     if not target_status:
@@ -165,6 +165,8 @@ def create_task_service(
     """``msg_code`` / ``msg_params`` / ``step_code`` are for server-generated tasks only (routers never pass them).
     ``commit=False``: flush only, for callers that commit their own transaction afterwards."""
     val.validate_task_create(schema)
+    na_approved_by: Optional[str] = None
+    na_approved_at: Optional[datetime] = None
     norm_status = str(schema.status or "").strip().lower()
     if norm_status in ("completed", "not applicable", "cancelled"):
         guard_data: Dict[str, Any] = {
@@ -185,9 +187,11 @@ def create_task_service(
             user_name=user_name,
         )
         schema.na_reason = guard_data.get("na_reason", schema.na_reason)
+        na_approved_by = guard_data.get("na_approved_by")
+        na_approved_at = guard_data.get("na_approved_at")
     return repo.create_task(
         db, schema, created_by=user_name, msg_code=msg_code, msg_params=msg_params, step_code=step_code,
-        commit=commit,
+        commit=commit, na_approved_by=na_approved_by, na_approved_at=na_approved_at,
     )
 
 

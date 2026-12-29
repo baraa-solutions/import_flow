@@ -235,6 +235,7 @@ def test_boundary_aware_negative_collisions_and_ticket_pagination(db_session):
     assert classify_discrepancy_tier("original_invoice_received") == (4, TIER_4_CODE)
     assert classify_discrepancy_tier("original_documents_delay") == (4, TIER_4_CODE)
     assert classify_discrepancy_tier("discount_amount") == (3, TIER_3_CODE)
+    assert classify_discrepancy_tier("unit_price") == (3, TIER_3_CODE)
     assert classify_discrepancy_tier("bank_account_no") == (4, TIER_4_CODE)
     assert classify_discrepancy_tier("CHK_HDR_EXP_REG") == (1, TIER_1_CODE)
 

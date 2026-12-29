@@ -199,12 +199,13 @@ def _collect_daily_inspection_alerts(db: Session, ref_date: date) -> List[Dict[s
         for req in db.query(InspectionRequest).filter(InspectionRequest.request_id.in_(req_ids_from_notifs)).all():
             req_map[req.request_id] = req
 
+    done_psi_statuses = frozenset({"cancelled", "inspection completed", "certificate issued"})
     for n in psi_notifs:
         req = req_map.get(n.entity_id) if n.entity_type == "InspectionRequest" else None
         if req is not None and (
             not req.is_active
             or req.import_file_id not in active_files
-            or (req.status or "").strip().lower() == "cancelled"
+            or (req.status or "").strip().lower() in done_psi_statuses
             or req.actual_inspection_date is not None
         ):
             continue
@@ -232,7 +233,7 @@ def _collect_daily_inspection_alerts(db: Session, ref_date: date) -> List[Dict[s
         .join(ImportFile, InspectionRequest.import_file_id == ImportFile.import_file_id)
         .filter(
             InspectionRequest.is_active.is_(True),
-            InspectionRequest.status != "Cancelled",
+            InspectionRequest.status.notin_(["Cancelled", "Inspection Completed", "Certificate Issued"]),
             InspectionRequest.actual_inspection_date.is_(None),
             ImportFile.is_active.is_(True),
         )
