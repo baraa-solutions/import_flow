@@ -607,6 +607,13 @@ def reconcile_reviewed_batch_service(
                             f"MT103 {raw_charge_bearer}: :33B: ({parsed_33b_amt:.2f}) - :71F: ({parsed_71f_amt:.2f}) "
                             f"!= :32A: ({amount:.2f}); manual review required"
                         )
+                elif parsed_33b_amt is not None:
+                    charge_needs_review = True
+                    recon_notes.append(
+                        f"MT103 {raw_charge_bearer}: cross-currency :33B: {raw_33b_ccy} {parsed_33b_amt:.2f} "
+                        f"vs :32A: {norm_swift_ccy} {amount:.2f} with :71F: {norm_swift_ccy} {parsed_71f_amt:.2f}; "
+                        "manual review required"
+                    )
                 else:
                     gross_amt = round(amount + parsed_71f_amt, 2)
                     supplier_fee_amt = round(parsed_71f_amt, 2)

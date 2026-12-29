@@ -578,6 +578,25 @@ D03 Supplier Ltd
         assert r_our_fx.our_bank_commission_currency == "EUR"
         assert r_our_fx.our_bank_commission_egp == 660.0  # 12 * 55
 
+        # 7. SHA with cross-currency :33B: (EUR vs USD :32A:/:71F:) -> do NOT reconstruct gross; flag for review
+        raw_sha_33b_fx = (
+            ":20:FT/D03/SHA33BFX\n"
+            f":32A:{yymmdd}USD9975,00\n"
+            ":33B:EUR10000,00\n"
+            ":59:/1234567890\n"
+            "D03 Supplier Ltd\n"
+            ":71A:SHA\n"
+            ":71F:USD25,00\n"
+        )
+        r_sha_fx = _confirm_and_reconcile(raw_sha_33b_fx, "sha_33b_fx.txt", requested_bearer="SHA")
+        assert r_sha_fx.swift_charge_bearer == "SHA"
+        assert r_sha_fx.charge_bearer_needs_review is True
+        assert r_sha_fx.gross_transferred_amount == 9975.0
+        assert r_sha_fx.supplier_deducted_fee_amount is None
+        assert r_sha_fx.net_received_amount is None
+        assert r_sha_fx.our_bank_commission_amount is None
+        assert r_sha_fx.swift_reconciliation_notes and "cross-currency :33B:" in r_sha_fx.swift_reconciliation_notes
+
 
 # ── 3. Downstream Gross (Form 4) vs Net (Supplier Ledger) vs Separate Commission ─
 
