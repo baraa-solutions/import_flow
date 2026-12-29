@@ -284,14 +284,8 @@ class LifecycleAutoSyncEngine:
             if arr:
                 return arr, "clearance_port_arrival_date", 0
 
-        # 6. Import File Actual Arrival Date
-        if getattr(imp, "actual_arrival_date", None):
-            arr = _to_dt(imp.actual_arrival_date)
-            if arr:
-                return arr, "imp_actual_arrival_date", 0
-
-        # 7. Import File Arrival Date / Required ETA
-        arr = _to_dt(getattr(imp, "arrival_date", None)) or _to_dt(getattr(imp, "required_eta", None))
+        # 6. Import File Required ETA
+        arr = _to_dt(getattr(imp, "required_eta", None))
         if arr:
             return arr, "imp_required_eta", 0
 
@@ -428,8 +422,8 @@ class LifecycleAutoSyncEngine:
         booking = cls._get_model_safe(db, "modules.freight_booking.model", "ShipmentBooking", import_file_id)
         bdoc = cls._get_model_safe(db, "modules.import_documentation.model", "BankingDocumentSession", import_file_id)
         warehouse = cls._get_model_safe(db, "modules.warehouse_receiving.model", "WarehouseReceivingRecord", import_file_id)
-        settlement = cls._get_model_safe(db, "modules.financial_settlement.model", "FinancialSettlementRecord", import_file_id)
-        closure = cls._get_model_safe(db, "modules.file_closure.model", "FileClosureRecord", import_file_id)
+        settlement = cls._get_model_safe(db, "modules.financial_settlement.model", "LandedCostSettlementRecord", import_file_id)
+        closure = cls._get_model_safe(db, "modules.file_closure.model", "ImportFileClosureRecord", import_file_id)
 
         # 2. Resolve port/vessel arrival anchor & predicted warehouse ETA
         vessel_anchor_dt, vessel_anchor_source, vessel_delay_days = cls._resolve_vessel_arrival_anchor(
@@ -455,7 +449,7 @@ class LifecycleAutoSyncEngine:
         today = now_utc.date()
 
         # Seed initial base date for sequential planned timeline
-        base_date = _to_dt(getattr(imp, "contract_date", None)) or _to_dt(getattr(imp, "file_opening_date", None)) or _to_dt(getattr(imp, "created_at", None)) or now_utc
+        base_date = _to_dt(getattr(imp, "file_opening_date", None)) or _to_dt(getattr(imp, "created_at", None)) or now_utc
         running_planned_date = base_date
 
         completed_count = 0
@@ -687,7 +681,7 @@ class LifecycleAutoSyncEngine:
 
         # Domain-specific enrichment per stage
         if stage_code == "STEP_01":
-            planned_dt = _to_dt(getattr(imp, "contract_date", None)) or _to_dt(getattr(imp, "file_opening_date", None)) or _to_dt(getattr(imp, "created_at", None))
+            planned_dt = _to_dt(getattr(imp, "file_opening_date", None)) or _to_dt(getattr(imp, "created_at", None))
             details = {"scenario": imp.selected_scenario or "Direct", "incoterm": imp.incoterm_code}
             if imp.selected_scenario and status_val != "COMPLETED":
                 status_val = "COMPLETED"
@@ -713,16 +707,16 @@ class LifecycleAutoSyncEngine:
                 actual_dt = _to_dt(imp.acid_issue_date) or actual_dt or planned_dt
 
         elif stage_code == "STEP_06":
-            planned_dt = _to_dt(getattr(imp, "departure_date", None)) or (_to_dt(getattr(booking, "etd", None)) if booking else None) or running_planned_date
+            planned_dt = (_to_dt(getattr(booking, "etd", None)) if booking else None) or running_planned_date
             details = {
                 "booking_no": getattr(imp, "booking_no", None) or (getattr(booking, "booking_code", None) if booking else None),
                 "vessel_name": getattr(imp, "vessel_name", None) or (getattr(booking, "vessel_name", None) if booking else None),
                 "etd": str(getattr(booking, "etd", "") if booking else ""),
                 "eta": str(getattr(booking, "eta", "") if booking else ""),
             }
-            if getattr(imp, "booking_no", None) or (booking and getattr(booking, "is_confirmed", False)):
+            if getattr(imp, "booking_no", None) or (booking and getattr(booking, "status", None) in ("Confirmed", "Amended", "Sailed")):
                 status_val = "COMPLETED"
-                actual_dt = _to_dt(getattr(booking, "booking_date", None)) if booking else actual_dt or planned_dt
+                actual_dt = (_to_dt(getattr(booking, "booking_confirmation_date", None)) if booking else None) or actual_dt or planned_dt
 
         elif stage_code == "STEP_07":
             details = {"container_count": getattr(imp, "invoices_count", 1)}
@@ -749,7 +743,7 @@ class LifecycleAutoSyncEngine:
             details = {"approval_status": "Final Approved" if status_val == "COMPLETED" else "Pending Review"}
 
         elif stage_code == "STEP_10":
-            planned_dt = _to_dt(getattr(imp, "actual_departure_date", None)) or running_planned_date
+            planned_dt = (_to_dt(getattr(booking, "atd", None)) if booking else None) or running_planned_date
             details = {
                 "cargox_envelope_id": imp.cargox_envelope_id,
                 "cargox_status": imp.cargox_envelope_status,
@@ -788,7 +782,7 @@ class LifecycleAutoSyncEngine:
         elif stage_code == "STEP_13":
             dec_no = (getattr(clearance, "declaration_46_no", None) if clearance else None) or imp.form46_no
             dec_dt = (getattr(clearance, "declaration_46_date", None) if clearance else None) or _to_dt(imp.form46_date)
-            planned_dt = dec_dt or _to_dt(getattr(imp, "actual_arrival_date", None)) or running_planned_date
+            planned_dt = dec_dt or running_planned_date
             details = {
                 "declaration_46_no": dec_no,
                 "channel_type": getattr(clearance, "channel_type", None) if clearance else None,
@@ -851,28 +845,33 @@ class LifecycleAutoSyncEngine:
 
         elif stage_code == "STEP_19":
             details = {
-                "grn_number": getattr(warehouse, "grn_number", None) if warehouse else None,
+                "grn_number": getattr(warehouse, "grn_code", None) if warehouse else None,
                 "received_status": getattr(warehouse, "status", None) if warehouse else None,
             }
-            if warehouse and getattr(warehouse, "receiving_date", None):
+            if warehouse and getattr(warehouse, "arrival_datetime", None):
                 status_val = "COMPLETED"
-                actual_dt = _to_dt(warehouse.receiving_date) or actual_dt
+                actual_dt = _to_dt(warehouse.arrival_datetime) or actual_dt
 
         elif stage_code == "STEP_20":
             details = {
                 "settlement_code": getattr(settlement, "settlement_code", None) if settlement else None,
-                "final_landed_cost": getattr(settlement, "actual_landed_cost_total_egp", 0.0) if settlement else 0.0,
+                "final_landed_cost": getattr(settlement, "total_landed_cost_egp", 0.0) if settlement else 0.0,
             }
-            if settlement and getattr(settlement, "is_locked", False):
+            if settlement and getattr(settlement, "status", None) in ("Approved", "Closed"):
                 status_val = "COMPLETED"
-                actual_dt = _to_dt(getattr(settlement, "settlement_date", None)) or actual_dt
+                actual_dt = (
+                    _to_dt(getattr(imp, "actual_landed_cost_calculated_at", None))
+                    or _to_dt(getattr(imp, "financial_settlement_date", None))
+                    or _to_dt(getattr(settlement, "updated_at", None))
+                    or actual_dt
+                )
 
         elif stage_code == "STEP_21":
             details = {
                 "closure_code": getattr(closure, "closure_code", None) if closure else None,
                 "archive_status": imp.status,
             }
-            if (closure and getattr(closure, "is_closed", False)) or imp.status in (
+            if (closure and getattr(closure, "status", None) in ("Closed", "Closed With Pending Items", "Archived")) or imp.status in (
                 "Closed",
                 "Closed With Pending Items",
                 "Archived",
