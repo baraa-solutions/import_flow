@@ -906,6 +906,11 @@ class NafezaIntegrationClient:
         validated_rates: Dict[str, float] = {}
         for raw_code, raw_val in rates_override.items():
             code = str(raw_code or "").strip().upper()
+            if isinstance(raw_val, bool):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid customs exchange rate for '{code}': boolean {raw_val!r} is not allowed.",
+                )
             try:
                 rate_val = float(raw_val)
             except (TypeError, ValueError) as exc:

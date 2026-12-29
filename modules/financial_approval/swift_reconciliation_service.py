@@ -10,6 +10,7 @@ Status transitions are server-owned (validators); coded errors use plain ``{code
 import base64
 import binascii
 import logging
+import math
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -529,7 +530,7 @@ def reconcile_reviewed_batch_service(
                 f"MT103 {swift_tag}: unparseable {key}='{raw_val}'; manual review required"
             )
             return None
-        if not (parsed_val >= 0):
+        if not math.isfinite(parsed_val) or parsed_val < 0:
             charge_needs_review = True
             recon_notes.append(
                 f"MT103 {swift_tag}: invalid negative/non-finite {key}='{raw_val}'; manual review required"

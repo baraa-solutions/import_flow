@@ -10,6 +10,7 @@ Status transitions are server-owned (validators); coded errors use plain ``{code
 import base64
 import binascii
 import logging
+import math
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -830,7 +831,7 @@ def get_variance_threshold_service(db: Session) -> float:
     setting = _threshold_setting(db)
     if setting and setting.setting_value is not None and str(setting.setting_value).strip() != "":
         try:
-            return float(setting.setting_value)
+            val = float(setting.setting_value)
         except ValueError as exc:
             logger.exception(
                 "Corrupt variance threshold setting %s=%r",
@@ -840,6 +841,16 @@ def get_variance_threshold_service(db: Session) -> float:
             raise ValueError(
                 f"Invalid variance threshold setting '{VARIANCE_THRESHOLD_KEY}': {setting.setting_value!r}"
             ) from exc
+        if not math.isfinite(val):
+            logger.error(
+                "Non-finite variance threshold setting %s=%r",
+                VARIANCE_THRESHOLD_KEY,
+                setting.setting_value,
+            )
+            raise ValueError(
+                f"Invalid non-finite variance threshold setting '{VARIANCE_THRESHOLD_KEY}': {setting.setting_value!r}"
+            )
+        return val
     return DEFAULT_VARIANCE_THRESHOLD
 
 

@@ -515,6 +515,8 @@ def ensure_no_fob_double_count(ledger_rows: Sequence[Any], valuation: FobValuati
 def _float(value: Any) -> float:
     if value is None or (isinstance(value, str) and value.strip() == ""):
         return 0.0
+    if isinstance(value, bool):
+        raise ValueError(f"Invalid boolean value for FOB valuation: {value!r}")
     try:
         import math
         parsed = float(value)

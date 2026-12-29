@@ -2447,6 +2447,17 @@ def reconcile_duty_components_service(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail=f"Corrupt audit log entry (log_id={_log_id}) prevented idempotency verification.",
                 ) from exc
+            if not isinstance(parsed, dict):
+                logger.error(
+                    "Non-object AuditLog.new_values JSON during idempotency check (log_id=%s, record_id=%s, type=%s)",
+                    _log_id,
+                    record_id,
+                    type(parsed).__name__,
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"Corrupt audit log entry (log_id={_log_id}) prevented idempotency verification.",
+                )
             if parsed.get("idempotency_key") == idem_key:
                 raise coded_error(
                     status.HTTP_409_CONFLICT,

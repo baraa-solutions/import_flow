@@ -582,3 +582,111 @@ def test_15b_cargo_insurance_syncs_import_file_on_integrity_error_retry(db_sessi
     db_session.refresh(imp)
     assert imp.is_uninsured is True
     assert imp.deemed_insurance_amount_egp is not None and imp.deemed_insurance_amount_egp > 0
+
+
+# ── Review follow-ups: M-1, L-1, L-3, L-4 ─────────────────────────────────────
+
+def test_m1_swift_reconcile_flags_infinity_charge_field(db_session):
+    _seed_usd_and_eur(db_session, usd_commercial=50.0, usd_customs=48.0)
+    imp = _make_import_file(db_session, "IMP-M5-INF")
+    pay = PaymentRequestSession(
+        payment_code="PAY-M5-INF",
+        import_file_id=imp.import_file_id,
+        title="Test SWIFT Inf",
+        supplier_name="Acme",
+        status="Approved",
+        currency_code="USD",
+        requested_amount=1000.0,
+        requested_amount_egp=50000.0,
+        exchange_rate=50.0,
+        due_date=date.today(),
+        is_active=True,
+    )
+    db_session.add(pay)
+    db_session.flush()
+    batch = SwiftExtractionBatch(
+        batch_code="SWB-M5-INF",
+        raw_source_text="MT103 sample inf",
+        status="REVIEWED_CONFIRMED",
+    )
+    db_session.add(batch)
+    db_session.flush()
+    for k, v in [
+        ("transaction_reference", "SW-M5-INF"),
+        ("value_date", date.today().isoformat()),
+        ("amount", "1000.00"),
+        ("currency", "USD"),
+        ("charge_details", "OUR"),
+        ("receiver_charges_amount", "Infinity"),
+        ("receiver_charges_currency", "USD"),
+    ]:
+        db_session.add(SwiftExtractionField(
+            batch_id=batch.batch_id,
+            field_key=k,
+            field_label=k,
+            parsed_value=v,
+            final_value=v,
+            confidence_score=0.95,
+        ))
+    db_session.commit()
+
+    reconcile_reviewed_batch_service(db_session, batch.batch_id, SwiftBatchReconcileRequest(payment_id=pay.payment_id))
+    db_session.refresh(pay)
+    assert pay.charge_bearer_needs_review is True
+    assert pay.our_bank_commission_amount is None
+    assert "71G" in (pay.swift_reconciliation_notes or "") and "receiver_charges_amount" in (pay.swift_reconciliation_notes or "")
+
+
+@pytest.mark.parametrize("raw_json", ["null", "[]"])
+def test_l1_reconcile_duty_components_rejects_non_dict_audit_log_json(db_session, raw_json):
+    imp = _make_import_file(db_session, f"IMP-M5-ND-{raw_json}")
+    rec = CustomsClearanceRecord(
+        clearance_code=f"CC-M5-ND-{raw_json}",
+        import_file_id=imp.import_file_id,
+        is_active=True,
+        actual_duty_total=100.0,
+        total_duty_payable=100.0,
+    )
+    db_session.add(rec)
+    db_session.flush()
+    db_session.add(AuditLog(
+        entity_type="CustomsClearanceRecord",
+        entity_id=rec.customs_clearance_id,
+        action="DUTY_COMPONENTS_RECONCILED",
+        new_values=raw_json,
+    ))
+    db_session.commit()
+
+    payload = DutyComponentsReconcileSubmit(
+        expected_updated_at=rec.updated_at,
+        idempotency_key="idem-m5-nd",
+        reason="Test non-dict audit log handling",
+    )
+    with pytest.raises(HTTPException) as exc:
+        reconcile_duty_components_service(db_session, rec.customs_clearance_id, payload)
+    assert exc.value.status_code == 500
+
+
+@pytest.mark.parametrize("bad_val", ["NaN", "inf", "-Infinity"])
+def test_l3_get_variance_threshold_rejects_non_finite_setting(db_session, bad_val):
+    db_session.add(BudgetVarianceSetting(
+        setting_key=VARIANCE_THRESHOLD_KEY,
+        setting_value=bad_val,
+    ))
+    db_session.commit()
+    with pytest.raises(ValueError):
+        get_variance_threshold_service(db_session)
+
+
+@pytest.mark.parametrize("bad_bool", [True, False])
+def test_l4_nafeza_sync_rejects_bool_rate(db_session, bad_bool):
+    client = NafezaIntegrationClient(mode="MOCK")
+    with pytest.raises(HTTPException) as exc:
+        client.sync_official_customs_exchange_rates(db_session, rates_override={"USD": bad_bool})
+    assert exc.value.status_code == 422
+
+
+@pytest.mark.parametrize("bad_bool", [True, False])
+def test_l4_fob_float_rejects_bool(bad_bool):
+    with pytest.raises(ValueError):
+        fob_float(bad_bool)
