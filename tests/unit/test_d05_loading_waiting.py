@@ -20,6 +20,11 @@ from sqlalchemy.orm import sessionmaker
 import database.models  # noqa: F401
 from database.database import Base
 from modules.currencies.model import Currency, ExchangeRate
+from modules.financial_settlement.landed_cost_engine_service import (
+    actual_expense_bucket,
+    calculate_landed_cost_engine,
+)
+from modules.financial_settlement.odoo_export_service import classify_odoo_cost_category
 from modules.financial_settlement.settlement_invoice_aggregators import aggregate_inland_transport_invoices
 from modules.import_files.model import ImportFile
 from modules.inland_transport.model import InlandTransportBooking
@@ -205,9 +210,46 @@ def test_separate_settlement_line_item_and_legacy_null_tolerance(db_session):
     assert f"TR-WAIT-{bk_wait.transport_id}" in by_id
     assert by_id[f"TR-{bk_wait.transport_id}"].category == "Inland Trucking"
     assert by_id[f"TR-{bk_wait.transport_id}"].amount_egp == 5000.0
-    assert by_id[f"TR-WAIT-{bk_wait.transport_id}"].category == "Loading Waiting / Detention"
-    assert by_id[f"TR-WAIT-{bk_wait.transport_id}"].amount_egp == 1000.0
-    assert by_id[f"TR-WAIT-{bk_wait.transport_id}"].invoice_no == "WAIT-SLIP-99"
+    wait_item = by_id[f"TR-WAIT-{bk_wait.transport_id}"]
+    assert wait_item.category == "Inland Transport - Loading Waiting"
+    assert "detention" not in wait_item.category.lower()
+    assert not any("\u0600" <= ch <= "\u06FF" for ch in wait_item.category)
+    assert wait_item.amount_egp == 1000.0
+    assert wait_item.invoice_no == "WAIT-SLIP-99"
+
+    # FIX-08: Both new label and legacy label map strictly to Inland Transport (never Demurrage & Storage)
+    assert actual_expense_bucket(wait_item.category, wait_item.party_type) == "Inland Transport"
+    assert actual_expense_bucket("Loading Waiting / Detention", "TRANSPORT") == "Inland Transport"
+    assert actual_expense_bucket("Loading Waiting", "TRANSPORT") == "Inland Transport"
+
+    # Engine allocates Loading Waiting to allocated_transport_egp (never allocated_demurrage_egp)
+    calc = calculate_landed_cost_engine(
+        [
+            {
+                "invoice_no": wait_item.invoice_no,
+                "category": wait_item.category,
+                "party_type": wait_item.party_type,
+                "amount_egp": wait_item.amount_egp,
+                "allocation_rule": "Value-Based",
+            }
+        ],
+        [
+            {
+                "item_code": "ITM-01",
+                "item_name": "Item",
+                "qty": 1,
+                "gross_weight_kg": 100.0,
+                "cbm": 1.0,
+                "fob_unit_egp": 10000.0,
+                "fob_total_egp": 10000.0,
+            }
+        ],
+    )
+    assert calc["item_landed_costs"][0]["allocated_transport_egp"] == 1000.0
+    assert calc["item_landed_costs"][0]["allocated_demurrage_egp"] == 0.0
+
+    # Odoo classification maps the new label to Transport
+    assert classify_odoo_cost_category(wait_item.category) == "Transport"
 
     # Legacy NULL waiting row emits ONLY freight line item (no bogus 0 waiting line)
     imp_leg, bk_leg = _base_booking(db_session, code="TR-LEG-1", fare=2500.0)

@@ -215,7 +215,14 @@ ENGINE_CLEARANCE_CATEGORIES = (
     "Airport Handling", "Airport X-Ray", "Air Delivery Order Fee", "CFS Stripping",
     "رسوم مناولة المطار", "رسوم الفحص وتمرير الأشعة", "مصاريف إذن التسليم الجوي", "رسوم الفرز بمحطة الحاويات",
 )
-ENGINE_TRANSPORT_CATEGORIES = ("Local Transport", "Transport", "Trucking", "Inland Transport")
+ENGINE_TRANSPORT_CATEGORIES = (
+    "Local Transport",
+    "Transport",
+    "Trucking",
+    "Inland Transport",
+    "Inland Transport - Loading Waiting",
+    "Loading Waiting",
+)
 ENGINE_DEMURRAGE_CATEGORIES = (
     "Demurrage", "Storage", "Demurrage & Storage", "Demurrage & Detention",
     "AIRPORT_STORAGE", "CFS_STORAGE_FEE",
