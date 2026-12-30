@@ -1,7 +1,7 @@
 """M4-BATCH2D (Wave 4): Migrate 36 RELEASE_BLOCKER Float columns across 12 tables to Numeric(20,6)/(20,8)
 
 Revision ID: e4a6c8d0f2b4
-Revises: b1d3f5a7c9e1
+Revises: d3f5b7c9e1a3
 Create Date: 2026-12-30
 
 Scope (FLOAT_216_CLASSIFICATION.md Wave 4 / M4-BATCH2D):
@@ -49,7 +49,7 @@ import sqlalchemy as sa
 
 
 revision: str = "e4a6c8d0f2b4"
-down_revision: Union[str, Sequence[str], None] = "b1d3f5a7c9e1"
+down_revision: Union[str, Sequence[str], None] = "d3f5b7c9e1a3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

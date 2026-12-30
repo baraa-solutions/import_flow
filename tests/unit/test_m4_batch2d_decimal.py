@@ -9,7 +9,7 @@
 - ORM roundtrip preserves exact Decimal precision (no IEEE-754 float drift)
 - Service math across Wave 4 modules uses pure Decimal + explicit ROUND_HALF_UP (no Decimal/float TypeError,
   JSON-safe dispute_history serialization)
-- Alembic e4a6c8d0f2b4 roundtrip: b1d3f5a7c9e1 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
+- Alembic e4a6c8d0f2b4 roundtrip: d3f5b7c9e1a3 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
   with PRAGMA foreign_keys=ON, row counts, exact totals, indexes, triggers, sqlite_sequence,
   inline CHECK constraints, integrity_check=ok, and foreign_key_check=[]
 """
@@ -103,7 +103,7 @@ from modules.trade_agreements.schemas import (
 from modules.trade_agreements.service import TradeAgreementsService
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OLD_REV = "b1d3f5a7c9e1"
+OLD_REV = "d3f5b7c9e1a3"
 NEW_REV = "e4a6c8d0f2b4"
 
 EXPECTED_TARGET_COLUMNS: dict[str, list[tuple[str, int, int]]] = {

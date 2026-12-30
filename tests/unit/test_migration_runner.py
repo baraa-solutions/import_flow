@@ -445,8 +445,14 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> a9c1e3f5b7d9 (upgrade exchange_rates.commercial_rate & customs_rate from Numeric(12,4) to Numeric(20,8))
     # -> b1d2e3f4a5c6 (FX-APPROVAL-GUARD add financial_settlement_fx_snapshot JSON column to import_files)
     # -> b1d3f5a7c9e1 (M4-BATCH2A migrate 52 RELEASE_BLOCKER Float columns across 11 tables to Numeric(20,6)/(20,8))
-    assert HEAD_REVISION == "b1d3f5a7c9e1"
-    assert script.get_revision(HEAD_REVISION).down_revision == "b1d2e3f4a5c6"
+    # -> c2e4a6b8d0f2 (M4-BATCH2B migrate 10 trade_finance Float columns across 3 tables to Numeric(20,6)/(20,8))
+    # -> d3f5b7c9e1a3 (M4-BATCH2C migrate 18 import_files Float columns to Numeric(20,6)/(20,8))
+    # -> e4a6c8d0f2b4 (M4-BATCH2D migrate 36 storage/form4/deposits/regimes/containers/split/claims Float columns to Numeric(20,6)/(20,8))
+    assert HEAD_REVISION == "e4a6c8d0f2b4"
+    assert script.get_revision(HEAD_REVISION).down_revision == "d3f5b7c9e1a3"
+    assert script.get_revision("d3f5b7c9e1a3").down_revision == "c2e4a6b8d0f2"
+    assert script.get_revision("c2e4a6b8d0f2").down_revision == "b1d3f5a7c9e1"
+    assert script.get_revision("b1d3f5a7c9e1").down_revision == "b1d2e3f4a5c6"
     assert script.get_revision("b1d2e3f4a5c6").down_revision == "a9c1e3f5b7d9"
     assert script.get_revision("a9c1e3f5b7d9").down_revision == "f8a0b2c4d6e9"
     assert script.get_revision("f8a0b2c4d6e9").down_revision == "e7f9a1b3c5d8"

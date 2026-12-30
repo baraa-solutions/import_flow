@@ -3,7 +3,7 @@
 - Excluded columns (`estimated_cost`, `progress_percent`) remain Float
 - ORM roundtrip preserves exact Decimal precision (no IEEE-754 float drift)
 - Service/repository read paths work cleanly with Decimal values (no TypeError)
-- Alembic d3f5b7c9e1a3 roundtrip: b1d3f5a7c9e1 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
+- Alembic d3f5b7c9e1a3 roundtrip: c2e4a6b8d0f2 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
   with PRAGMA foreign_keys=ON, self-FKs + child FKs, all 7 inline column CHECKs actively rejecting bad
   values, sqlite_sequence (> max rowid), indexes, triggers, integrity_check=ok, foreign_key_check=[]
 """
@@ -35,7 +35,7 @@ from modules.logistics_invoices.model import LogisticsServiceInvoice
 from modules.broker_custody.model import CustomsBrokerAdvance
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OLD_REV = "b1d3f5a7c9e1"
+OLD_REV = "c2e4a6b8d0f2"
 NEW_REV = "d3f5b7c9e1a3"
 
 EXPECTED_TARGET_COLUMNS: list[tuple[str, int, int]] = [

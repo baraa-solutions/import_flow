@@ -350,10 +350,11 @@ def _column_matches_target(
     if to_numeric:
         return (
             isinstance(col_type, sa.Numeric)
+            and not isinstance(col_type, sa.Float)
             and col_type.precision == precision
             and col_type.scale == scale
         )
-    return isinstance(col_type, sa.Float) and not isinstance(col_type, sa.Numeric)
+    return isinstance(col_type, sa.Float)
 
 
 def _rewrite_table_ddl_column_types(
