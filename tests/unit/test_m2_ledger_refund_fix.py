@@ -17,7 +17,7 @@ Covers:
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -195,9 +195,18 @@ def _refund(
     closed_date=None,
     is_active=True,
     supplier_id_override="USE_SUPPLIER",
+    finance_approved_at="AUTO",
 ) -> SupplierRefund:
     _SEQ[0] += 1
     sid = supplier.supplier_id if supplier_id_override == "USE_SUPPLIER" else supplier_id_override
+    if finance_approved_at == "AUTO":
+        approved_at = (
+            datetime(2026, 2, 11, 10, 0, tzinfo=timezone.utc)
+            if status in ("RECEIVED", "CLOSED") and settlement_type == "REFUND"
+            else None
+        )
+    else:
+        approved_at = finance_approved_at
     row = SupplierRefund(
         refund_code=f"SRF-T-{_SEQ[0]:03d}",
         import_file_id=imp.import_file_id,
@@ -213,6 +222,8 @@ def _refund(
         received_date=received_date,
         closed_date=closed_date,
         settlement_type=settlement_type,
+        finance_approved_at=approved_at,
+        finance_approved_by="finance_approver" if approved_at is not None else None,
         is_active=is_active,
     )
     db.add(row)
@@ -394,6 +405,7 @@ def test_unknown_settlement_type_fails_closed_even_without_db_check():
         received_date=date(2026, 2, 10),
         closed_date=date(2026, 2, 11),
         due_date=date(2026, 2, 6),
+        finance_approved_at=None,
         is_active=True,
     )
     warnings = []
@@ -443,6 +455,7 @@ def test_non_finite_received_amount_rejected_in_refund_drafts(bad_received):
         currency="USD",
         status="RECEIVED",
         settlement_type="REFUND",
+        finance_approved_at=datetime(2026, 2, 11, 10, 0, tzinfo=timezone.utc),
         received_date=date(2026, 2, 10),
         closed_date=None,
         due_date=date(2026, 2, 6),

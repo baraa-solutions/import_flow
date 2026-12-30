@@ -40,8 +40,11 @@ BLOCKING_MESSAGES_AR = {
     "landed_cost_settled": "لم يتم احتساب واعتماد تسوية التكلفة الاستيرادية الشاملة (Actual Landed Cost Settled).",
     "dossier_exported": "لم يتم تصدير واعتماد الملف الشامل للرسالة (Comprehensive Shipment Dossier Export - CLO-03).",
     "po_installments_open": "لا يمكن إغلاق الملف لوجود رصيد أقساط مفتوح على أوامر الشراء المرتبطة (PO Payment Installments).",
+    "supplier_refunds_open": "لا يمكن إغلاق الملف لوجود مرتجع مورد مفتوح لم يتم تسويته واعتماده مالياً وإقفاله (Supplier Refund).",
     "already_closed": "ملف الشحنة مغلق رسمياً بالفعل ولا يمكن إعادة إغلاقه.",
 }
+# Hard Level-1 closure blockers that can NEVER be bypassed via skipped_stages or D25 manager_override.
+NON_OVERRIDABLE_BLOCKING_KEYS = frozenset({"po_installments_open", "supplier_refunds_open"})
 WARNING_CONTAINERS_AR = "يوجد حاويات لم يتم تسجيل إيصال تسليمها الفارغ (EIR Return) — يرجى التأكد لتجنب غرامات التأخير."
 WARNING_DOCS_AR = "مستندات الشحن الأصلية غير مكتملة أو لم يتم التحقق منها بالكامل."
 
@@ -97,7 +100,7 @@ class ClosureFacts:
     open_operational_task_count: int = 0
     # PO payment installments (D01 hard block)
     open_po_installment_count: int = 0
-    # supplier refunds (warning only)
+    # supplier refunds (Policy #6 hard Level-1 block)
     open_supplier_refund_count: int = 0
     open_supplier_refund_warnings: List[str] = field(default_factory=list)
 
@@ -191,20 +194,20 @@ def evaluate_closure_gate(facts: ClosureFacts) -> ClosureGate:
     if facts.open_operational_task_count > 0:
         warnings.append(open_tasks_warning_ar(facts.open_operational_task_count))
 
-    # 8. Open supplier refunds (warning only).
-    checklist["supplier_refunds_settled"] = facts.open_supplier_refund_count == 0
-    if facts.open_supplier_refund_count > 0:
-        if facts.open_supplier_refund_warnings:
-            warnings.extend(facts.open_supplier_refund_warnings)
-        else:
-            warnings.append(
-                f"يوجد عدد {facts.open_supplier_refund_count} مرتجع مورد مفتوح (DUE/REQUESTED/RECEIVED بدون اعتماد مالي) لم يتم تحصيله أو إقفاله بعد."
-            )
+    # 8. Open supplier refunds (Policy #6: hard Level-1 block, never skippable or overridable).
+    refunds_ok = facts.open_supplier_refund_count == 0
+    checklist["supplier_refunds_settled"] = refunds_ok
+    if not refunds_ok:
+        blocking.append("supplier_refunds_open")
+
+    blocking_reasons = [BLOCKING_MESSAGES_AR[k] for k in blocking]
+    if not refunds_ok and facts.open_supplier_refund_warnings:
+        blocking_reasons.extend(facts.open_supplier_refund_warnings)
 
     return ClosureGate(
         checklist=checklist,
         blocking_keys=blocking,
-        blocking_reasons=[BLOCKING_MESSAGES_AR[k] for k in blocking],
+        blocking_reasons=blocking_reasons,
         warnings=warnings,
     )
 
@@ -219,7 +222,7 @@ def closure_blocked_error(gate: ClosureGate) -> HTTPException:
 
 
 def export_blocking_keys(gate: ClosureGate) -> List[str]:
-    return [k for k in gate.blocking_keys if k not in ("dossier_exported", "po_installments_open")]
+    return [k for k in gate.blocking_keys if k not in ("dossier_exported", *NON_OVERRIDABLE_BLOCKING_KEYS)]
 
 
 def export_blocked_error(gate: ClosureGate) -> HTTPException:

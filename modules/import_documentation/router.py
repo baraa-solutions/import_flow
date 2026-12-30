@@ -1468,8 +1468,9 @@ def evaluate_action_block_override(
 
     if payload.action_type == "CLOSE_FILE":
         from modules.file_closure.file_closure_audit_service import evaluate_file_closure_gate
+        from modules.file_closure.validators import NON_OVERRIDABLE_BLOCKING_KEYS
         gate = evaluate_file_closure_gate(db, imp_file)
-        overridable = "po_installments_open" not in gate.blocking_keys
+        overridable = not any(k in NON_OVERRIDABLE_BLOCKING_KEYS for k in gate.blocking_keys)
         return {
             "allowed": len(gate.blocking_reasons) == 0,
             "overridable": overridable,
