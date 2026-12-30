@@ -1939,6 +1939,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'CURRENCY_CODE_UNKNOWN': {
     'note': 'رمز العملة غير معروف أو غير نشط \'{currency_code}\'.',
   },
+  'SETTLEMENT_FX_RATE_CHANGED': {
+    'note': 'تغيّر سعر الصرف للعملة {currency} بتاريخ {on_date} منذ تأكيد التسوية (المؤكد: {confirmed_rate}، الحالي: {live_rate}). يرجى إعادة تأكيد تسوية الفواتير قبل الاعتماد.',
+  },
   'SETTLEMENT_FX_RATE_MISSING': {
     'note': 'لا يوجد سعر صرف مسجل للعملة {currency} بتاريخ {on_date}. يرجى إدخال سعر الصرف في شاشة العملات قبل احتساب التسوية.',
   },

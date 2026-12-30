@@ -800,7 +800,7 @@ def resolve_fob_valuation(
             valuation.messages.append(_message(FOB_CUSTOMS_DATE_PENDING, severity="info"))
         apply_customs_rates(lines, {})
     else:
-        customs_fx = SettlementFx(db, "customs")
+        customs_fx = SettlementFx(db, "customs", bypass_cache=getattr(fx, "bypass_cache", False))
         rates: Dict[str, Optional[float]] = {}
         for ccy in foreign_ccys:
             rates[ccy] = customs_fx.rate_or_none(ccy, decl_date)
@@ -808,6 +808,8 @@ def resolve_fob_valuation(
                 valuation.messages.append(_message(FOB_CUSTOMS_RATE_MISSING, currency=ccy,
                                                    on_date=decl_date.isoformat()))
         apply_customs_rates(lines, rates)
+        if hasattr(fx, "merge"):
+            fx.merge(customs_fx)
 
     # Open Account: unrealized revaluation of the open payable until the maturity settlement.
     if (imp.payment_term or "").upper() == "OPEN_ACCOUNT":

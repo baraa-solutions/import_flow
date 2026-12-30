@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 # docs/plans/review-shared-needs.md "## 09 shared needs"; plain dicts until the shared catalog has them.
 SETTLEMENT_NOT_EDITABLE = "SETTLEMENT_NOT_EDITABLE"
 SETTLEMENT_FX_RATE_MISSING = "SETTLEMENT_FX_RATE_MISSING"
+SETTLEMENT_FX_RATE_CHANGED = "SETTLEMENT_FX_RATE_CHANGED"
 INVOICES_ALREADY_SETTLED = "INVOICES_ALREADY_SETTLED"
 JOURNAL_UNBALANCED = "JOURNAL_UNBALANCED"
 SETTLEMENT_DUPLICATE_ACTIVE = "SETTLEMENT_DUPLICATE_ACTIVE"
@@ -210,6 +211,109 @@ def fx_rate_missing_error(
         message_en=msg_en,
         currency=currency,
         on_date=date_str,
+    )
+
+
+def _format_rate_text(rate: Decimal) -> str:
+    """Format Decimal FX rate cleanly without scientific notation or trailing zeros."""
+    normalized = rate.normalize()
+    text = format(normalized, "f")
+    return "0" if text == "-0" else text
+
+
+def fx_rate_changed_error(
+    currency: str,
+    on_date: date,
+    *,
+    confirmed_rate: Optional[Decimal],
+    live_rate: Decimal,
+    item_ref: Optional[str] = None,
+) -> HTTPException:
+    date_str = on_date.isoformat()
+    confirmed_str = _format_rate_text(confirmed_rate) if confirmed_rate is not None else None
+    live_str = _format_rate_text(live_rate)
+    if confirmed_str is None:
+        if item_ref:
+            msg_ar = (
+                f"تم رصد سعر صرف جديد غير مؤكد للبند ({item_ref}) بعملة {currency} بتاريخ {date_str} "
+                f"(السعر الحالي: {live_str}). يرجى إعادة تأكيد تسوية الفواتير قبل اعتماد تكلفة الوصول الفعلية."
+            )
+            msg_en = (
+                f"New exchange rate required for item ({item_ref}) in {currency} on {date_str} "
+                f"that was not present in the confirmed settlement snapshot (live: {live_str}). "
+                "Please re-confirm invoices settlement before approving actual landed cost."
+            )
+            return coded_error(
+                status.HTTP_409_CONFLICT,
+                SETTLEMENT_FX_RATE_CHANGED,
+                msg_ar,
+                message_en=msg_en,
+                currency=currency,
+                on_date=date_str,
+                confirmed_rate=None,
+                live_rate=live_str,
+                item_ref=item_ref,
+            )
+        msg_ar = (
+            f"تم رصد سعر صرف جديد غير مؤكد للعملة {currency} بتاريخ {date_str} "
+            f"(السعر الحالي: {live_str}). يرجى إعادة تأكيد تسوية الفواتير قبل اعتماد تكلفة الوصول الفعلية."
+        )
+        msg_en = (
+            f"New exchange rate required for {currency} on {date_str} "
+            f"that was not present in the confirmed settlement snapshot (live: {live_str}). "
+            "Please re-confirm invoices settlement before approving actual landed cost."
+        )
+        return coded_error(
+            status.HTTP_409_CONFLICT,
+            SETTLEMENT_FX_RATE_CHANGED,
+            msg_ar,
+            message_en=msg_en,
+            currency=currency,
+            on_date=date_str,
+            confirmed_rate=None,
+            live_rate=live_str,
+        )
+    if item_ref:
+        msg_ar = (
+            f"تغيّر سعر الصرف للبند ({item_ref}) بعملة {currency} بتاريخ {date_str} "
+            f"منذ تأكيد التسوية (المؤكد: {confirmed_str}، الحالي: {live_str}). "
+            "يرجى إعادة تأكيد تسوية الفواتير قبل اعتماد تكلفة الوصول الفعلية."
+        )
+        msg_en = (
+            f"Exchange rate for item ({item_ref}) in {currency} on {date_str} changed since confirmation "
+            f"(confirmed: {confirmed_str}, live: {live_str}). "
+            "Please re-confirm invoices settlement before approving actual landed cost."
+        )
+        return coded_error(
+            status.HTTP_409_CONFLICT,
+            SETTLEMENT_FX_RATE_CHANGED,
+            msg_ar,
+            message_en=msg_en,
+            currency=currency,
+            on_date=date_str,
+            confirmed_rate=confirmed_str,
+            live_rate=live_str,
+            item_ref=item_ref,
+        )
+    msg_ar = (
+        f"تغيّر سعر الصرف للعملة {currency} بتاريخ {date_str} "
+        f"منذ تأكيد التسوية (المؤكد: {confirmed_str}، الحالي: {live_str}). "
+        "يرجى إعادة تأكيد تسوية الفواتير قبل اعتماد تكلفة الوصول الفعلية."
+    )
+    msg_en = (
+        f"Exchange rate for {currency} on {date_str} changed since confirmation "
+        f"(confirmed: {confirmed_str}, live: {live_str}). "
+        "Please re-confirm invoices settlement before approving actual landed cost."
+    )
+    return coded_error(
+        status.HTTP_409_CONFLICT,
+        SETTLEMENT_FX_RATE_CHANGED,
+        msg_ar,
+        message_en=msg_en,
+        currency=currency,
+        on_date=date_str,
+        confirmed_rate=confirmed_str,
+        live_rate=live_str,
     )
 
 

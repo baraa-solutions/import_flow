@@ -141,7 +141,9 @@ def test_sync_exw_freight_accrual_generates_line_when_awarded():
         {"invoice_number": "INV-CUSTOMS-01", "category": "Customs", "amount": 50000.0, "currency": "EGP"}
     ]
 
-    updated = sync_exw_freight_accrual(db, import_file_id=200, incoterm="EXW", existing_expenses=existing_expenses)
+    mock_fx = MagicMock()
+    mock_fx.rate_or_none.return_value = 50.0
+    updated = sync_exw_freight_accrual(db, import_file_id=200, incoterm="EXW", existing_expenses=existing_expenses, fx=mock_fx)
 
     assert len(updated) == 2
     est_item = next(item for item in updated if item.get("invoice_number") == "EST-FRT-ACCRUAL")
@@ -258,8 +260,10 @@ def test_sync_exw_freight_accrual_called_twice_idempotent():
         {"invoice_number": "INV-CUSTOMS-01", "category": "Customs", "amount": 50000.0, "currency": "EGP"}
     ]
 
-    updated1 = sync_exw_freight_accrual(db, import_file_id=200, incoterm="EXW", existing_expenses=initial_expenses)
-    updated2 = sync_exw_freight_accrual(db, import_file_id=200, incoterm="EXW", existing_expenses=updated1)
+    mock_fx = MagicMock()
+    mock_fx.rate_or_none.return_value = 50.0
+    updated1 = sync_exw_freight_accrual(db, import_file_id=200, incoterm="EXW", existing_expenses=initial_expenses, fx=mock_fx)
+    updated2 = sync_exw_freight_accrual(db, import_file_id=200, incoterm="EXW", existing_expenses=updated1, fx=mock_fx)
 
     assert len(updated2) == 2
     est_lines = [item for item in updated2 if item.get("invoice_number") == "EST-FRT-ACCRUAL"]

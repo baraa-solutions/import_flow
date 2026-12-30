@@ -38,6 +38,8 @@ except Exception:
 def resolve_awarded_freight_estimate(
     db: Session,
     import_file_id: int,
+    *,
+    fx: Optional[Any] = None,
 ) -> Optional[Dict[str, Any]]:
     """
     Resolves the estimated freight cost from awarded RFQs or confirmed bookings.
@@ -142,7 +144,7 @@ def resolve_awarded_freight_estimate(
                         found_freight_breakdown = True
 
                 if not found_freight_breakdown:
-                    fx = None
+                    fx_inst = fx
                     usd_rate = None
                     ref_date = getattr(booking, "booking_confirmation_date", None) or getattr(
                         booking, "booking_request_date", None
@@ -157,11 +159,12 @@ def resolve_awarded_freight_estimate(
                             freight_charges_sum += native_amt
                             found_freight_breakdown = True
                         elif native_amt > 0:
-                            if fx is None:
+                            if fx_inst is None:
                                 from modules.financial_settlement.landed_cost_engine_service import SettlementFx
-                                fx = SettlementFx(db)
-                                usd_rate = fx.rate_or_none("USD", ref_date)
-                            ccy_rate = fx.rate_or_none(ch_curr, ref_date)
+                                fx_inst = SettlementFx(db)
+                            if usd_rate is None:
+                                usd_rate = fx_inst.rate_or_none("USD", ref_date)
+                            ccy_rate = fx_inst.rate_or_none(ch_curr, ref_date)
                             if ccy_rate and usd_rate and usd_rate > 0:
                                 freight_charges_sum += native_amt * (ccy_rate / usd_rate)
                                 found_freight_breakdown = True
@@ -409,7 +412,7 @@ def sync_exw_freight_accrual(
         return [item for item in existing_expenses if not _is_estimated_freight(item)]
 
     # Incoterm requires importer to pay freight:
-    awarded = resolve_awarded_freight_estimate(db, import_file_id)
+    awarded = resolve_awarded_freight_estimate(db, import_file_id, fx=fx)
     if not awarded:
         # Never fabricate numbers!
         return [item for item in existing_expenses if not _is_estimated_freight(item)]
