@@ -497,7 +497,12 @@ def create_acid_session_service(
             .first()
         )
         if existing:
-            validate_no_duplicate_acid_number(db, schema.acid_number, current_acid_id=existing.acid_id)
+            validate_no_duplicate_acid_number(
+                db,
+                schema.acid_number,
+                current_acid_id=existing.acid_id,
+                import_file_id=schema.import_file_id,
+            )
             prev_status = existing.status
             prev_ref = existing.acid_number
             update_data = schema.model_dump(exclude_unset=True)
@@ -532,7 +537,11 @@ def create_acid_session_service(
             _handle_acid_verification_workflow(db, existing, previous_status=prev_status, previous_ref=prev_ref)
             return enrich_acid_response(db, existing)
 
-    validate_no_duplicate_acid_number(db, schema.acid_number)
+    validate_no_duplicate_acid_number(
+        db,
+        schema.acid_number,
+        import_file_id=schema.import_file_id,
+    )
 
     try:
         db_item = repo.create_acid_session(db, schema, commit=False, user=user)
@@ -585,7 +594,12 @@ def update_acid_session_service(
     target_file_id = schema.import_file_id if schema.import_file_id is not None else db_item.import_file_id
     target_acid_num = normalized_acid if normalized_acid else db_item.acid_number
     _check_acid_conflict(db, target_file_id, target_acid_num)
-    validate_no_duplicate_acid_number(db, target_acid_num, current_acid_id=acid_id)
+    validate_no_duplicate_acid_number(
+        db,
+        target_acid_num,
+        current_acid_id=acid_id,
+        import_file_id=target_file_id,
+    )
     if "po_id" in schema.model_fields_set:
         _require_active_po(db, schema.po_id)
 
@@ -945,7 +959,12 @@ def restore_acid_session_service(db: Session, acid_id: int, user: Optional[str] 
     if not existing:
         raise not_found(LABEL_ACID_SESSION, acid_id)
     acid_number = existing.acid_number
-    validate_no_duplicate_acid_number(db, acid_number, current_acid_id=existing.acid_id)
+    validate_no_duplicate_acid_number(
+        db,
+        acid_number,
+        current_acid_id=existing.acid_id,
+        import_file_id=existing.import_file_id,
+    )
     try:
         item = repo.restore_acid_session(db, acid_id)
         if not item:
