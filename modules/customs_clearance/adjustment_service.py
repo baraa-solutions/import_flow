@@ -1,15 +1,17 @@
 """
-Batch 4B: Post-lock immutable adjustment service for locked customs declarations.
+FIX-03 (OWN-03): Post-lock immutable adjustment service for locked customs declarations.
 
-Dual-approval workflow:
-  PENDING_APPROVAL -> FINANCE_APPROVED (FINANCE_OFFICER role or financial_approval.approve)
-                   -> APPROVED         (GENERAL_MANAGER or ADMIN role)
-  PENDING_APPROVAL / FINANCE_APPROVED -> REJECTED (finance or GM authority, non-empty reason)
+Dual-approval workflow (explicit active role codes ONLY — no permission/admin bypass):
+  PENDING_APPROVAL -> FINANCE_APPROVED (FINANCE_MANAGER | ADMIN | OPERATIONS_MANAGER)
+                   -> APPROVED         (GENERAL_MANAGER ONLY — NO ADMIN!)
+  PENDING_APPROVAL -> REJECTED         (step-1 roles OR GENERAL_MANAGER; no creator self-reject)
+  FINANCE_APPROVED -> REJECTED         (GENERAL_MANAGER ONLY; no creator/step-1 self-reject)
 
-Strict segregation of duties (ZERO admin self-approval bypass):
-  - finance_approved_by.casefold() != created_by.casefold()
-  - gm_approved_by.casefold() != created_by.casefold()
-  - gm_approved_by.casefold() != finance_approved_by.casefold()
+Strict triple segregation of duties by stable users.user_id (ZERO admin bypass):
+  - finance_approved_by_user_id != created_by_user_id (plus legacy casefold fallback)
+  - gm_approved_by_user_id      != created_by_user_id (plus legacy casefold fallback)
+  - gm_approved_by_user_id      != finance_approved_by_user_id (plus legacy casefold fallback)
+  - Legacy unmapped rows (*_user_id IS NULL) fail closed with 409 CC_ADJUSTMENT_LEGACY_IDENTITY_UNMAPPED.
   - Also enforced at DB level via CHECK constraints.
 
 Every approval/reject endpoint enforces 403 BEFORE 404.
@@ -18,17 +20,17 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import List, Optional
+from typing import Iterable, List, Optional
 
 from fastapi import status
 from sqlalchemy.orm import Session
 
 from modules.audit_logs.service import AuditLogService
-from modules.auth.permissions import effective_role_code, has_user_permission, is_admin_user
 from modules.common.errors import CodedHTTPException, best_effort
 from modules.common.sequence_generator import next_yearly_code
-from modules.common.system_messages import msg, render_en
+from modules.common.system_messages import SysMsg, msg, render_en
 from modules.common.validators import ensure_file_open
+from modules.notifications.model import SystemNotification
 from modules.users.model import User
 
 from . import repository as repo
@@ -41,9 +43,37 @@ STATUS_FINANCE_APPROVED = "FINANCE_APPROVED"
 STATUS_APPROVED = "APPROVED"
 STATUS_REJECTED = "REJECTED"
 
+FIRST_APPROVER_ROLES = frozenset({"FINANCE_MANAGER", "ADMIN", "OPERATIONS_MANAGER"})
+SECOND_APPROVER_ROLES = frozenset({"GENERAL_MANAGER"})
+
+FIRST_APPROVER_LABEL = "FINANCE_MANAGER / ADMIN / OPERATIONS_MANAGER"
+SECOND_APPROVER_LABEL = "GENERAL_MANAGER"
+ANY_APPROVER_LABEL = "FINANCE_MANAGER / ADMIN / OPERATIONS_MANAGER / GENERAL_MANAGER"
+STEP1_NOTIFY_ROLES = ("FINANCE_MANAGER", "OPERATIONS_MANAGER", "ADMIN")
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _explicit_active_role_code(user: Optional[User]) -> Optional[str]:
+    """Return the user's active explicit role code without any permission/admin bypass.
+
+    Checks both ``user.is_active`` and ``assigned_role.is_active`` (not delegated to
+    ``effective_role_code`` because that helper does not reject inactive assigned roles).
+    """
+    if user is None or not getattr(user, "is_active", False):
+        return None
+    assigned_role = getattr(user, "assigned_role", None)
+    if assigned_role is not None:
+        if not getattr(assigned_role, "is_active", False):
+            return None
+        code = (getattr(assigned_role, "role_code", None) or "").strip().upper()
+        return code or None
+    if getattr(user, "role_id", None) is not None:
+        return None
+    legacy = (getattr(user, "role", None) or "").strip().upper()
+    return legacy or None
 
 
 def _actor_username(actor: Optional[User], fallback: str = "System") -> str:
@@ -51,20 +81,33 @@ def _actor_username(actor: Optional[User], fallback: str = "System") -> str:
     return name or fallback
 
 
+def _actor_user_id(actor: Optional[User]) -> Optional[int]:
+    if actor is None:
+        return None
+    uid = getattr(actor, "user_id", None)
+    return int(uid) if uid is not None else None
+
+
+def _require_actor_identity(actor: Optional[User]) -> tuple[int, str, Optional[str]]:
+    if actor is None or not getattr(actor, "is_active", False):
+        raise _approval_required_error("authenticated active user")
+    uid = _actor_user_id(actor)
+    if uid is None:
+        raise _approval_required_error("authenticated user with user_id")
+    username = _actor_username(actor, fallback="")
+    if not username:
+        raise _approval_required_error("authenticated user with username")
+    return uid, username, _explicit_active_role_code(actor)
+
+
 def has_finance_approval_authority(db: Session, user: Optional[User]) -> bool:
-    if user is None or not getattr(user, "is_active", True):
-        return False
-    role_code = (effective_role_code(user) or "").strip().upper()
-    if role_code == "FINANCE_OFFICER":
-        return True
-    return has_user_permission(db, user, "financial_approval.approve")
+    del db  # explicit active role check only; never query permission grants
+    return _explicit_active_role_code(user) in FIRST_APPROVER_ROLES
 
 
 def has_gm_approval_authority(db: Session, user: Optional[User]) -> bool:
-    if user is None or not getattr(user, "is_active", True):
-        return False
-    role_code = (effective_role_code(user) or "").strip().upper()
-    return role_code in ("GENERAL_MANAGER", "ADMIN") or is_admin_user(user)
+    del db  # explicit active role check only; NO ADMIN / is_admin_user bypass
+    return _explicit_active_role_code(user) in SECOND_APPROVER_ROLES
 
 
 def has_any_approval_authority(db: Session, user: Optional[User]) -> bool:
@@ -90,6 +133,21 @@ def _sod_denied_error(adjustment_code: str, reason: str) -> CodedHTTPException:
         render_en(m.code, m.params, "note"),
         adjustment_code=adjustment_code,
         reason=reason,
+    )
+
+
+def _legacy_identity_unmapped_error(adjustment_code: str, missing_field: str) -> CodedHTTPException:
+    m = msg(
+        "CC_ADJUSTMENT_LEGACY_IDENTITY_UNMAPPED",
+        adjustment_code=adjustment_code,
+        missing_field=missing_field,
+    )
+    return CodedHTTPException(
+        status.HTTP_409_CONFLICT,
+        m.code,
+        render_en(m.code, m.params, "note"),
+        adjustment_code=adjustment_code,
+        missing_field=missing_field,
     )
 
 
@@ -127,6 +185,7 @@ def _audit_adjustment(
     performed_by: str,
     old_data: Optional[dict] = None,
     new_data: Optional[dict] = None,
+    reason_note: Optional[str] = None,
 ) -> None:
     def _write() -> None:
         AuditLogService(db).log_activity(
@@ -137,10 +196,47 @@ def _audit_adjustment(
             old_data=old_data,
             new_data=new_data,
             performed_by=performed_by,
+            import_file_id=adj.import_file_id,
+            reason_note=reason_note,
+            commit=False,
         )
         db.commit()
 
     best_effort(db, _write, f"Adjustment audit log {action} {adj.adjustment_code}")
+
+
+def _notify_roles(
+    db: Session,
+    adj: CustomsDeclarationAdjustment,
+    m: SysMsg,
+    target_roles: Iterable[Optional[str]],
+    severity: str = "INFO",
+) -> None:
+    deduped = list(dict.fromkeys(r.strip().upper() for r in target_roles if r and r.strip()))
+    if not deduped:
+        deduped = ["ALL"]
+
+    title = render_en(m.code, m.params, "title")[:200]
+    body = render_en(m.code, m.params, "body")
+
+    def _write() -> None:
+        for role_code in deduped:
+            db.add(
+                SystemNotification(
+                    title=title,
+                    message=body,
+                    severity=severity,
+                    category="CUSTOMS_ADJUSTMENT",
+                    entity_type="CustomsDeclarationAdjustment",
+                    entity_id=adj.adjustment_id,
+                    target_role=role_code,
+                    msg_code=m.code,
+                    msg_params=m.params,
+                )
+            )
+        db.commit()
+
+    best_effort(db, _write, f"Adjustment notification {m.code} {adj.adjustment_code}")
 
 
 def _get_active_clearance_or_404(db: Session, customs_clearance_id: int) -> CustomsClearanceRecord:
@@ -186,9 +282,10 @@ def create_adjustment(
     db: Session,
     customs_clearance_id: int,
     payload: CustomsDeclarationAdjustmentCreate,
-    user: str,
+    actor_user: User,
 ) -> CustomsDeclarationAdjustment:
     """Create a post-lock declaration adjustment entry (explicitly allowed on locked declarations)."""
+    actor_uid, actor_name, actor_role = _require_actor_identity(actor_user)
     record = _get_active_clearance_or_404(db, customs_clearance_id)
     ensure_file_open(db, record.import_file_id)
 
@@ -207,7 +304,6 @@ def create_adjustment(
             "سبب التعديل الجمركي إلزامي ولا يمكن أن يكون فارغاً.",
         )
 
-    actor = (user or "").strip() or "System"
     now = _now()
     code = next_yearly_code(db, CustomsDeclarationAdjustment.adjustment_code, "ADJ", pad=4)
     adj = CustomsDeclarationAdjustment(
@@ -218,12 +314,15 @@ def create_adjustment(
         amount_delta_egp=Decimal(str(payload.amount_delta_egp)).quantize(Decimal("0.01")),
         reason=reason,
         supporting_document_ref=(payload.supporting_document_ref or "").strip() or None,
-        created_by=actor,
+        created_by=actor_name,
+        created_by_user_id=actor_uid,
+        created_by_role_code=actor_role,
         status=STATUS_PENDING,
         is_active=True,
         created_at=now,
         updated_at=now,
-        updated_by=actor,
+        updated_by=actor_name,
+        updated_by_user_id=actor_uid,
     )
     db.add(adj)
     db.commit()
@@ -233,7 +332,7 @@ def create_adjustment(
         db,
         adj,
         "ADJUSTMENT_CREATED",
-        actor,
+        actor_name,
         new_data={
             "customs_clearance_id": adj.customs_clearance_id,
             "adjustment_type": adj.adjustment_type,
@@ -241,7 +340,22 @@ def create_adjustment(
             "reason": adj.reason,
             "supporting_document_ref": adj.supporting_document_ref,
             "status": adj.status,
+            "created_by_user_id": actor_uid,
+            "created_by_role_code": actor_role,
         },
+        reason_note=adj.reason,
+    )
+    _notify_roles(
+        db,
+        adj,
+        msg(
+            "CC_ADJUSTMENT_CREATED_NOTIFY",
+            adjustment_code=adj.adjustment_code,
+            adjustment_type=adj.adjustment_type,
+            amount_delta_egp=str(adj.amount_delta_egp),
+            created_by=actor_name,
+        ),
+        STEP1_NOTIFY_ROLES,
     )
     db.refresh(adj)
     return adj
@@ -258,26 +372,35 @@ def approve_finance(
     adjustment_id: int,
     actor_user: User,
 ) -> CustomsDeclarationAdjustment:
-    """Step 1 approval: Finance Officer or financial_approval.approve. Enforces 403-before-404 and strict SoD."""
+    """Step 1 approval: explicit active FINANCE_MANAGER / ADMIN / OPERATIONS_MANAGER only.
+
+    Enforces 403-before-404, fail-closed legacy identity check, and strict SoD by users.user_id.
+    """
     if not has_finance_approval_authority(db, actor_user):
-        raise _approval_required_error("FINANCE_OFFICER / financial_approval.approve")
+        raise _approval_required_error(required_role=FIRST_APPROVER_LABEL)
 
     adj = _get_active_adjustment_or_404(db, adjustment_id)
     _ensure_parent_clearance_and_file_open(db, adj.customs_clearance_id)
     if adj.status != STATUS_PENDING:
         raise _invalid_status_error("approve-finance", adj.adjustment_code, adj.status)
 
-    actor = _actor_username(actor_user)
-    if actor.casefold() == (adj.created_by or "").casefold():
+    if adj.created_by_user_id is None:
+        raise _legacy_identity_unmapped_error(adj.adjustment_code, "created_by_user_id")
+
+    actor_uid, actor_name, actor_role = _require_actor_identity(actor_user)
+    if actor_uid == adj.created_by_user_id or actor_name.casefold() == (adj.created_by or "").casefold():
         raise _sod_denied_error(adj.adjustment_code, "creator cannot perform finance approval")
 
     old_status = adj.status
     now = _now()
-    adj.finance_approved_by = actor
+    adj.finance_approved_by = actor_name
+    adj.finance_approved_by_user_id = actor_uid
+    adj.finance_approved_by_role_code = actor_role
     adj.finance_approved_at = now
     adj.status = STATUS_FINANCE_APPROVED
     adj.updated_at = now
-    adj.updated_by = actor
+    adj.updated_by = actor_name
+    adj.updated_by_user_id = actor_uid
     db.commit()
     db.refresh(adj)
 
@@ -285,13 +408,26 @@ def approve_finance(
         db,
         adj,
         "ADJUSTMENT_FINANCE_APPROVED",
-        actor,
+        actor_name,
         old_data={"status": old_status},
         new_data={
             "status": adj.status,
-            "finance_approved_by": actor,
+            "finance_approved_by": actor_name,
+            "finance_approved_by_user_id": actor_uid,
+            "finance_approved_by_role_code": actor_role,
             "finance_approved_at": now.isoformat(),
         },
+        reason_note=adj.reason,
+    )
+    _notify_roles(
+        db,
+        adj,
+        msg(
+            "CC_ADJUSTMENT_FINANCE_APPROVED_NOTIFY",
+            adjustment_code=adj.adjustment_code,
+            finance_approved_by=actor_name,
+        ),
+        ("GENERAL_MANAGER",),
     )
     db.refresh(adj)
     return adj
@@ -302,28 +438,42 @@ def approve_gm(
     adjustment_id: int,
     actor_user: User,
 ) -> CustomsDeclarationAdjustment:
-    """Step 2 approval: General Manager or Admin. ZERO admin self-approval bypass! Enforces 403-before-404 and strict SoD."""
+    """Step 2 approval: explicit active GENERAL_MANAGER ONLY (NO ADMIN!).
+
+    ZERO self-approval bypass. Enforces 403-before-404, fail-closed legacy identity checks,
+    and strict triple SoD by users.user_id.
+    """
     if not has_gm_approval_authority(db, actor_user):
-        raise _approval_required_error("GENERAL_MANAGER / ADMIN")
+        raise _approval_required_error(required_role=SECOND_APPROVER_LABEL)
 
     adj = _get_active_adjustment_or_404(db, adjustment_id)
     _ensure_parent_clearance_and_file_open(db, adj.customs_clearance_id)
     if adj.status != STATUS_FINANCE_APPROVED:
         raise _invalid_status_error("approve-gm", adj.adjustment_code, adj.status)
 
-    actor = _actor_username(actor_user)
-    if actor.casefold() == (adj.created_by or "").casefold():
+    if adj.created_by_user_id is None:
+        raise _legacy_identity_unmapped_error(adj.adjustment_code, "created_by_user_id")
+    if adj.finance_approved_by_user_id is None:
+        raise _legacy_identity_unmapped_error(adj.adjustment_code, "finance_approved_by_user_id")
+
+    actor_uid, actor_name, actor_role = _require_actor_identity(actor_user)
+    if actor_uid == adj.created_by_user_id or actor_name.casefold() == (adj.created_by or "").casefold():
         raise _sod_denied_error(adj.adjustment_code, "creator cannot perform GM approval")
-    if adj.finance_approved_by and actor.casefold() == adj.finance_approved_by.casefold():
+    if actor_uid == adj.finance_approved_by_user_id or (
+        adj.finance_approved_by and actor_name.casefold() == adj.finance_approved_by.casefold()
+    ):
         raise _sod_denied_error(adj.adjustment_code, "finance approver cannot perform GM approval")
 
     old_status = adj.status
     now = _now()
-    adj.gm_approved_by = actor
+    adj.gm_approved_by = actor_name
+    adj.gm_approved_by_user_id = actor_uid
+    adj.gm_approved_by_role_code = actor_role
     adj.gm_approved_at = now
     adj.status = STATUS_APPROVED
     adj.updated_at = now
-    adj.updated_by = actor
+    adj.updated_by = actor_name
+    adj.updated_by_user_id = actor_uid
     db.commit()
     db.refresh(adj)
 
@@ -331,13 +481,26 @@ def approve_gm(
         db,
         adj,
         "ADJUSTMENT_GM_APPROVED",
-        actor,
+        actor_name,
         old_data={"status": old_status},
         new_data={
             "status": adj.status,
-            "gm_approved_by": actor,
+            "gm_approved_by": actor_name,
+            "gm_approved_by_user_id": actor_uid,
+            "gm_approved_by_role_code": actor_role,
             "gm_approved_at": now.isoformat(),
         },
+        reason_note=adj.reason,
+    )
+    _notify_roles(
+        db,
+        adj,
+        msg(
+            "CC_ADJUSTMENT_FINAL_APPROVED_NOTIFY",
+            adjustment_code=adj.adjustment_code,
+            gm_approved_by=actor_name,
+        ),
+        (adj.created_by_role_code, adj.finance_approved_by_role_code),
     )
     db.refresh(adj)
     return adj
@@ -349,14 +512,23 @@ def reject_adjustment(
     actor_user: User,
     rejection_reason: str,
 ) -> CustomsDeclarationAdjustment:
-    """Reject a PENDING_APPROVAL or FINANCE_APPROVED adjustment. Enforces 403-before-404."""
+    """Reject a PENDING_APPROVAL or FINANCE_APPROVED adjustment (stage-bound, DEC-F03-01).
+
+    - PENDING_APPROVAL: step-1 roles or GENERAL_MANAGER.
+    - FINANCE_APPROVED: GENERAL_MANAGER only.
+    - Creator (and step-1 approver on FINANCE_APPROVED) cannot self-reject.
+    Enforces 403-before-404.
+    """
     if not has_any_approval_authority(db, actor_user):
-        raise _approval_required_error("FINANCE_OFFICER / GENERAL_MANAGER / ADMIN")
+        raise _approval_required_error(required_role=ANY_APPROVER_LABEL)
 
     adj = _get_active_adjustment_or_404(db, adjustment_id)
     _ensure_parent_clearance_and_file_open(db, adj.customs_clearance_id)
     if adj.status not in (STATUS_PENDING, STATUS_FINANCE_APPROVED):
         raise _invalid_status_error("reject", adj.adjustment_code, adj.status)
+
+    if adj.status == STATUS_FINANCE_APPROVED and not has_gm_approval_authority(db, actor_user):
+        raise _approval_required_error(required_role=SECOND_APPROVER_LABEL, adjustment_code=adj.adjustment_code)
 
     clean_reason = (rejection_reason or "").strip()
     if len(clean_reason) < 3:
@@ -366,15 +538,36 @@ def reject_adjustment(
             "سبب رفض قيد التعديل الجمركي إلزامي (3 أحرف على الأقل).",
         )
 
+    if adj.created_by_user_id is None:
+        raise _legacy_identity_unmapped_error(adj.adjustment_code, "created_by_user_id")
+    if adj.status == STATUS_FINANCE_APPROVED and adj.finance_approved_by_user_id is None:
+        raise _legacy_identity_unmapped_error(adj.adjustment_code, "finance_approved_by_user_id")
+
+    actor_uid, actor_name, actor_role = _require_actor_identity(actor_user)
+    if (adj.created_by_user_id is not None and actor_uid == adj.created_by_user_id) or (
+        actor_name.casefold() == (adj.created_by or "").casefold()
+    ):
+        raise _sod_denied_error(adj.adjustment_code, "creator cannot reject their own adjustment")
+    if adj.status == STATUS_FINANCE_APPROVED and (
+        (adj.finance_approved_by_user_id is not None and actor_uid == adj.finance_approved_by_user_id)
+        or (adj.finance_approved_by and actor_name.casefold() == adj.finance_approved_by.casefold())
+    ):
+        raise _sod_denied_error(
+            adj.adjustment_code,
+            "finance approver cannot reject their own finance-approved adjustment",
+        )
+
     old_status = adj.status
-    actor = _actor_username(actor_user)
     now = _now()
-    adj.rejected_by = actor
+    adj.rejected_by = actor_name
+    adj.rejected_by_user_id = actor_uid
+    adj.rejected_by_role_code = actor_role
     adj.rejected_at = now
     adj.rejection_reason = clean_reason
     adj.status = STATUS_REJECTED
     adj.updated_at = now
-    adj.updated_by = actor
+    adj.updated_by = actor_name
+    adj.updated_by_user_id = actor_uid
     db.commit()
     db.refresh(adj)
 
@@ -382,14 +575,34 @@ def reject_adjustment(
         db,
         adj,
         "ADJUSTMENT_REJECTED",
-        actor,
+        actor_name,
         old_data={"status": old_status},
         new_data={
             "status": adj.status,
-            "rejected_by": actor,
+            "rejected_by": actor_name,
+            "rejected_by_user_id": actor_uid,
+            "rejected_by_role_code": actor_role,
             "rejected_at": now.isoformat(),
             "rejection_reason": clean_reason,
         },
+        reason_note=clean_reason,
+    )
+    notify_targets = (
+        (adj.created_by_role_code,)
+        if old_status == STATUS_PENDING
+        else (adj.created_by_role_code, adj.finance_approved_by_role_code)
+    )
+    _notify_roles(
+        db,
+        adj,
+        msg(
+            "CC_ADJUSTMENT_REJECTED_NOTIFY",
+            adjustment_code=adj.adjustment_code,
+            rejected_by=actor_name,
+            reason=clean_reason,
+        ),
+        notify_targets,
+        severity="WARNING",
     )
     db.refresh(adj)
     return adj

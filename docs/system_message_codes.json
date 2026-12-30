@@ -452,6 +452,38 @@
       "note"
     ]
   },
+  "CC_ADJUSTMENT_CREATED_NOTIFY": {
+    "params": [
+      "adjustment_code",
+      "adjustment_type",
+      "amount_delta_egp",
+      "created_by"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "CC_ADJUSTMENT_FINAL_APPROVED_NOTIFY": {
+    "params": [
+      "adjustment_code",
+      "gm_approved_by"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
+  "CC_ADJUSTMENT_FINANCE_APPROVED_NOTIFY": {
+    "params": [
+      "adjustment_code",
+      "finance_approved_by"
+    ],
+    "parts": [
+      "title",
+      "body"
+    ]
+  },
   "CC_ADJUSTMENT_INVALID_STATUS": {
     "params": [
       "action",
@@ -468,6 +500,15 @@
       "note"
     ]
   },
+  "CC_ADJUSTMENT_LEGACY_IDENTITY_UNMAPPED": {
+    "params": [
+      "adjustment_code",
+      "missing_field"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "CC_ADJUSTMENT_NOT_FOUND": {
     "params": [
       "adjustment_id"
@@ -480,6 +521,17 @@
     "params": [],
     "parts": [
       "note"
+    ]
+  },
+  "CC_ADJUSTMENT_REJECTED_NOTIFY": {
+    "params": [
+      "adjustment_code",
+      "reason",
+      "rejected_by"
+    ],
+    "parts": [
+      "title",
+      "body"
     ]
   },
   "CC_ADJUSTMENT_REJECTION_REASON_REQUIRED": {
