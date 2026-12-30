@@ -56,6 +56,20 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
     required this.onSubmit,
   });
 
+  /// Mirrors backend `modules/customs_clearance/service.py` (Q2):
+  /// when [vatIncluded] is true, [amountEgp] already includes VAT so
+  /// [vatAmount] must not be added again.
+  static double computeNetPayable({
+    required double amountEgp,
+    required double vatAmount,
+    required double whtAmount,
+    required bool vatIncluded,
+  }) {
+    return vatIncluded
+        ? (amountEgp - whtAmount)
+        : (amountEgp + vatAmount - whtAmount);
+  }
+
   InputDecoration _dec(BuildContext context, String label, {String? hint, IconData? icon}) => InputDecoration(
         labelText: label,
         hintText: hint,
@@ -220,6 +234,7 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
                       Material(
                         type: MaterialType.transparency,
                         child: CheckboxListTile(
+                          key: const Key('invoiceVatIncludedCheckbox'),
                           title: Text(l.ccVatCheckboxLabel, overflow: TextOverflow.ellipsis),
                           value: vatIncluded,
                           contentPadding: EdgeInsets.zero,
@@ -228,14 +243,13 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
                           onChanged: (val) => onVatIncludedChanged(val ?? false),
                         ),
                       ),
-                      if (vatIncluded)
-                        TextFormField(
-                          key: const Key('invoiceVatAmountField'),
-                          controller: vatAmountController,
-                          textDirection: TextDirection.ltr,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: _dec(context, l.ccVatAmountLabel, icon: Icons.percent),
-                        ),
+                      TextFormField(
+                        key: const Key('invoiceVatAmountField'),
+                        controller: vatAmountController,
+                        textDirection: TextDirection.ltr,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: _dec(context, l.ccVatAmountLabel, icon: Icons.percent),
+                      ),
                     ],
                   ),
                 ),
@@ -247,6 +261,7 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
                       Material(
                         type: MaterialType.transparency,
                         child: CheckboxListTile(
+                          key: const Key('invoiceWhtDeductedCheckbox'),
                           title: Text(l.ccExpWhtCheckbox, overflow: TextOverflow.ellipsis),
                           value: whtDeducted,
                           contentPadding: EdgeInsets.zero,
@@ -275,6 +290,54 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
               controller: notesController,
               decoration: _dec(context, l.ccExpNotesLabel, hint: l.ccExpNotesHint, icon: Icons.notes),
               maxLines: 2,
+            ),
+            const SizedBox(height: 12),
+
+            AnimatedBuilder(
+              animation: Listenable.merge([
+                amountEgpController,
+                vatAmountController,
+                whtAmountController,
+              ]),
+              builder: (context, _) {
+                final amountEgp = double.tryParse(amountEgpController.text.trim()) ?? 0.0;
+                final vatAmount = double.tryParse(vatAmountController.text.trim()) ?? 0.0;
+                final whtAmount = whtDeducted
+                    ? (double.tryParse(whtAmountController.text.trim()) ?? 0.0)
+                    : 0.0;
+                final netPayable = computeNetPayable(
+                  amountEgp: amountEgp,
+                  vatAmount: vatAmount,
+                  whtAmount: whtAmount,
+                  vatIncluded: vatIncluded,
+                );
+                return Container(
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.emerald.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    border: Border.all(color: AppTheme.emerald.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        l.ccExpNetPreviewLabel,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      LtrText(
+                        '${CcFormat.money(netPayable)} ${l.ccCurrencyShort}',
+                        key: const Key('invoiceNetPayablePreview'),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.successForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 16),
 

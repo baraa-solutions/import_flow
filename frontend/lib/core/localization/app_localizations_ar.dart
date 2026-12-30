@@ -12856,7 +12856,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get ccTestCompletionDateLabel => 'تاريخ اكتمال الفحص المعملي';
   @override String get ccCustomsFxRateHint => 'أدخل سعر الصرف الجمركي المعتمد';
   @override String get ccVatAmountLabel => 'قيمة ضريبة القيمة المضافة (تُدخل يدوياً)';
-  @override String get ccVatCheckboxLabel => 'الفاتورة تتضمن ضريبة القيمة المضافة';
+  @override String get ccVatCheckboxLabel => 'المبلغ يشمل ضريبة القيمة المضافة';
   @override String get ccWhtAmountLabel => 'مبلغ ضريبة الخصم المقتطعة (يُدخل يدوياً)';
   @override String ccLoadInvoicesError(String error) => 'تعذر تحميل فواتير التخليص: $error';
   @override String get ccStageBrokerAuth => 'تفويض المخلص (CS-01)';
@@ -13244,6 +13244,8 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get ccExpEmptyHint => 'اضغط على زر "إضافة فاتورة جديدة" لتسجيل فواتير المخلص الجمركي ونولون الميناء ومصاريف التعتيق والتحاليل.';
   @override String ccExpInvoiceNo(String number) => 'فاتورة #$number';
   @override String ccExpBreakdown(String base, String vat, String wht) => 'أساسي: $base | ض.م: +$vat | خ.أ: -$wht';
+  @override String ccExpBreakdownIncluded(String base, String vat, String wht) => 'الإجمالي: $base (شامل ض.م: $vat) | خ.أ: -$wht';
+  @override String get ccExpNetPreviewLabel => 'صافي المستحق للسداد';
   @override String get ccExpInfoProvider => 'المورد / المخلص';
   @override String get ccExpInfoDate => 'التاريخ';
   @override String get ccExpInfoAllocation => 'التوزيع';
