@@ -522,8 +522,9 @@ class CargoInsuranceService:
         if stored_inv_ccy and stored_inv_ccy != new_currency and "invoice_value" not in update_dict:
             inv_to_cert_fx = fx_fn(stored_inv_ccy, new_currency, cert_date)
             calc_invoice_value = float(
-                (Decimal(str(cert.invoice_value or 0.0)) * Decimal(str(inv_to_cert_fx))).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                q_money(
+                    to_decimal(cert.invoice_value) * to_decimal(inv_to_cert_fx),
+                    rounding=ROUND_HALF_UP,
                 )
             )
         elif "invoice_value" in update_dict:
