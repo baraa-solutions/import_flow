@@ -673,18 +673,25 @@ def collect_split_group_files(
     return result
 
 
-def _raise_doc_acid_conflict(clean_acid: str, conflict_code: str) -> None:
+def _raise_doc_acid_conflict(clean_acid: str, conflict_code: str, *, source: str = "import_file") -> None:
     from modules.common.acid_rules import mask_acid
 
     masked = mask_acid(clean_acid)
+    if source == "acid_session":
+        message = (
+            f"رقم الـ ACID ({masked}) مسجل بالفعل في جلسة تسجيل نشطة أخرى غير مرتبطة "
+            f"({conflict_code})."
+        )
+    else:
+        message = (
+            f"رقم الـ ACID ({masked}) مستخدم بالفعل في ملف استيراد نشط آخر غير مرتبط "
+            f"({conflict_code})."
+        )
     raise HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail={
             "code": "DOC_ACID_CONFLICT",
-            "message": (
-                f"رقم الـ ACID ({masked}) مستخدم بالفعل في ملف استيراد نشط آخر غير مرتبط "
-                f"({conflict_code})."
-            ),
+            "message": message,
             "acid_number": masked,
             "current_acid_number": masked,
             "import_file_code": conflict_code,
@@ -701,18 +708,26 @@ def validate_no_duplicate_import_file_acid(
     treat_current_as_active: bool = False,
 ) -> None:
     """
-    F32:13 — Prevents two active ImportFiles in DIFFERENT / unrelated connected components
-    (via ``parent_import_file_id``) from sharing the same normalized issued 19-digit ACID.
+    F32:13 / ACID-CROSS-TABLE — Prevents two active ImportFiles in DIFFERENT / unrelated
+    connected components (via ``parent_import_file_id``) — OR an active ImportFile and an
+    unrelated / orphan active AcidRegistrationSession — from sharing the same normalized
+    issued 19-digit ACID.
 
     Rules:
     - Placeholders ('', 'PENDING', 'REQUESTED', 'DRAFT', None) and non-19-digit values are skipped.
-    - Soft-deleted (is_active=False) ImportFiles are ignored both as conflict targets and as
-      graph bridges.
-    - Two active ImportFiles in the same split-shipment connected component (parent<->child,
-      sibling<->sibling, grandchild<->root) ARE allowed to share the same normalized ACID.
+    - Soft-deleted (is_active=False) ImportFiles and AcidRegistrationSessions are ignored both
+      as conflict targets and as graph bridges.
+    - Two active records in the same split-shipment connected component (parent<->child,
+      sibling<->sibling, grandchild<->root) or belonging to the same ImportFile ARE allowed
+      to share the same normalized ACID.
+    - Orphan active AcidRegistrationSessions (import_file_id=None) holding the ACID always
+      block unrelated/non-split ImportFile writes.
     - Any collision across different components raises HTTP 409 DOC_ACID_CONFLICT with masked ACID.
     """
+    from sqlalchemy import func
+
     from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+    from modules.import_documentation.model import AcidRegistrationSession
     from modules.import_files.model import ImportFile
 
     clean_acid = normalize_acid_value(acid_number)
@@ -735,7 +750,27 @@ def validate_no_duplicate_import_file_acid(
     matches = [
         row for row in query.all() if normalize_acid_value(row.acid_number) == clean_acid
     ]
-    if not matches:
+
+    session_query = db.query(
+        AcidRegistrationSession.acid_id,
+        AcidRegistrationSession.acid_code,
+        AcidRegistrationSession.acid_number,
+        AcidRegistrationSession.import_file_id,
+    ).filter(
+        AcidRegistrationSession.is_active.is_(True),
+        AcidRegistrationSession.acid_number.isnot(None),
+        AcidRegistrationSession.acid_number != "",
+        ~func.upper(func.trim(AcidRegistrationSession.acid_number)).in_(
+            ("PENDING", "REQUESTED", "DRAFT")
+        ),
+    )
+    session_matches = [
+        row
+        for row in session_query.all()
+        if normalize_acid_value(row.acid_number) == clean_acid
+    ]
+
+    if not matches and not session_matches:
         return
 
     allowed_ids: Set[int] = set()
@@ -756,7 +791,17 @@ def validate_no_duplicate_import_file_acid(
     for row in matches:
         if int(row.import_file_id) not in allowed_ids:
             conflict_code = row.import_file_code or row.custom_file_number or f"IMP-{row.import_file_id}"
-            _raise_doc_acid_conflict(clean_acid, conflict_code)
+            _raise_doc_acid_conflict(clean_acid, conflict_code, source="import_file")
+
+    for srow in session_matches:
+        owner_file_id = int(srow.import_file_id) if srow.import_file_id is not None else None
+        if owner_file_id is not None and (
+            (current_file_id is not None and owner_file_id == int(current_file_id))
+            or owner_file_id in allowed_ids
+        ):
+            continue
+        conflict_code = srow.acid_code or f"ACID-{srow.acid_id}"
+        _raise_doc_acid_conflict(clean_acid, conflict_code, source="acid_session")
 
 
 def _check_component_acid_connectivity(

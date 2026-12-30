@@ -559,7 +559,8 @@ def test_r1_high1_restore_acid_session_rejects_duplicate_with_409(db_factory):
             acid_session_service.restore_acid_session_service(db, deleted.acid_id, user="tester")
         assert exc.value.status_code == 409
         assert exc.value.detail.get("code") == "DOC_ACID_CONFLICT"
-        assert exc.value.detail.get("acid_number") == ASCII_ACID
+        assert exc.value.detail.get("acid_number") == acid_rules.mask_acid(ASCII_ACID)
+        assert ASCII_ACID not in exc.value.detail.get("message", "")
 
         # Also simulate concurrency race bypassing the pre-check (pre-check patched to no-op)
         from unittest.mock import patch
@@ -569,7 +570,8 @@ def test_r1_high1_restore_acid_session_rejects_duplicate_with_409(db_factory):
                 acid_session_service.restore_acid_session_service(db, deleted.acid_id, user="tester")
         assert exc2.value.status_code == 409
         assert exc2.value.detail.get("code") == "DOC_ACID_CONFLICT"
-        assert exc2.value.detail.get("acid_number") == ASCII_ACID
+        assert exc2.value.detail.get("acid_number") == acid_rules.mask_acid(ASCII_ACID)
+        assert ASCII_ACID not in exc2.value.detail.get("message", "")
 
         # Confirm the soft-deleted row remains inactive after rollback
         db.expire_all()
@@ -642,8 +644,9 @@ def test_r1_medium3_upsert_integrity_error_reports_target_acid_not_pending(db_fa
                 )
         assert exc.value.status_code == 409
         assert exc.value.detail.get("code") == "DOC_ACID_CONFLICT"
-        assert exc.value.detail.get("acid_number") == ASCII_ACID
-        assert exc.value.detail.get("current_acid_number") == ASCII_ACID
+        assert exc.value.detail.get("acid_number") == acid_rules.mask_acid(ASCII_ACID)
+        assert exc.value.detail.get("current_acid_number") == acid_rules.mask_acid(ASCII_ACID)
+        assert ASCII_ACID not in exc.value.detail.get("message", "")
     finally:
         db.close()
 

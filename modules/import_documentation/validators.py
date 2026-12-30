@@ -49,42 +49,80 @@ def validate_no_duplicate_acid_number(
     db: Session,
     acid_number: Optional[str],
     current_acid_id: Optional[int] = None,
+    import_file_id: Optional[int] = None,
 ) -> None:
     """
     Rejects assigning an issued 19-digit ACID number that already belongs to another active
-    AcidRegistrationSession (F32:13 / OWN-02). Pending placeholders are excluded.
+    AcidRegistrationSession (F32:13 / OWN-02) or to an unrelated active ImportFile outside
+    ``import_file_id``'s split-shipment connected component (ACID-CROSS-TABLE).
+    Pending placeholders are excluded.
     The DB partial unique index `uq_acid_sessions_active_number` remains the concurrency backstop.
     """
+    from sqlalchemy import func
+
     from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
     from modules.import_documentation.model import AcidRegistrationSession
+    from modules.import_files.model import ImportFile
+    from modules.import_files.validators import (
+        _raise_doc_acid_conflict,
+        collect_split_group_files,
+    )
 
     clean_acid = normalize_acid_value(acid_number)
     if not is_valid_issued_acid(clean_acid):
         return
 
-    query = db.query(AcidRegistrationSession).filter(
-        AcidRegistrationSession.acid_number == clean_acid,
-        AcidRegistrationSession.is_active == True,  # noqa: E712
+    query = db.query(
+        AcidRegistrationSession.acid_id,
+        AcidRegistrationSession.acid_code,
+        AcidRegistrationSession.acid_number,
+    ).filter(
+        AcidRegistrationSession.is_active.is_(True),
+        AcidRegistrationSession.acid_number.isnot(None),
+        AcidRegistrationSession.acid_number != "",
+        ~func.upper(func.trim(AcidRegistrationSession.acid_number)).in_(
+            ("PENDING", "REQUESTED", "DRAFT")
+        ),
     )
     if current_acid_id is not None:
         query = query.filter(AcidRegistrationSession.acid_id != current_acid_id)
 
-    existing = query.first()
-    if existing:
-        existing_file_code = existing.acid_code
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "DOC_ACID_CONFLICT",
-                "message": (
-                    f"رقم الـ ACID ({clean_acid}) مسجل بالفعل في جلسة نشطة أخرى "
-                    f"({existing.acid_code})."
-                ),
-                "acid_number": clean_acid,
-                "current_acid_number": existing.acid_number,
-                "import_file_code": existing_file_code,
-            },
-        )
+    for existing in query.all():
+        if normalize_acid_value(existing.acid_number) == clean_acid:
+            conflict_code = existing.acid_code or f"ACID-{existing.acid_id}"
+            _raise_doc_acid_conflict(clean_acid, conflict_code, source="acid_session")
+
+    # Mirror cross-table guard: block reusing an issued ACID owned by an unrelated active ImportFile
+    file_query = db.query(
+        ImportFile.import_file_id,
+        ImportFile.import_file_code,
+        ImportFile.custom_file_number,
+        ImportFile.acid_number,
+    ).filter(
+        ImportFile.is_active.is_(True),
+        ImportFile.acid_number.isnot(None),
+        ImportFile.acid_number != "",
+    )
+    if import_file_id is not None:
+        file_query = file_query.filter(ImportFile.import_file_id != import_file_id)
+
+    file_matches = [
+        row for row in file_query.all() if normalize_acid_value(row.acid_number) == clean_acid
+    ]
+    if not file_matches:
+        return
+
+    allowed_ids = set()
+    if import_file_id is not None:
+        group = collect_split_group_files(db, import_file_id)
+        allowed_ids = {int(f.import_file_id) for f in group}
+
+    for row in file_matches:
+        if int(row.import_file_id) not in allowed_ids:
+            conflict_code = (
+                row.import_file_code or row.custom_file_number or f"IMP-{row.import_file_id}"
+            )
+            _raise_doc_acid_conflict(clean_acid, conflict_code, source="import_file")
 
 
 def validate_acid_expiry(expiry_date: date | None, issue_date: date | None = None):
