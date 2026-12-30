@@ -371,41 +371,9 @@ def _resolve_shipment_amount_usd(
 
 def _collect_split_group_files(db: Session, seed_file: ImportFile) -> List[ImportFile]:
     """Cycle-safe BFS returning the full connected component of active files linked via parent_import_file_id."""
-    visited_ids: set[int] = set()
-    queue: List[int] = [int(seed_file.import_file_id)]
-    result: List[ImportFile] = []
+    from modules.import_files.validators import collect_split_group_files
 
-    while queue:
-        current_id = queue.pop(0)
-        if current_id in visited_ids:
-            continue
-        visited_ids.add(current_id)
-
-        node = (
-            db.query(ImportFile)
-            .filter(ImportFile.import_file_id == current_id, ImportFile.is_active.is_(True))
-            .first()
-        )
-        if node is None:
-            continue
-        result.append(node)
-
-        if node.parent_import_file_id and int(node.parent_import_file_id) not in visited_ids:
-            queue.append(int(node.parent_import_file_id))
-
-        children = (
-            db.query(ImportFile.import_file_id)
-            .filter(
-                ImportFile.parent_import_file_id == current_id,
-                ImportFile.is_active.is_(True),
-            )
-            .all()
-        )
-        for (child_id,) in children:
-            if child_id is not None and int(child_id) not in visited_ids:
-                queue.append(int(child_id))
-
-    return result
+    return collect_split_group_files(db, seed_file.import_file_id)
 
 
 def _evaluate_exemption_rule_constraints(

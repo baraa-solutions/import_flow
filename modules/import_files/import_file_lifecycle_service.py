@@ -766,6 +766,12 @@ def create_import_file_service(
         from modules.common.acid_rules import normalize_acid_value
 
         payload.acid_number = normalize_acid_value(payload.acid_number) or None
+    validators.validate_no_duplicate_import_file_acid(
+        db,
+        payload.acid_number,
+        current_file_id=None,
+        parent_import_file_id=payload.parent_import_file_id,
+    )
     validators.validate_acid_tax_id_for_import_file(db, payload.acid_number, payload.company_id)
 
     explicit_custom_num = bool(payload.custom_file_number and payload.custom_file_number.strip())
@@ -997,8 +1003,31 @@ def update_import_file_service(
         from modules.common.acid_rules import normalize_acid_value
 
         update_dict["acid_number"] = normalize_acid_value(update_dict["acid_number"]) or None
+    eff_acid = update_dict.get("acid_number", existing.acid_number)
+    eff_parent_id = (
+        update_dict["parent_import_file_id"]
+        if "parent_import_file_id" in update_dict
+        else existing.parent_import_file_id
+    )
+    parent_changed = (
+        "parent_import_file_id" in update_dict
+        and update_dict["parent_import_file_id"] != existing.parent_import_file_id
+    )
+    if "acid_number" in update_dict:
+        validators.validate_no_duplicate_import_file_acid(
+            db,
+            eff_acid,
+            current_file_id=import_file_id,
+            parent_import_file_id=eff_parent_id,
+        )
+    if parent_changed:
+        validators.validate_reparent_acid_integrity(
+            db,
+            existing,
+            eff_parent_id,
+            acid_override=eff_acid,
+        )
     if "acid_number" in update_dict or "company_id" in update_dict:
-        eff_acid = update_dict.get("acid_number", existing.acid_number)
         eff_comp = update_dict.get("company_id", existing.company_id)
         validators.validate_acid_tax_id_for_import_file(db, eff_acid, eff_comp)
 

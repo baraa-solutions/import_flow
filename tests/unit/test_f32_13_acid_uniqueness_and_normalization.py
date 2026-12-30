@@ -538,11 +538,16 @@ def test_r1_high1_restore_acid_session_rejects_duplicate_with_409(db_factory):
     SessionLocal, _ = db_factory
     db = SessionLocal()
     try:
-        # Soft-deleted session with issued ACID
+        # Soft-deleted session with issued ACID (clear f1.acid_number to simulate releasing the file
+        # so the test specifically exercises restoring a session when another session holds the ACID;
+        # F32:13 now also blocks assigning f1's active ACID to unrelated f2).
         deleted = acid_session_service.create_acid_session_service(
             db, _acid_create_schema(1, ASCII_ACID), user="tester"
         )
         acid_session_service.soft_delete_acid_session_service(db, deleted.acid_id, user="tester")
+        f1 = db.query(ImportFile).filter_by(import_file_id=1).one()
+        f1.acid_number = None
+        db.commit()
 
         # Another active session takes the same ACID number
         acid_session_service.create_acid_session_service(
@@ -626,8 +631,11 @@ def test_r1_medium3_upsert_integrity_error_reports_target_acid_not_pending(db_fa
             db, _acid_create_schema(2, ASCII_ACID), user="tester"
         )
 
-        # Force race: bypass Python pre-check so the DB partial unique index raises IntegrityError
-        with patch.object(acid_session_service, "validate_no_duplicate_acid_number", return_value=None):
+        # Force race: bypass Python pre-checks so the DB partial unique index raises IntegrityError
+        with (
+            patch.object(acid_session_service, "validate_no_duplicate_acid_number", return_value=None),
+            patch("modules.import_files.validators.validate_no_duplicate_import_file_acid", return_value=None),
+        ):
             with pytest.raises(HTTPException) as exc:
                 acid_session_service.create_acid_session_service(
                     db, _acid_create_schema(1, ARABIC_INDIC_ACID), user="tester"
@@ -756,7 +764,10 @@ def test_r1_medium5_import_file_lifecycle_normalizes_acid(db_factory):
         )
         assert created_pending.acid_number == "PENDING"
 
-        # Seed assessment with unnormalized ACID and update file with Persian/hyphenated ACID
+        # Seed assessment with unnormalized ACID and update unrelated file with a DISTINCT Persian ACID
+        # (F32:13: two unrelated active ImportFiles may NOT share the same normalized issued ACID)
+        other_persian = "۱۱۲۲۳۳۴۴۵۵۶۶۷۷۸۸۹۹۰"
+        other_ascii = "1122334455667788990"
         db.add(
             ImportRequirementAssessment(
                 assessment_code="ASS-NORM-1",
@@ -767,20 +778,31 @@ def test_r1_medium5_import_file_lifecycle_normalizes_acid(db_factory):
         )
         db.commit()
 
+        # Reusing created's ACID on unrelated created_pending MUST be rejected with 409 DOC_ACID_CONFLICT
+        with pytest.raises(HTTPException) as exc_dup:
+            update_import_file_service(
+                db,
+                created_pending.import_file_id,
+                ImportFileUpdate(acid_number=PERSIAN_ACID, version=created_pending.version),
+                actor="tester",
+            )
+        assert exc_dup.value.status_code == 409
+        assert exc_dup.value.detail.get("code") == "DOC_ACID_CONFLICT"
+
         updated = update_import_file_service(
             db,
             created_pending.import_file_id,
-            ImportFileUpdate(acid_number=PERSIAN_ACID, version=created_pending.version),
+            ImportFileUpdate(acid_number=other_persian, version=created_pending.version),
             actor="tester",
         )
-        assert updated.acid_number == ASCII_ACID
+        assert updated.acid_number == other_ascii
 
         assessment = (
             db.query(ImportRequirementAssessment)
             .filter_by(import_file_id=created_pending.import_file_id)
             .one()
         )
-        assert assessment.acid_number == ASCII_ACID
+        assert assessment.acid_number == other_ascii
     finally:
         db.close()
 
