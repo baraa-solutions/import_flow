@@ -3,6 +3,8 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.decimal_money import ZERO, q_money, to_decimal
+
 from modules.broker_custody.model import (
     BrokerCustodyAdvance,
     BrokerExpenseItem,
@@ -76,12 +78,12 @@ class BrokerCustodyService:
             import_file_id=data.import_file_id,
             broker_id=data.broker_id,
             broker_name=broker_name.strip(),
-            advance_amount=data.advance_amount,
+            advance_amount=to_decimal(data.advance_amount),
             disbursement_date=data.disbursement_date,
             payment_method=data.payment_method.strip().upper(),
             status="OPEN",
-            settled_amount=0.0,
-            remaining_balance=data.advance_amount,
+            settled_amount=ZERO,
+            remaining_balance=to_decimal(data.advance_amount),
             notes=data.notes.strip() if data.notes else None,
             created_by=current_user,
             updated_by=current_user,
@@ -123,10 +125,12 @@ class BrokerCustodyService:
         updates = validate_customs_advance_update(data)
 
         for key, value in updates.items():
+            if key == "advance_amount" and value is not None:
+                value = to_decimal(value)
             setattr(adv, key, value)
 
         if "advance_amount" in updates:
-            adv.remaining_balance = round(adv.advance_amount - adv.settled_amount, 2)
+            adv.remaining_balance = q_money(to_decimal(adv.advance_amount) - to_decimal(adv.settled_amount))
 
         adv.updated_by = current_user
         adv.updated_at = datetime.now(timezone.utc)
@@ -145,8 +149,10 @@ class BrokerCustodyService:
         adv = self.get_customs_advance(adv_id)
         validate_settlement_receipt_create(data)
 
-        tax_withheld = round(data.amount * data.tax_withholding_rate, 2)
-        net_amt = round(data.amount - tax_withheld, 2)
+        amount_d = to_decimal(data.amount)
+        wht_rate_d = to_decimal(data.tax_withholding_rate)
+        tax_withheld = q_money(amount_d * wht_rate_d)
+        net_amt = q_money(amount_d - tax_withheld)
 
         receipt = BrokerSettlementReceipt(
             advance_id=adv.id,
@@ -154,8 +160,8 @@ class BrokerCustodyService:
             receipt_number=data.receipt_number.strip(),
             receipt_date=data.receipt_date,
             issuing_entity=data.issuing_entity.strip(),
-            amount=data.amount,
-            tax_withholding_rate=data.tax_withholding_rate,
+            amount=amount_d,
+            tax_withholding_rate=wht_rate_d,
             tax_withheld_amount=tax_withheld,
             net_amount=net_amt,
             e_invoice_uuid=data.e_invoice_uuid.strip() if data.e_invoice_uuid else None,
@@ -182,11 +188,15 @@ class BrokerCustodyService:
 
         updates = validate_settlement_receipt_update(data)
         for key, value in updates.items():
+            if key in ("amount", "tax_withholding_rate") and value is not None:
+                value = to_decimal(value)
             setattr(receipt, key, value)
 
         if "amount" in updates or "tax_withholding_rate" in updates:
-            receipt.tax_withheld_amount = round(receipt.amount * receipt.tax_withholding_rate, 2)
-            receipt.net_amount = round(receipt.amount - receipt.tax_withheld_amount, 2)
+            amount_d = to_decimal(receipt.amount)
+            wht_rate_d = to_decimal(receipt.tax_withholding_rate)
+            receipt.tax_withheld_amount = q_money(amount_d * wht_rate_d)
+            receipt.net_amount = q_money(amount_d - receipt.tax_withheld_amount)
 
         receipt.updated_by = current_user
         receipt.updated_at = datetime.now(timezone.utc)
@@ -213,18 +223,19 @@ class BrokerCustodyService:
         adv = self.get_customs_advance(adv_id)
         receipts = self.repo.list_receipts(adv.id)
 
-        total_gross = sum(r.amount for r in receipts)
-        total_tax_withheld = sum(r.tax_withheld_amount for r in receipts)
-        total_net = sum(r.net_amount for r in receipts)
-        variance = round(adv.advance_amount - total_net, 2)
+        adv_amt = to_decimal(adv.advance_amount)
+        total_gross = sum((to_decimal(r.amount) for r in receipts), ZERO)
+        total_tax_withheld = sum((to_decimal(r.tax_withheld_amount) for r in receipts), ZERO)
+        total_net = sum((to_decimal(r.net_amount) for r in receipts), ZERO)
+        variance = q_money(adv_amt - total_net)
 
-        white_total = sum(r.net_amount for r in receipts if "WHITE" in r.receipt_type)
-        red_total = sum(r.net_amount for r in receipts if "RED" in r.receipt_type)
-        port_total = sum(r.net_amount for r in receipts if "PORT" in r.receipt_type)
-        broker_total = sum(r.net_amount for r in receipts if "BROKER" in r.receipt_type)
-        other_total = sum(r.net_amount for r in receipts if r.receipt_type not in {
+        white_total = sum((to_decimal(r.net_amount) for r in receipts if "WHITE" in r.receipt_type), ZERO)
+        red_total = sum((to_decimal(r.net_amount) for r in receipts if "RED" in r.receipt_type), ZERO)
+        port_total = sum((to_decimal(r.net_amount) for r in receipts if "PORT" in r.receipt_type), ZERO)
+        broker_total = sum((to_decimal(r.net_amount) for r in receipts if "BROKER" in r.receipt_type), ZERO)
+        other_total = sum((to_decimal(r.net_amount) for r in receipts if r.receipt_type not in {
             "WHITE_RECEIPT_CUSTOMS_DUTIES", "RED_RECEIPT_EXAMINATION_INSPECTION", "PORT_AUTHORITY_RECEIPT", "BROKER_SERVICE_FEE"
-        })
+        }), ZERO)
 
         verified_cnt = sum(1 for r in receipts if r.verification_status == "VERIFIED")
         pending_cnt = sum(1 for r in receipts if r.verification_status == "PENDING")
@@ -232,31 +243,31 @@ class BrokerCustodyService:
         return CustomsSettlementVarianceResponse(
             advance_id=adv.id,
             advance_code=adv.advance_code,
-            advance_amount=round(adv.advance_amount, 2),
-            total_receipts_amount=round(total_gross, 2),
-            total_tax_withheld=round(total_tax_withheld, 2),
-            total_net_settled=round(total_net, 2),
-            variance_amount=variance,
+            advance_amount=float(q_money(adv_amt)),
+            total_receipts_amount=float(q_money(total_gross)),
+            total_tax_withheld=float(q_money(total_tax_withheld)),
+            total_net_settled=float(q_money(total_net)),
+            variance_amount=float(variance),
             status=adv.status,
-            white_receipts_total=round(white_total, 2),
-            red_receipts_total=round(red_total, 2),
-            port_receipts_total=round(port_total, 2),
-            broker_fees_total=round(broker_fees_total := broker_total, 2),
-            other_receipts_total=round(other_total, 2),
+            white_receipts_total=float(q_money(white_total)),
+            red_receipts_total=float(q_money(red_total)),
+            port_receipts_total=float(q_money(port_total)),
+            broker_fees_total=float(q_money(broker_total)),
+            other_receipts_total=float(q_money(other_total)),
             verified_receipts_count=verified_cnt,
             pending_receipts_count=pending_cnt,
         )
 
     def _recalculate_customs_advance_balance(self, adv: CustomsBrokerAdvance) -> None:
         receipts = self.repo.list_receipts(adv.id)
-        total_net = sum(r.net_amount for r in receipts)
+        total_net = sum((to_decimal(r.net_amount) for r in receipts), ZERO)
 
-        adv.settled_amount = round(total_net, 2)
-        adv.remaining_balance = round(adv.advance_amount - total_net, 2)
+        adv.settled_amount = q_money(total_net)
+        adv.remaining_balance = q_money(to_decimal(adv.advance_amount) - adv.settled_amount)
 
-        if adv.settled_amount == 0.0:
+        if adv.settled_amount == ZERO:
             adv.status = "OPEN"
-        elif adv.remaining_balance <= 0.0:
+        elif adv.remaining_balance <= ZERO:
             adv.status = "SETTLED"
         else:
             adv.status = "PARTIALLY_SETTLED"
@@ -296,12 +307,12 @@ class BrokerCustodyService:
             import_file_code=imp_file.import_file_code,
             broker_id=data.broker_id,
             broker_name=broker_name.strip(),
-            advance_amount=data.advance_amount,
+            advance_amount=to_decimal(data.advance_amount),
             disbursement_date=data.disbursement_date,
             payment_method=data.payment_method.strip().upper(),
             status="OPEN",
-            settled_amount=0.0,
-            remaining_balance=data.advance_amount,
+            settled_amount=ZERO,
+            remaining_balance=to_decimal(data.advance_amount),
             notes=data.notes,
             created_by=current_user,
             updated_by=current_user,
@@ -343,10 +354,12 @@ class BrokerCustodyService:
         updates = validate_broker_advance_update(data)
 
         for key, value in updates.items():
+            if key == "advance_amount" and value is not None:
+                value = to_decimal(value)
             setattr(advance, key, value)
 
         if "advance_amount" in updates:
-            advance.remaining_balance = round(advance.advance_amount - advance.settled_amount, 2)
+            advance.remaining_balance = q_money(to_decimal(advance.advance_amount) - to_decimal(advance.settled_amount))
 
         advance.updated_by = current_user
         advance.updated_at = datetime.now(timezone.utc)
@@ -366,8 +379,10 @@ class BrokerCustodyService:
         advance = self.get_advance(advance_id)
         validate_broker_expense_create(data)
 
-        tax_withheld = round(data.amount * data.tax_withholding_rate, 2)
-        net_settled = round(data.amount - tax_withheld, 2)
+        amount_d = to_decimal(data.amount)
+        wht_rate_d = to_decimal(data.tax_withholding_rate)
+        tax_withheld = q_money(amount_d * wht_rate_d)
+        net_settled = q_money(amount_d - tax_withheld)
 
         item = BrokerExpenseItem(
             advance_id=advance.advance_id,
@@ -375,8 +390,8 @@ class BrokerCustodyService:
             is_e_invoice_backed=data.is_e_invoice_backed,
             e_invoice_uuid=data.e_invoice_uuid.strip() if data.e_invoice_uuid else None,
             receipt_reference=data.receipt_reference.strip() if data.receipt_reference else None,
-            amount=data.amount,
-            tax_withholding_rate=data.tax_withholding_rate,
+            amount=amount_d,
+            tax_withholding_rate=wht_rate_d,
             tax_withheld_amount=tax_withheld,
             net_settled_amount=net_settled,
             approval_status=data.approval_status.strip().upper(),
@@ -402,11 +417,15 @@ class BrokerCustodyService:
 
         updates = validate_broker_expense_update(data)
         for key, value in updates.items():
+            if key in ("amount", "tax_withholding_rate") and value is not None:
+                value = to_decimal(value)
             setattr(item, key, value)
 
         if "amount" in updates or "tax_withholding_rate" in updates:
-            item.tax_withheld_amount = round(item.amount * item.tax_withholding_rate, 2)
-            item.net_settled_amount = round(item.amount - item.tax_withheld_amount, 2)
+            amount_d = to_decimal(item.amount)
+            wht_rate_d = to_decimal(item.tax_withholding_rate)
+            item.tax_withheld_amount = q_money(amount_d * wht_rate_d)
+            item.net_settled_amount = q_money(amount_d - item.tax_withheld_amount)
 
         item.updated_by = current_user
         item.updated_at = datetime.now(timezone.utc)
@@ -457,9 +476,11 @@ class BrokerCustodyService:
         items = self.repo.list_expense_items(advance.advance_id)
 
         approved_items = [i for i in items if i.approval_status == "APPROVED"]
-        total_claimed = sum(i.amount for i in approved_items)
-        total_wht = sum(i.tax_withheld_amount for i in approved_items)
-        total_net = sum(i.net_settled_amount for i in approved_items)
+        adv_amt = to_decimal(advance.advance_amount)
+        rem_bal = to_decimal(advance.remaining_balance)
+        total_claimed = sum((to_decimal(i.amount) for i in approved_items), ZERO)
+        total_wht = sum((to_decimal(i.tax_withheld_amount) for i in approved_items), ZERO)
+        total_net = sum((to_decimal(i.net_settled_amount) for i in approved_items), ZERO)
 
         approved_count = len(approved_items)
         pending_count = sum(1 for i in items if i.approval_status == "PENDING")
@@ -467,15 +488,15 @@ class BrokerCustodyService:
         return SettlementReconciliationResponse(
             advance_id=advance.advance_id,
             advance_code=advance.advance_code,
-            advance_amount=round(advance.advance_amount, 2),
-            total_expenses_claimed=round(total_claimed, 2),
-            total_tax_withheld_w41=round(total_wht, 2),
-            total_net_settled=round(total_net, 2),
-            balance_remaining=round(advance.remaining_balance, 2),
+            advance_amount=float(q_money(adv_amt)),
+            total_expenses_claimed=float(q_money(total_claimed)),
+            total_tax_withheld_w41=float(q_money(total_wht)),
+            total_net_settled=float(q_money(total_net)),
+            balance_remaining=float(q_money(rem_bal)),
             status=advance.status,
             approved_items_count=approved_count,
             pending_items_count=pending_count,
-            reconciliation_summary=f"العهدة: {advance.advance_amount:,.2f} ج.م | المسدد: {total_net:,.2f} ج.م | المتبقي: {advance.remaining_balance:,.2f} ج.م",
+            reconciliation_summary=f"العهدة: {q_money(adv_amt):,.2f} ج.م | المسدد: {q_money(total_net):,.2f} ج.م | المتبقي: {q_money(rem_bal):,.2f} ج.م",
         )
 
     def approve_petty_cash(
@@ -490,14 +511,14 @@ class BrokerCustodyService:
 
     def _recalculate_advance_balance(self, advance: BrokerCustodyAdvance) -> None:
         items = self.repo.list_expense_items(advance.advance_id)
-        total_settled = sum(i.net_settled_amount for i in items if i.approval_status == "APPROVED")
+        total_settled = sum((to_decimal(i.net_settled_amount) for i in items if i.approval_status == "APPROVED"), ZERO)
 
-        advance.settled_amount = round(total_settled, 2)
-        advance.remaining_balance = round(advance.advance_amount - total_settled, 2)
+        advance.settled_amount = q_money(total_settled)
+        advance.remaining_balance = q_money(to_decimal(advance.advance_amount) - advance.settled_amount)
 
-        if advance.settled_amount == 0.0:
+        if advance.settled_amount == ZERO:
             advance.status = "OPEN"
-        elif advance.remaining_balance <= 0.0:
+        elif advance.remaining_balance <= ZERO:
             advance.status = "SETTLED"
         else:
             advance.status = "PARTIALLY_SETTLED"

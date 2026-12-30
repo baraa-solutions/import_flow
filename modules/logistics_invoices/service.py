@@ -8,9 +8,12 @@ insurance calculations, advance settlements, and invoice knock-offs.
 from __future__ import annotations
 
 from datetime import datetime, date, timezone
+from decimal import Decimal
 from typing import List, Optional, Tuple, Dict, Any
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+
+from modules.common.decimal_money import ZERO, q_money, to_decimal
 
 from modules.logistics_invoices.model import (
     LogisticsServiceInvoice,
@@ -108,16 +111,16 @@ class LogisticsInvoicesService:
             invoice_number=payload.invoice_number.strip(),
             invoice_date=payload.invoice_date,
             currency=payload.currency.upper(),
-            total_amount_fx=payload.total_amount_fx,
-            exchange_rate=payload.exchange_rate,
-            total_amount_egp=payload.total_amount_egp,
+            total_amount_fx=to_decimal(payload.total_amount_fx),
+            exchange_rate=to_decimal(payload.exchange_rate),
+            total_amount_egp=to_decimal(payload.total_amount_egp),
             vat_included=payload.vat_included,
-            vat_amount=payload.vat_amount,
-            wht_deducted=payload.wht_deducted or (payload.wht_amount > 0),
-            wht_amount=payload.wht_amount,
-            net_payable_egp=payload.net_payable_egp,
-            paid_amount_egp=0.0,
-            remaining_amount_egp=payload.net_payable_egp,
+            vat_amount=to_decimal(payload.vat_amount),
+            wht_deducted=payload.wht_deducted or (to_decimal(payload.wht_amount) > ZERO),
+            wht_amount=to_decimal(payload.wht_amount),
+            net_payable_egp=to_decimal(payload.net_payable_egp),
+            paid_amount_egp=ZERO,
+            remaining_amount_egp=to_decimal(payload.net_payable_egp),
             payment_status="UNPAID",
             status="DRAFT",
             approval_status="PENDING",
@@ -135,17 +138,17 @@ class LogisticsInvoicesService:
                 line_description=line_data.line_description,
                 line_group=line_data.line_group,
                 quantity=line_data.quantity,
-                unit_price_fx=line_data.unit_price_fx,
+                unit_price_fx=to_decimal(line_data.unit_price_fx),
                 currency=line_data.currency.upper(),
-                amount_fx=line_data.amount_fx,
-                exchange_rate=line_data.exchange_rate,
-                amount_egp=line_data.amount_egp,
+                amount_fx=to_decimal(line_data.amount_fx),
+                exchange_rate=to_decimal(line_data.exchange_rate),
+                amount_egp=to_decimal(line_data.amount_egp),
                 tax_type=line_data.tax_type,
-                vat_rate=line_data.vat_rate,
-                vat_amount=line_data.vat_amount,
-                wht_rate=line_data.wht_rate,
-                wht_amount=line_data.wht_amount,
-                net_amount_egp=line_data.net_amount_egp,
+                vat_rate=to_decimal(line_data.vat_rate),
+                vat_amount=to_decimal(line_data.vat_amount),
+                wht_rate=to_decimal(line_data.wht_rate),
+                wht_amount=to_decimal(line_data.wht_amount),
+                net_amount_egp=to_decimal(line_data.net_amount_egp),
                 is_from_quotation=line_data.is_from_quotation,
             )
             invoice.lines.append(line)
@@ -200,22 +203,23 @@ class LogisticsInvoicesService:
         if payload.currency:
             invoice.currency = payload.currency.upper()
         if payload.total_amount_fx is not None:
-            invoice.total_amount_fx = payload.total_amount_fx
+            invoice.total_amount_fx = to_decimal(payload.total_amount_fx)
         if payload.exchange_rate is not None:
-            invoice.exchange_rate = payload.exchange_rate
+            invoice.exchange_rate = to_decimal(payload.exchange_rate)
         if payload.total_amount_egp is not None:
-            invoice.total_amount_egp = payload.total_amount_egp
+            invoice.total_amount_egp = to_decimal(payload.total_amount_egp)
         if payload.vat_included is not None:
             invoice.vat_included = payload.vat_included
         if payload.vat_amount is not None:
-            invoice.vat_amount = payload.vat_amount
+            invoice.vat_amount = to_decimal(payload.vat_amount)
         if payload.wht_deducted is not None:
             invoice.wht_deducted = payload.wht_deducted
         if payload.wht_amount is not None:
-            invoice.wht_amount = payload.wht_amount
+            invoice.wht_amount = to_decimal(payload.wht_amount)
         if payload.net_payable_egp is not None:
-            invoice.net_payable_egp = payload.net_payable_egp
-            invoice.remaining_amount_egp = payload.net_payable_egp - invoice.paid_amount_egp
+            net_dec = to_decimal(payload.net_payable_egp)
+            invoice.net_payable_egp = net_dec
+            invoice.remaining_amount_egp = q_money(net_dec - to_decimal(invoice.paid_amount_egp))
         if payload.document_url is not None:
             invoice.document_url = payload.document_url
         if payload.notes is not None:
@@ -233,17 +237,17 @@ class LogisticsInvoicesService:
                     line_description=line_data.line_description,
                     line_group=line_data.line_group,
                     quantity=line_data.quantity,
-                    unit_price_fx=line_data.unit_price_fx,
+                    unit_price_fx=to_decimal(line_data.unit_price_fx),
                     currency=line_data.currency.upper(),
-                    amount_fx=line_data.amount_fx,
-                    exchange_rate=line_data.exchange_rate,
-                    amount_egp=line_data.amount_egp,
+                    amount_fx=to_decimal(line_data.amount_fx),
+                    exchange_rate=to_decimal(line_data.exchange_rate),
+                    amount_egp=to_decimal(line_data.amount_egp),
                     tax_type=line_data.tax_type,
-                    vat_rate=line_data.vat_rate,
-                    vat_amount=line_data.vat_amount,
-                    wht_rate=line_data.wht_rate,
-                    wht_amount=line_data.wht_amount,
-                    net_amount_egp=line_data.net_amount_egp,
+                    vat_rate=to_decimal(line_data.vat_rate),
+                    vat_amount=to_decimal(line_data.vat_amount),
+                    wht_rate=to_decimal(line_data.wht_rate),
+                    wht_amount=to_decimal(line_data.wht_amount),
+                    net_amount_egp=to_decimal(line_data.net_amount_egp),
                     is_from_quotation=line_data.is_from_quotation,
                 )
                 invoice.lines.append(line)
@@ -291,7 +295,7 @@ class LogisticsInvoicesService:
 
     def cancel_invoice(self, invoice_id: int, user_name: str = "System") -> LogisticsServiceInvoice:
         invoice = self.get_invoice(invoice_id)
-        if invoice.paid_amount_egp > 0:
+        if to_decimal(invoice.paid_amount_egp) > ZERO:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Cannot cancel an invoice with recorded payments or knock-offs."
@@ -489,32 +493,34 @@ class LogisticsInvoicesService:
     ) -> InsurancePreviewResponse:
         shipment = self.validator.validate_shipment(shipment_id)
         # CIF base is estimated_cost or 25,000 as fallback
-        cif_fx = shipment.estimated_cost or 25000.0
+        cif_fx = to_decimal(shipment.estimated_cost or 25000.0)
         currency = shipment.estimated_cost_currency or "USD"
         rate = self.get_cbe_exchange_rate(currency)
         if rate is None:
             from modules.financial_settlement.validators import fx_rate_missing_error
             raise fx_rate_missing_error(currency.upper(), date.today(), item_ref="INSURANCE-PREVIEW")
 
-        insured_value_fx = cif_fx * 1.10  # Standard Egyptian Marine Insurance rule: CIF + 10%
-        premium_fx = insured_value_fx * (premium_rate / 100.0)
-        premium_egp = premium_fx * rate
-        stamp_duty_egp = premium_egp * 0.001  # 0.1% stamp duty
-        supervisory_fee_egp = premium_egp * 0.12  # 12% FRA supervisory fee
+        rate_dec = to_decimal(rate)
+        premium_rate_dec = to_decimal(premium_rate)
+        insured_value_fx = cif_fx * Decimal("1.10")  # Standard Egyptian Marine Insurance rule: CIF + 10%
+        premium_fx = insured_value_fx * (premium_rate_dec / Decimal("100"))
+        premium_egp = premium_fx * rate_dec
+        stamp_duty_egp = premium_egp * Decimal("0.001")  # 0.1% stamp duty
+        supervisory_fee_egp = premium_egp * Decimal("0.12")  # 12% FRA supervisory fee
         net_premium_egp = premium_egp + stamp_duty_egp + supervisory_fee_egp
 
         return InsurancePreviewResponse(
             shipment_id=shipment_id,
-            cif_value_fx=round(cif_fx, 2),
-            insured_value_fx=round(insured_value_fx, 2),
+            cif_value_fx=float(q_money(cif_fx)),
+            insured_value_fx=float(q_money(insured_value_fx)),
             currency=currency,
-            exchange_rate=rate,
-            premium_rate=premium_rate,
-            premium_amount_fx=round(premium_fx, 2),
-            premium_amount_egp=round(premium_egp, 2),
-            stamp_duty_egp=round(stamp_duty_egp, 2),
-            supervisory_fee_egp=round(supervisory_fee_egp, 2),
-            net_premium_egp=round(net_premium_egp, 2),
+            exchange_rate=float(rate_dec),
+            premium_rate=float(premium_rate_dec),
+            premium_amount_fx=float(q_money(premium_fx)),
+            premium_amount_egp=float(q_money(premium_egp)),
+            stamp_duty_egp=float(q_money(stamp_duty_egp)),
+            supervisory_fee_egp=float(q_money(supervisory_fee_egp)),
+            net_premium_egp=float(q_money(net_premium_egp)),
         )
 
     def create_insurance_policy(self, payload: InsurancePolicyCreate, user_name: str = "System") -> InsurancePolicy:
@@ -534,18 +540,18 @@ class LogisticsInvoicesService:
             coverage_start=payload.coverage_start,
             coverage_end=payload.coverage_end,
             coverage_type=payload.coverage_type,
-            insured_value_fx=payload.insured_value_fx,
+            insured_value_fx=to_decimal(payload.insured_value_fx),
             insured_value_currency=payload.insured_value_currency.upper(),
-            premium_rate=payload.premium_rate,
-            premium_amount_fx=payload.premium_amount_fx,
-            exchange_rate=payload.exchange_rate,
-            premium_amount_egp=payload.premium_amount_egp,
-            stamp_duty_egp=payload.stamp_duty_egp,
-            supervisory_fee_egp=payload.supervisory_fee_egp,
-            net_premium_egp=payload.net_premium_egp,
+            premium_rate=to_decimal(payload.premium_rate),
+            premium_amount_fx=to_decimal(payload.premium_amount_fx),
+            exchange_rate=to_decimal(payload.exchange_rate),
+            premium_amount_egp=to_decimal(payload.premium_amount_egp),
+            stamp_duty_egp=to_decimal(payload.stamp_duty_egp),
+            supervisory_fee_egp=to_decimal(payload.supervisory_fee_egp),
+            net_premium_egp=to_decimal(payload.net_premium_egp),
             beneficiary=payload.beneficiary,
             status="issued",
-            claim_amount_egp=0.0,
+            claim_amount_egp=ZERO,
             invoice_generated=False,
             notes=payload.notes,
             created_by=user_name,
@@ -651,7 +657,7 @@ class LogisticsInvoicesService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Policy ID {policy_id} not found.")
 
         policy.claim_reference = payload.claim_reference
-        policy.claim_amount_egp = payload.claim_amount_egp
+        policy.claim_amount_egp = to_decimal(payload.claim_amount_egp)
         policy.claim_status = payload.claim_status
         policy.status = "claimed"
         policy.updated_by = user_name
@@ -725,24 +731,25 @@ class LogisticsInvoicesService:
         prefill_map = {p.line_description.lower(): p for p in prefill.lines}
 
         items: List[ThreeWayMatchItem] = []
-        total_quoted = 0.0
-        total_invoiced = invoice.net_payable_egp
+        total_quoted = ZERO
+        total_invoiced = to_decimal(invoice.net_payable_egp)
         all_matched = True
 
         for line in invoice.lines:
             quoted_match = prefill_map.get(line.line_description.lower())
-            q_amt = quoted_match.net_amount_egp if quoted_match else 0.0
+            q_amt = to_decimal(quoted_match.net_amount_egp) if quoted_match else ZERO
+            line_net = to_decimal(line.net_amount_egp)
             total_quoted += q_amt
-            variance = line.net_amount_egp - q_amt
-            matched = abs(variance) < 1.0  # within 1 EGP
+            variance = line_net - q_amt
+            matched = abs(variance) < Decimal("1")  # within 1 EGP
             if not matched:
                 all_matched = False
             items.append(
                 ThreeWayMatchItem(
                     item_description=line.line_description,
-                    quoted_amount_egp=round(q_amt, 2),
-                    invoiced_amount_egp=round(line.net_amount_egp, 2),
-                    variance_egp=round(variance, 2),
+                    quoted_amount_egp=float(q_money(q_amt)),
+                    invoiced_amount_egp=float(q_money(line_net)),
+                    variance_egp=float(q_money(variance)),
                     is_matched=matched,
                 )
             )
@@ -750,9 +757,9 @@ class LogisticsInvoicesService:
         return ThreeWayMatchResponse(
             invoice_id=invoice_id,
             is_fully_matched=all_matched,
-            total_quoted_egp=round(total_quoted, 2),
-            total_invoiced_egp=round(total_invoiced, 2),
-            total_variance_egp=round(total_invoiced - total_quoted, 2),
+            total_quoted_egp=float(q_money(total_quoted)),
+            total_invoiced_egp=float(q_money(total_invoiced)),
+            total_variance_egp=float(q_money(total_invoiced - total_quoted)),
             items=items,
         )
 
@@ -772,15 +779,15 @@ class LogisticsInvoicesService:
             bl_number=payload.bl_number,
             clearance_partner_id=payload.clearance_partner_id,
             clearance_partner_name=partner.partner_name or payload.clearance_partner_name,
-            amount=payload.amount,
+            amount=to_decimal(payload.amount),
             currency=payload.currency.upper(),
-            exchange_rate=payload.exchange_rate,
-            amount_egp=payload.amount_egp,
+            exchange_rate=to_decimal(payload.exchange_rate),
+            amount_egp=to_decimal(payload.amount_egp),
             payment_date=payload.payment_date,
             cbe_rate_date=payload.cbe_rate_date,
             disbursed_by=user_name,
-            settled_amount_egp=0.0,
-            remaining_amount_egp=payload.amount_egp,
+            settled_amount_egp=ZERO,
+            remaining_amount_egp=to_decimal(payload.amount_egp),
             status="disbursed",
             notes=payload.notes,
             created_by=user_name,
@@ -800,32 +807,36 @@ class LogisticsInvoicesService:
         if invoice.partner_type != "clearance":
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Can only settle advance against clearance invoices.")
 
-        settle_amt = min(payload.settled_amount_egp, advance.remaining_amount_egp, invoice.remaining_amount_egp)
-        if settle_amt <= 0:
+        settle_amt = min(
+            to_decimal(payload.settled_amount_egp),
+            to_decimal(advance.remaining_amount_egp),
+            to_decimal(invoice.remaining_amount_egp),
+        )
+        if settle_amt <= ZERO:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No remaining amount to settle.")
 
         settlement = ClearanceAdvanceSettlement(
             advance_id=advance.advance_id,
             invoice_id=invoice.invoice_id,
-            settled_amount_egp=settle_amt,
+            settled_amount_egp=q_money(settle_amt),
             settlement_date=datetime.now(timezone.utc),
             notes=payload.notes,
         )
 
-        advance.settled_amount_egp += settle_amt
-        advance.remaining_amount_egp -= settle_amt
-        if advance.remaining_amount_egp <= 0.01:
+        advance.settled_amount_egp = q_money(to_decimal(advance.settled_amount_egp) + settle_amt)
+        advance.remaining_amount_egp = q_money(to_decimal(advance.remaining_amount_egp) - settle_amt)
+        if advance.remaining_amount_egp <= Decimal("0.01"):
             advance.status = "fully_settled"
         else:
             advance.status = "partially_settled"
 
-        invoice.paid_amount_egp += settle_amt
-        invoice.remaining_amount_egp -= settle_amt
+        invoice.paid_amount_egp = q_money(to_decimal(invoice.paid_amount_egp) + settle_amt)
+        invoice.remaining_amount_egp = q_money(to_decimal(invoice.remaining_amount_egp) - settle_amt)
         from modules.common.record_version import bump_version_only
         bump_version_only(invoice, table_name="logistics_service_invoices")
-        if invoice.remaining_amount_egp <= 0.01:
+        if invoice.remaining_amount_egp <= Decimal("0.01"):
             invoice.payment_status = "FULLY_PAID"
-            invoice.remaining_amount_egp = 0.0
+            invoice.remaining_amount_egp = Decimal("0.00")
         else:
             invoice.payment_status = "PARTIALLY_PAID"
 
@@ -843,7 +854,8 @@ class LogisticsInvoicesService:
         self.validator.validate_knockoff_constraints(payload.amount_egp, payload.knockoffs)
 
         code = self.repo.get_next_voucher_code()
-        allocated = sum(k.knocked_amount_egp for k in payload.knockoffs)
+        amount_egp_dec = to_decimal(payload.amount_egp)
+        allocated = sum((to_decimal(k.knocked_amount_egp) for k in payload.knockoffs), ZERO)
 
         voucher = LogisticsPaymentVoucher(
             voucher_code=code,
@@ -851,24 +863,25 @@ class LogisticsInvoicesService:
             partner_id=payload.partner_id,
             partner_name=partner.partner_name or payload.partner_name,
             payment_date=payload.payment_date,
-            amount=payload.amount,
+            amount=to_decimal(payload.amount),
             currency=payload.currency.upper(),
-            exchange_rate=payload.exchange_rate,
-            amount_egp=payload.amount_egp,
+            exchange_rate=to_decimal(payload.exchange_rate),
+            amount_egp=amount_egp_dec,
             cbe_rate_date=payload.cbe_rate_date,
             payment_method=payload.payment_method,
             bank_reference=payload.bank_reference,
-            allocated_amount_egp=allocated,
-            unallocated_amount_egp=payload.amount_egp - allocated,
+            allocated_amount_egp=q_money(allocated),
+            unallocated_amount_egp=q_money(amount_egp_dec - allocated),
             status="CONFIRMED",
             notes=payload.notes,
             created_by=user_name,
         )
 
         for k in payload.knockoffs:
+            knocked_dec = to_decimal(k.knocked_amount_egp)
             knockoff = InvoiceKnockoff(
                 invoice_id=k.invoice_id,
-                knocked_amount_egp=k.knocked_amount_egp,
+                knocked_amount_egp=q_money(knocked_dec),
                 knock_date=payload.payment_date,
                 notes=k.notes,
             )
@@ -877,13 +890,13 @@ class LogisticsInvoicesService:
             # Update invoice paid and remaining amount
             invoice = self.repo.get_invoice_by_id(k.invoice_id)
             if invoice:
-                invoice.paid_amount_egp += k.knocked_amount_egp
-                invoice.remaining_amount_egp -= k.knocked_amount_egp
+                invoice.paid_amount_egp = q_money(to_decimal(invoice.paid_amount_egp) + knocked_dec)
+                invoice.remaining_amount_egp = q_money(to_decimal(invoice.remaining_amount_egp) - knocked_dec)
                 from modules.common.record_version import bump_version_only
                 bump_version_only(invoice, table_name="logistics_service_invoices")
-                if invoice.remaining_amount_egp <= 0.01:
+                if invoice.remaining_amount_egp <= Decimal("0.01"):
                     invoice.payment_status = "FULLY_PAID"
-                    invoice.remaining_amount_egp = 0.0
+                    invoice.remaining_amount_egp = Decimal("0.00")
                 else:
                     invoice.payment_status = "PARTIALLY_PAID"
 
@@ -901,21 +914,21 @@ class LogisticsInvoicesService:
         invoices = self.repo.get_partner_invoices_for_aging(partner_id)
 
         now = datetime.now(timezone.utc)
-        total_invoiced = 0.0
-        total_paid = 0.0
-        balance_due = 0.0
+        total_invoiced = ZERO
+        total_paid = ZERO
+        balance_due = ZERO
         open_count = 0
 
-        b30 = 0.0
-        b60 = 0.0
-        b90 = 0.0
-        b90p = 0.0
+        b30 = ZERO
+        b60 = ZERO
+        b90 = ZERO
+        b90p = ZERO
 
         for inv in invoices:
-            total_invoiced += inv.net_payable_egp
-            total_paid += inv.paid_amount_egp
-            rem = inv.remaining_amount_egp
-            if rem > 0.01:
+            total_invoiced += to_decimal(inv.net_payable_egp)
+            total_paid += to_decimal(inv.paid_amount_egp)
+            rem = to_decimal(inv.remaining_amount_egp)
+            if rem > Decimal("0.01"):
                 balance_due += rem
                 open_count += 1
                 age_days = (now - inv.invoice_date.replace(tzinfo=timezone.utc if inv.invoice_date.tzinfo is None else None)).days
@@ -932,15 +945,15 @@ class LogisticsInvoicesService:
             partner_id=partner_id,
             partner_name=partner.partner_name,
             partner_type=partner.partner_type,
-            total_invoiced_egp=round(total_invoiced, 2),
-            total_paid_egp=round(total_paid, 2),
-            balance_due_egp=round(balance_due, 2),
+            total_invoiced_egp=float(q_money(total_invoiced)),
+            total_paid_egp=float(q_money(total_paid)),
+            balance_due_egp=float(q_money(balance_due)),
             open_invoices_count=open_count,
             aging=AgingBucket(
-                current_30_days=round(b30, 2),
-                days_31_to_60=round(b60, 2),
-                days_61_to_90=round(b90, 2),
-                days_90_plus=round(b90p, 2),
+                current_30_days=float(q_money(b30)),
+                days_31_to_60=float(q_money(b60)),
+                days_61_to_90=float(q_money(b90)),
+                days_90_plus=float(q_money(b90p)),
             ),
         )
 
@@ -966,8 +979,8 @@ class LogisticsInvoicesService:
                 "type": "INVOICE",
                 "ref": inv.invoice_number or inv.invoice_code,
                 "desc": f"Invoice: {inv.partner_type.upper()} ({inv.invoice_code}) - {inv.notes or ''}",
-                "debit": inv.net_payable_egp,  # Increase liability (due to partner)
-                "credit": 0.0,
+                "debit": to_decimal(inv.net_payable_egp),  # Increase liability (due to partner)
+                "credit": ZERO,
             })
 
         for v in vouchers:
@@ -976,16 +989,16 @@ class LogisticsInvoicesService:
                 "type": "PAYMENT",
                 "ref": v.voucher_code,
                 "desc": f"Payment Voucher: {v.payment_method} ({v.voucher_code}) - Ref: {v.bank_reference or 'N/A'}",
-                "debit": 0.0,
-                "credit": v.amount_egp,  # Decrease liability (paid to partner)
+                "debit": ZERO,
+                "credit": to_decimal(v.amount_egp),  # Decrease liability (paid to partner)
             })
 
         # Sort chronologically
         raw_events.sort(key=lambda x: x["date"])
 
-        running_balance = 0.0
-        total_invoiced = 0.0
-        total_paid = 0.0
+        running_balance = ZERO
+        total_invoiced = ZERO
+        total_paid = ZERO
         entries: List[PartnerLedgerEntrySchema] = []
 
         for ev in raw_events:
@@ -998,9 +1011,9 @@ class LogisticsInvoicesService:
                 entry_type=ev["type"],
                 reference_no=ev["ref"],
                 description=ev["desc"],
-                debit_egp=round(ev["debit"], 2),
-                credit_egp=round(ev["credit"], 2),
-                running_balance_egp=round(running_balance, 2),
+                debit_egp=float(q_money(ev["debit"])),
+                credit_egp=float(q_money(ev["credit"])),
+                running_balance_egp=float(q_money(running_balance)),
             ))
 
         return PartnerLedgerResponse(
@@ -1009,9 +1022,9 @@ class LogisticsInvoicesService:
             partner_type=partner.partner_type,
             from_date=from_date,
             to_date=to_date,
-            total_invoiced_egp=round(total_invoiced, 2),
-            total_paid_egp=round(total_paid, 2),
-            closing_balance_egp=round(running_balance, 2),
+            total_invoiced_egp=float(q_money(total_invoiced)),
+            total_paid_egp=float(q_money(total_paid)),
+            closing_balance_egp=float(q_money(running_balance)),
             entries=entries,
         )
 
@@ -1026,13 +1039,16 @@ class LogisticsInvoicesService:
     ) -> WhtForm41ReportResponse:
         invoices = self.repo.get_invoices_for_wht_report(year, month)
 
-        total_gross = 0.0
-        total_wht = 0.0
+        total_gross = ZERO
+        total_wht = ZERO
         records: List[WhtForm41RecordSchema] = []
 
         for inv in invoices:
-            total_gross += inv.total_amount_egp
-            total_wht += inv.wht_amount
+            inv_gross = to_decimal(inv.total_amount_egp)
+            inv_wht = to_decimal(inv.wht_amount)
+            inv_net = to_decimal(inv.net_payable_egp)
+            total_gross += inv_gross
+            total_wht += inv_wht
 
             # determine service type
             st_map = {
@@ -1044,7 +1060,11 @@ class LogisticsInvoicesService:
             service_ar = st_map.get(inv.partner_type, "خدمات لوجستية وتوريدات")
 
             # calculate overall wht rate
-            wht_pct = round((inv.wht_amount / inv.total_amount_egp * 100.0), 2) if inv.total_amount_egp > 0 else 1.0
+            wht_pct = (
+                float(q_money(inv_wht / inv_gross * Decimal("100")))
+                if inv_gross > ZERO
+                else 1.0
+            )
 
             records.append(WhtForm41RecordSchema(
                 invoice_id=inv.invoice_id,
@@ -1054,17 +1074,17 @@ class LogisticsInvoicesService:
                 partner_name=inv.partner_name,
                 partner_type=inv.partner_type,
                 service_type=service_ar,
-                total_amount_egp=round(inv.total_amount_egp, 2),
+                total_amount_egp=float(q_money(inv_gross)),
                 wht_rate=wht_pct,
-                wht_amount_egp=round(inv.wht_amount, 2),
-                net_payable_egp=round(inv.net_payable_egp, 2),
+                wht_amount_egp=float(q_money(inv_wht)),
+                net_payable_egp=float(q_money(inv_net)),
             ))
 
         return WhtForm41ReportResponse(
             year=year,
             month=month,
-            total_gross_amount_egp=round(total_gross, 2),
-            total_wht_amount_egp=round(total_wht, 2),
+            total_gross_amount_egp=float(q_money(total_gross)),
+            total_wht_amount_egp=float(q_money(total_wht)),
             records_count=len(records),
             records=records,
         )
@@ -1092,7 +1112,7 @@ class LogisticsInvoicesService:
 
         policy.claim_status = payload.claim_status
         if payload.claim_amount_egp is not None:
-            policy.claim_amount_egp = payload.claim_amount_egp
+            policy.claim_amount_egp = to_decimal(payload.claim_amount_egp)
 
         if payload.claim_status == "reimbursed":
             policy.status = "claimed"

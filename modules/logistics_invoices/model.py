@@ -9,6 +9,7 @@ advance payments, and insurance policies.
 from __future__ import annotations
 
 from datetime import datetime, date, timezone
+from decimal import Decimal
 from typing import Optional
 from sqlalchemy import (
     Boolean,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -51,18 +53,18 @@ class LogisticsServiceInvoice(Base):
     invoice_date = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
 
     currency = Column(String(10), nullable=False, default="EGP")  # EGP, USD, EUR, GBP
-    total_amount_fx = Column(Float, nullable=False, default=0.0)
-    exchange_rate = Column(Float, nullable=False, default=1.0)
-    total_amount_egp = Column(Float, nullable=False, default=0.0)
+    total_amount_fx = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    exchange_rate = Column(Numeric(20, 8), nullable=False, default=Decimal("1"))
+    total_amount_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
 
     vat_included = Column(Boolean, default=False, nullable=False)
-    vat_amount = Column(Float, default=0.0, nullable=False)
+    vat_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     wht_deducted = Column(Boolean, default=False, nullable=False)
-    wht_amount = Column(Float, default=0.0, nullable=False)
-    net_payable_egp = Column(Float, nullable=False, default=0.0)
+    wht_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    net_payable_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
 
-    paid_amount_egp = Column(Float, default=0.0, nullable=False)
-    remaining_amount_egp = Column(Float, default=0.0, nullable=False)
+    paid_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    remaining_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     # Status tracking
     payment_status = Column(String(50), default="UNPAID", nullable=False, index=True)  # UNPAID, PARTIALLY_PAID, FULLY_PAID
@@ -120,18 +122,18 @@ class LogisticsInvoiceLine(Base):
     line_group = Column(String(50), nullable=True)  # ocean_freight, port_charges, origin_charges, clearance_fees, inspection, insurance
 
     quantity = Column(Float, default=1.0, nullable=False)
-    unit_price_fx = Column(Float, default=0.0, nullable=False)
+    unit_price_fx = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     currency = Column(String(10), default="EGP", nullable=False)
-    amount_fx = Column(Float, default=0.0, nullable=False)
-    exchange_rate = Column(Float, default=1.0, nullable=False)
-    amount_egp = Column(Float, default=0.0, nullable=False)
+    amount_fx = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    exchange_rate = Column(Numeric(20, 8), default=Decimal("1"), nullable=False)
+    amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     tax_type = Column(String(50), default="professional_fee", nullable=False)  # professional_fee, government_fee, insurance_fee, other
-    vat_rate = Column(Float, default=0.0, nullable=False)
-    vat_amount = Column(Float, default=0.0, nullable=False)
-    wht_rate = Column(Float, default=0.0, nullable=False)
-    wht_amount = Column(Float, default=0.0, nullable=False)
-    net_amount_egp = Column(Float, default=0.0, nullable=False)
+    vat_rate = Column(Numeric(20, 8), default=Decimal("0"), nullable=False)
+    vat_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    wht_rate = Column(Numeric(20, 8), default=Decimal("0"), nullable=False)
+    wht_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    net_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     is_from_quotation = Column(Boolean, default=False, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
@@ -189,24 +191,24 @@ class InsurancePolicy(Base):
     coverage_end = Column(Date, nullable=True)
     coverage_type = Column(String(50), default="all_risks", nullable=False)  # all_risks, icc_a, icc_b, icc_c, war_srcc
 
-    insured_value_fx = Column(Float, default=0.0, nullable=False)  # CIF + 10%
+    insured_value_fx = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)  # CIF + 10%
     insured_value_currency = Column(String(10), default="USD", nullable=False)
 
-    premium_rate = Column(Float, default=0.0, nullable=False)  # percentage rate, e.g. 0.35%
-    premium_amount_fx = Column(Float, default=0.0, nullable=False)
-    exchange_rate = Column(Float, default=1.0, nullable=False)
-    premium_amount_egp = Column(Float, default=0.0, nullable=False)
+    premium_rate = Column(Numeric(20, 8), default=Decimal("0"), nullable=False)  # percentage rate, e.g. 0.35%
+    premium_amount_fx = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    exchange_rate = Column(Numeric(20, 8), default=Decimal("1"), nullable=False)
+    premium_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
-    stamp_duty_egp = Column(Float, default=0.0, nullable=False)  # 0.1% of premium
-    supervisory_fee_egp = Column(Float, default=0.0, nullable=False)  # 12% of premium
-    net_premium_egp = Column(Float, default=0.0, nullable=False)  # Total payable in EGP
+    stamp_duty_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)  # 0.1% of premium
+    supervisory_fee_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)  # 12% of premium
+    net_premium_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)  # Total payable in EGP
 
     beneficiary = Column(String(255), nullable=True)  # Company or financing bank
     status = Column(String(50), default="draft", nullable=False, index=True)  # draft, issued, active, expired, claimed, cancelled
 
     # Claims tracking
     claim_reference = Column(String(100), nullable=True)
-    claim_amount_egp = Column(Float, default=0.0, nullable=False)
+    claim_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     claim_status = Column(String(50), nullable=True)  # filed, under_inspection, accepted, reimbursed, rejected
 
     invoice_generated = Column(Boolean, default=False, nullable=False)
@@ -241,17 +243,17 @@ class ClearanceAdvancePayment(Base):
     clearance_partner_id = Column(Integer, ForeignKey("external_service_providers.provider_id"), nullable=False, index=True)
     clearance_partner_name = Column(String(255), nullable=False)
 
-    amount = Column(Float, default=0.0, nullable=False)
+    amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     currency = Column(String(10), default="EGP", nullable=False)
-    exchange_rate = Column(Float, default=1.0, nullable=False)
-    amount_egp = Column(Float, default=0.0, nullable=False)
+    exchange_rate = Column(Numeric(20, 8), default=Decimal("1"), nullable=False)
+    amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     payment_date = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     cbe_rate_date = Column(Date, nullable=True)
     disbursed_by = Column(String(100), default="Finance", nullable=False)
 
-    settled_amount_egp = Column(Float, default=0.0, nullable=False)
-    remaining_amount_egp = Column(Float, default=0.0, nullable=False)
+    settled_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    remaining_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     status = Column(String(50), default="pending", nullable=False, index=True)  # pending, approved, disbursed, partially_settled, fully_settled, overpaid
     notes = Column(Text, nullable=True)
@@ -278,7 +280,7 @@ class ClearanceAdvanceSettlement(Base):
     advance_id = Column(Integer, ForeignKey("clearance_advance_payments.advance_id"), nullable=False, index=True)
     invoice_id = Column(Integer, ForeignKey("logistics_service_invoices.invoice_id"), nullable=False, index=True)
 
-    settled_amount_egp = Column(Float, default=0.0, nullable=False)
+    settled_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     settlement_date = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     notes = Column(Text, nullable=True)
 
@@ -303,17 +305,17 @@ class LogisticsPaymentVoucher(Base):
     partner_name = Column(String(255), nullable=False)
 
     payment_date = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
-    amount = Column(Float, default=0.0, nullable=False)
+    amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     currency = Column(String(10), default="EGP", nullable=False)
-    exchange_rate = Column(Float, default=1.0, nullable=False)
-    amount_egp = Column(Float, default=0.0, nullable=False)
+    exchange_rate = Column(Numeric(20, 8), default=Decimal("1"), nullable=False)
+    amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     cbe_rate_date = Column(Date, nullable=True)
 
     payment_method = Column(String(50), default="BANK_TRANSFER", nullable=False)  # BANK_TRANSFER, CHEQUE, CASH
     bank_reference = Column(String(100), nullable=True)
 
-    allocated_amount_egp = Column(Float, default=0.0, nullable=False)
-    unallocated_amount_egp = Column(Float, default=0.0, nullable=False)
+    allocated_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    unallocated_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     status = Column(String(50), default="CONFIRMED", nullable=False, index=True)  # DRAFT, CONFIRMED, CANCELLED
     notes = Column(Text, nullable=True)
@@ -341,7 +343,7 @@ class InvoiceKnockoff(Base):
     voucher_id = Column(Integer, ForeignKey("logistics_payment_vouchers.voucher_id"), nullable=False, index=True)
     invoice_id = Column(Integer, ForeignKey("logistics_service_invoices.invoice_id"), nullable=False, index=True)
 
-    knocked_amount_egp = Column(Float, default=0.0, nullable=False)
+    knocked_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     knock_date = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     notes = Column(String(255), nullable=True)
 

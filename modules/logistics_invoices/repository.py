@@ -7,6 +7,7 @@ Database CRUD operations and queries without business logic.
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import List, Optional, Tuple
 from sqlalchemy import func, select, and_, or_
 from sqlalchemy.orm import Session, joinedload
@@ -134,7 +135,7 @@ class LogisticsInvoicesRepository:
                 LogisticsServiceInvoice.partner_id == partner_id,
                 LogisticsServiceInvoice.payment_status.in_(["UNPAID", "PARTIALLY_PAID"]),
                 LogisticsServiceInvoice.status != "CANCELLED",
-                LogisticsServiceInvoice.remaining_amount_egp > 0.01,
+                LogisticsServiceInvoice.remaining_amount_egp > Decimal("0.01"),
                 LogisticsServiceInvoice.is_active == True,
             )
             .order_by(LogisticsServiceInvoice.invoice_date.asc())
@@ -365,7 +366,7 @@ class LogisticsInvoicesRepository:
 
         q = self.db.query(LogisticsServiceInvoice).filter(
             LogisticsServiceInvoice.is_active == True,
-            LogisticsServiceInvoice.wht_amount > 0,
+            LogisticsServiceInvoice.wht_amount > Decimal("0"),
             or_(
                 and_(LogisticsServiceInvoice.invoice_date >= start_date, LogisticsServiceInvoice.invoice_date < end_date),
                 and_(LogisticsServiceInvoice.invoice_date >= start_naive, LogisticsServiceInvoice.invoice_date < end_naive),
