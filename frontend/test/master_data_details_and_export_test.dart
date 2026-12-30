@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/services/master_data_export_service.dart';
+import 'package:frontend/features/auth/providers/current_permissions_provider.dart';
 import 'package:frontend/features/import_companies/models/import_company_model.dart';
 import 'package:frontend/features/import_companies/widgets/import_company_details_dialog.dart';
 import 'package:frontend/features/suppliers/models/supplier_model.dart';
@@ -250,12 +251,20 @@ void main() {
 
     testWidgets('PartnerDetailsDialog renders partner name, code, SWIFT, and action buttons', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PartnerDetailsDialog(partner: testPartner),
+        ProviderScope(
+          overrides: [
+            currentPermissionsProvider.overrideWith(
+              (_) async => const PermissionSet({'*'}),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: PartnerDetailsDialog(partner: testPartner),
+            ),
           ),
         ),
       );
+      await tester.pump();
 
       expect(find.text('PRT-000005'), findsOneWidget);
       expect(find.text('National Bank of Egypt (NBE)'), findsOneWidget);

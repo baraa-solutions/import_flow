@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/app_localizations_en.dart';
 import 'package:frontend/core/widgets/widgets.dart';
+import 'package:frontend/features/auth/providers/current_permissions_provider.dart';
 import 'package:frontend/features/import_companies/models/import_company_model.dart';
 import 'package:frontend/features/import_companies/providers/import_companies_provider.dart';
 import 'package:frontend/features/import_companies/screens/import_companies_screen.dart';
@@ -40,6 +41,9 @@ void main() {
           importCompaniesProvider.overrideWith((ref) {
             return MockImportCompaniesNotifier(mockCompanies);
           }),
+          currentPermissionsProvider.overrideWith(
+            (_) async => const PermissionSet({'master_data.view', 'master_data.create'}),
+          ),
         ],
         child: const AppLocalizationsProvider(
           locale: Locale('en'),

@@ -439,8 +439,12 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> a3b5c7d9e1f4 (batch 5 stage 2 D07 arrival precedence & D18 free days contract/tariff)
     # -> b4c6d8e0f2a5 (batch 6 stage 1 D12 append-only audit & change reasons, D22/D23 tasks & morning digest)
     # -> c5d7e9f1a3b6 (batch 6 stage 2 D19 7-doc readiness clearance & D25 action block overrides)
-    assert HEAD_REVISION == "c5d7e9f1a3b6"
-    assert script.get_revision(HEAD_REVISION).down_revision == "b4c6d8e0f2a5"
+    # -> d6e8f0a2b4c7 (F32:13 partial unique index uq_acid_sessions_active_number on acid_registration_sessions)
+    # -> e7f9a1b3c5d8 (FIX-03 stable user_id FKs, role_code snapshots, and SoD/role CHECKs on customs_declaration_adjustments)
+    assert HEAD_REVISION == "e7f9a1b3c5d8"
+    assert script.get_revision(HEAD_REVISION).down_revision == "d6e8f0a2b4c7"
+    assert script.get_revision("d6e8f0a2b4c7").down_revision == "c5d7e9f1a3b6"
+    assert script.get_revision("c5d7e9f1a3b6").down_revision == "b4c6d8e0f2a5"
     assert script.get_revision("b4c6d8e0f2a5").down_revision == "a3b5c7d9e1f4"
     assert script.get_revision("a3b5c7d9e1f4").down_revision == "f2a4b6c8d0e3"
     assert script.get_revision("f2a4b6c8d0e3").down_revision == "e1f3a5b7c9d2"

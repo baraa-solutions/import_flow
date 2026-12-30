@@ -167,7 +167,7 @@ def test_line_without_hs_is_skipped_not_defaulted(db):
     db.commit()
     res = fs.simulate_estimated_landed_cost_service(db, imp.import_file_id)
     assert {"code": "SETTLEMENT_LINE_NO_HS", "params": {"item_code": "ITM-CONV-02", "line_no": 2},
-            "severity": "warning"} in [m.model_dump() for m in res.messages]
+            "severity": "warning"} in [m.model_dump(exclude_none=True) for m in res.messages]
     conv = next(i for i in res.items_breakdown if i.item_code == "ITM-CONV-02")
     assert conv.hs_code == "" and conv.allocated_customs_duty_egp == 0.0 and conv.allocated_vat_egp == 0.0
     assert res.total_customs_duty_egp + res.total_vat_and_fees_egp == pytest.approx(res.total_customs_and_taxes_egp)

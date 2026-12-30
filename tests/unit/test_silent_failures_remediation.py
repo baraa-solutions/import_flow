@@ -526,7 +526,7 @@ def test_declaration_46_booking_freight_happy_path():
 
     with patch("modules.customs_clearance.declaration_46_service._svc") as mock_svc, \
          patch("modules.customs_clearance.declaration_46_service.repo.get_active_clearance_for_file", return_value=None), \
-         patch("modules.currencies.service.CurrencyService._get_rate_to_egp", return_value=50.0):
+         patch("modules.currencies.service.CurrencyService._get_rate_to_egp", return_value=(50.0, None, None)):
         mock_svc.return_value._require_import_file.return_value = None
 
         res = get_approved_booking_freight_service(db, 52)
