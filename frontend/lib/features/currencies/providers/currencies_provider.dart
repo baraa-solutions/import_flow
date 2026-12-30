@@ -2,7 +2,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/api_constants.dart';
 import '../models/currency_model.dart';
+import '../models/cbe_sync_models.dart';
 import '../../../core/network/api_client.dart';
+
+export '../models/cbe_sync_models.dart';
 
 /// Data class holding historical exchange rate lookup result with localized audit note.
 class HistoricalExchangeRateResult {
@@ -314,38 +317,6 @@ class CurrenciesNotifier extends StateNotifier<AsyncValue<List<CurrencyModel>>> 
   }
 }
 
-class CbeSyncResult {
-  final String status;
-  final String source;
-  final String rateBasis;
-  final String effectiveDate;
-  final int syncedCount;
-  final List<String> skippedCodes;
-  final String message;
-
-  const CbeSyncResult({
-    required this.status,
-    required this.source,
-    required this.rateBasis,
-    required this.effectiveDate,
-    required this.syncedCount,
-    required this.skippedCodes,
-    required this.message,
-  });
-
-  factory CbeSyncResult.fromJson(Map<String, dynamic> json) {
-    return CbeSyncResult(
-      status: json['status']?.toString() ?? 'SUCCESS',
-      source: json['source']?.toString() ?? 'CBE_LIVE',
-      rateBasis: json['rate_basis']?.toString() ?? 'SELL',
-      effectiveDate: json['effective_date']?.toString() ?? '',
-      syncedCount: (json['synced_count'] as num?)?.toInt() ?? 0,
-      skippedCodes: (json['skipped_codes'] as List?)?.map((e) => e.toString()).toList() ?? const [],
-      message: json['message']?.toString() ?? '',
-    );
-  }
-}
-
 final cbeRateSyncServiceProvider = Provider<CbeRateSyncService>((ref) {
   return CbeRateSyncService(ref);
 });
@@ -355,13 +326,23 @@ class CbeRateSyncService {
 
   CbeRateSyncService(this._ref);
 
-  Future<CbeSyncResult> syncFromCbe({bool createMissing = false}) async {
+  Future<CbeSyncResult> syncFromCbe({
+    bool createMissing = false,
+    bool dryRun = false,
+    bool confirmOverwriteManual = false,
+  }) async {
     final dio = _ref.read(dioProvider);
     final response = await dio.post(
       '${ApiConstants.baseUrl}/currencies/sync-cbe',
-      queryParameters: {'create_missing': createMissing},
+      queryParameters: {
+        'create_missing': createMissing,
+        'dry_run': dryRun,
+        'confirm_overwrite_manual': confirmOverwriteManual,
+      },
     );
-    await _ref.read(currenciesProvider.notifier).fetchCurrencies();
+    if (!dryRun) {
+      await _ref.read(currenciesProvider.notifier).fetchCurrencies();
+    }
     return CbeSyncResult.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 
@@ -369,6 +350,8 @@ class CbeRateSyncService {
     required List<int> bytes,
     required String filename,
     bool createMissing = false,
+    bool dryRun = false,
+    bool confirmOverwriteManual = false,
   }) async {
     final dio = _ref.read(dioProvider);
     final formData = FormData.fromMap({
@@ -376,10 +359,16 @@ class CbeRateSyncService {
     });
     final response = await dio.post(
       '${ApiConstants.baseUrl}/currencies/import-cbe-excel',
-      queryParameters: {'create_missing': createMissing},
+      queryParameters: {
+        'create_missing': createMissing,
+        'dry_run': dryRun,
+        'confirm_overwrite_manual': confirmOverwriteManual,
+      },
       data: formData,
     );
-    await _ref.read(currenciesProvider.notifier).fetchCurrencies();
+    if (!dryRun) {
+      await _ref.read(currenciesProvider.notifier).fetchCurrencies();
+    }
     return CbeSyncResult.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 }

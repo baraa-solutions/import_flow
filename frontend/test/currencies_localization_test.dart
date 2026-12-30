@@ -372,6 +372,41 @@ void main() {
       expect(latinPattern.hasMatch(ar.sellRateInputLabel), isFalse);
       expect(latinPattern.hasMatch(ar.cbeSyncFailed('خطأ')), isFalse);
       expect(latinPattern.hasMatch(ar.cbeExcelImportFailed('خطأ')), isFalse);
+
+      // CBE Preview dialog Arabic purity + non-empty checks
+      expect(ar.cbePreviewLiveTitle.isNotEmpty, isTrue);
+      expect(en.cbePreviewLiveTitle.isNotEmpty, isTrue);
+      expect(latinPattern.hasMatch(ar.cbePreviewLiveTitle), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewExcelTitle), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewEffectiveDateLabel('2026-12-30')), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewRateBasisBadge), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewNoWriteNotice), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewColCurrency), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewColEffectiveDate), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewColOldRate), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewColNewRate), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewColStatus), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewActionInsert), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewActionUpdate), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewActionSkip), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewActionConflict), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewActionSkippedInactive), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewActionError), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewSummaryNew(2)), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewSummaryUpdate(1)), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewSummaryConflict(1)), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewSummarySkip(3)), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewManualConflictWarning(1, 'دولار')), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewConfirmOverwriteCheckbox), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewNoChangesNotice), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewApplyBtn), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewRefreshBtn), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewStaleConflictHint), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewEmptyRows), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewExistingSourcePrefix('مستخدم')), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewSourceLiveLabel), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewSourceExcelLabel), isFalse);
+      expect(latinPattern.hasMatch(ar.cbePreviewSyncNoChangesDone), isFalse);
     });
   });
 }

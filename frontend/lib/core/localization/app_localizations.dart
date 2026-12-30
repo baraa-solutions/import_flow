@@ -11602,6 +11602,37 @@ abstract class AppLocalizations {
   String get sellRateInputLabel;
   String cbeSyncFailed(String error);
   String cbeExcelImportFailed(String error);
+  String get cbePreviewLiveTitle;
+  String get cbePreviewExcelTitle;
+  String cbePreviewEffectiveDateLabel(String date);
+  String get cbePreviewRateBasisBadge;
+  String get cbePreviewNoWriteNotice;
+  String get cbePreviewColCurrency;
+  String get cbePreviewColEffectiveDate;
+  String get cbePreviewColOldRate;
+  String get cbePreviewColNewRate;
+  String get cbePreviewColStatus;
+  String get cbePreviewActionInsert;
+  String get cbePreviewActionUpdate;
+  String get cbePreviewActionSkip;
+  String get cbePreviewActionConflict;
+  String get cbePreviewActionSkippedInactive;
+  String get cbePreviewActionError;
+  String cbePreviewSummaryNew(int count);
+  String cbePreviewSummaryUpdate(int count);
+  String cbePreviewSummaryConflict(int count);
+  String cbePreviewSummarySkip(int count);
+  String cbePreviewManualConflictWarning(int count, String codes);
+  String get cbePreviewConfirmOverwriteCheckbox;
+  String get cbePreviewNoChangesNotice;
+  String get cbePreviewApplyBtn;
+  String get cbePreviewRefreshBtn;
+  String get cbePreviewStaleConflictHint;
+  String get cbePreviewEmptyRows;
+  String cbePreviewExistingSourcePrefix(String actor);
+  String get cbePreviewSourceLiveLabel;
+  String get cbePreviewSourceExcelLabel;
+  String get cbePreviewSyncNoChangesDone;
 
   // Calculation Status & Duty / Insurance Mode Labels
   String get calculatedUponCalculation;

@@ -11,6 +11,7 @@ import '../../../core/widgets/widgets.dart';
 import '../../auth/providers/current_permissions_provider.dart';
 import '../../simulation/widgets/what_if_simulator_dialog.dart';
 import '../providers/currencies_provider.dart';
+import '../widgets/cbe_sync_preview_dialog.dart';
 import '../widgets/currencies_exchange_rate_table.dart';
 import '../widgets/currency_converter_dialog.dart';
 import '../widgets/currency_form_dialog.dart';
@@ -91,18 +92,36 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
 
   Future<void> _syncCbeExchangeRates(BuildContext context) async {
     final l10n = context.l10n;
+    final syncService = ref.read(cbeRateSyncServiceProvider);
     setState(() => _isSyncingCbe = true);
     try {
-      final result = await ref.read(cbeRateSyncServiceProvider).syncFromCbe();
+      final preview = await syncService.syncFromCbe(dryRun: true);
       if (!context.mounted) return;
+      if (mounted) {
+        setState(() => _isSyncingCbe = false);
+      }
+      final result = await CbeSyncPreviewDialog.show(
+        context,
+        initialPreview: preview,
+        sourceTitle: l10n.cbePreviewLiveTitle,
+        onRefreshPreview: () => syncService.syncFromCbe(dryRun: true),
+        onCommit: ({required bool confirmOverwriteManual}) =>
+            syncService.syncFromCbe(
+          dryRun: false,
+          confirmOverwriteManual: confirmOverwriteManual,
+        ),
+      );
+      if (!context.mounted || result == null) return;
+      ref.invalidate(currenciesProvider);
       final msg = result.syncedCount > 0
           ? l10n.cbeSyncSuccess(result.syncedCount, result.effectiveDate)
-          : l10n.cbeSyncNoMatchedCurrencies;
+          : l10n.cbePreviewSyncNoChangesDone;
       ScaffoldMessenger.of(context).showSnackBar(
         AppTheme.snackBar(
           context,
           msg,
-          severity: result.syncedCount > 0 ? AppSeverity.success : AppSeverity.warning,
+          severity:
+              result.syncedCount > 0 ? AppSeverity.success : AppSeverity.warning,
         ),
       );
     } catch (e) {
@@ -123,6 +142,7 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
 
   Future<void> _importCbeExcel(BuildContext context) async {
     final l10n = context.l10n;
+    final syncService = ref.read(cbeRateSyncServiceProvider);
     try {
       final picked = await FilePicker.pickFiles(
         type: FileType.custom,
@@ -131,24 +151,50 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
       );
       if (picked == null || picked.files.isEmpty) return;
       final file = picked.files.first;
-      if (file.bytes == null || file.bytes!.isEmpty) return;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) return;
 
       if (!mounted) return;
       setState(() => _isImportingCbeExcel = true);
 
-      final result = await ref.read(cbeRateSyncServiceProvider).importCbeExcel(
-            bytes: file.bytes!,
-            filename: file.name,
-          );
+      final preview = await syncService.importCbeExcel(
+        bytes: bytes,
+        filename: file.name,
+        dryRun: true,
+      );
       if (!context.mounted) return;
+      if (mounted) {
+        setState(() => _isImportingCbeExcel = false);
+      }
+      final result = await CbeSyncPreviewDialog.show(
+        context,
+        initialPreview: preview,
+        sourceTitle: l10n.cbePreviewExcelTitle,
+        filename: file.name,
+        onRefreshPreview: () => syncService.importCbeExcel(
+          bytes: bytes,
+          filename: file.name,
+          dryRun: true,
+        ),
+        onCommit: ({required bool confirmOverwriteManual}) =>
+            syncService.importCbeExcel(
+          bytes: bytes,
+          filename: file.name,
+          dryRun: false,
+          confirmOverwriteManual: confirmOverwriteManual,
+        ),
+      );
+      if (!context.mounted || result == null) return;
+      ref.invalidate(currenciesProvider);
       final msg = result.syncedCount > 0
           ? l10n.cbeExcelImportSuccess(result.syncedCount, result.effectiveDate)
-          : l10n.cbeSyncNoMatchedCurrencies;
+          : l10n.cbePreviewSyncNoChangesDone;
       ScaffoldMessenger.of(context).showSnackBar(
         AppTheme.snackBar(
           context,
           msg,
-          severity: result.syncedCount > 0 ? AppSeverity.success : AppSeverity.warning,
+          severity:
+              result.syncedCount > 0 ? AppSeverity.success : AppSeverity.warning,
         ),
       );
     } catch (e) {
