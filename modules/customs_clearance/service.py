@@ -3176,8 +3176,11 @@ def record_clearance_invoice_service(
         stored_rate = amount_egp / payload.amount_fx
     else:
         stored_rate = None
-    # Q2 (CTO): vat_included keeps today's add-on math until the business rule is decided.
-    net_payable = round(amount_egp + (payload.vat_amount or 0.0) - (payload.wht_amount or 0.0), 2)
+    # Q2: When vat_included=True, amount_egp already includes VAT — do not double-add vat_amount.
+    if payload.vat_included:
+        net_payable = round(amount_egp - (payload.wht_amount or 0.0), 2)
+    else:
+        net_payable = round(amount_egp + (payload.vat_amount or 0.0) - (payload.wht_amount or 0.0), 2)
 
     def write() -> ClearanceExpenseInvoice:
         invoice = ClearanceExpenseInvoice(

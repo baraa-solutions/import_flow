@@ -237,7 +237,7 @@ def test_t4_cl03_variance_unrounded_amount_pct_rounded(db):
 
 # ─── T-5: invoice FX path and net formula ────────────────────────────────────
 
-def test_t5_invoice_fx_and_net_formula_vat_included_still_adds(db):
+def test_t5_invoice_fx_and_net_formula_vat_included_does_not_add(db):
     imp = _import_file(db)
     _clearance(db, imp)
     inv = record_clearance_invoice_service(
@@ -259,7 +259,7 @@ def test_t5_invoice_fx_and_net_formula_vat_included_still_adds(db):
     )
     expected_egp = round(100.55 * 48.37, 2)
     assert inv.amount_egp == expected_egp
-    assert inv.net_payable_egp == round(expected_egp + 680.9 - 97.27, 2)
+    assert inv.net_payable_egp == round(expected_egp - 97.27, 2)
 
 
 # ─── T-6: category split ─────────────────────────────────────────────────────
