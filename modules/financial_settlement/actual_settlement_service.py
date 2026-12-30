@@ -134,6 +134,10 @@ ESTIMATE_PARAMETER_DEFAULTS: Dict[str, float] = {
 
 
 from .landed_cost_engine_service import *
+from .landed_cost_engine_service import (
+    _cents_from_float,
+    _redistribute_cents_largest_remainder,
+)
 from .settlement_crud_service import *
 
 def _cairo_tz():
@@ -1239,10 +1243,30 @@ def _calculate_actual_landed_cost(
                 item_codes=", ".join(missing),
             ))
 
+    # Reconcile cross-bucket FX fractional-cent residuals at category level first (guarded to
+    # rounding-level drift) so categories_breakdown, item buckets, and header expenses stay consistent.
+    cat_keys = list(cat_expenses.keys())
+    reconciled_cat_totals: Dict[str, float] = {k: round(cat_expenses[k]["actual"], 2) for k in cat_keys}
+    if n_items > 0:
+        header_exp_cents = _cents_from_float(actual_total_expenses_egp)
+        cat_residual_cents = header_exp_cents - sum(_cents_from_float(reconciled_cat_totals[k]) for k in cat_keys)
+        nonzero_cat_keys = [k for k in cat_keys if cat_expenses[k]["actual"] != 0.0]
+        if (
+            nonzero_cat_keys
+            and cat_residual_cents != 0
+            and abs(cat_residual_cents) <= max(len(nonzero_cat_keys), 2)
+        ):
+            redistributed = _redistribute_cents_largest_remainder(
+                [cat_expenses[k]["actual"] for k in nonzero_cat_keys],
+                actual_total_expenses_egp,
+            )
+            for k, val in zip(nonzero_cat_keys, redistributed):
+                reconciled_cat_totals[k] = val
+
     # Build Categories Breakdown
     categories_breakdown: List[ActualLandedCostCategoryBreakdown] = []
     for c_key, c_data in cat_expenses.items():
-        act_val = c_data["actual"]
+        act_val = reconciled_cat_totals[c_key]
         if sim is not None:
             est_val = cat_est_map.get(c_key)
             if est_val is None:
@@ -1273,32 +1297,58 @@ def _calculate_actual_landed_cost(
 
     items_breakdown: List[ActualLandedCostItemLine] = []
 
-    act_freight = cat_expenses["Freight"]["actual"]
-    act_ins = cat_expenses["Insurance"]["actual"]
-    act_duty = cat_expenses["Customs Duty"]["actual"]
-    act_vat = cat_expenses["VAT & Taxes"]["actual"]
-    act_clearance = cat_expenses["Clearance & Port"]["actual"]
-    act_transport = cat_expenses["Inland Transport"]["actual"]
-    act_demurrage = cat_expenses["Demurrage & Storage"]["actual"]
-    act_other = cat_expenses["Other & Admin"]["actual"]
+    # Allocate each reconciled bucket with exact integer-cent largest-remainder redistribution (M2-ALLOC-CENTS)
+    bucket_allocs: Dict[str, List[float]] = {
+        b_key: _redistribute_cents_largest_remainder(
+            [reconciled_cat_totals[b_key] * bucket_ratios[b_key][idx] for idx in range(n_items)],
+            reconciled_cat_totals[b_key],
+        )
+        for b_key in cat_keys
+    }
+
+    if n_items > 0:
+        alloc_sums_by_item = [
+            round(sum(bucket_allocs[b_key][idx] for b_key in cat_keys), 2)
+            for idx in range(n_items)
+        ]
+        fob_tot_list = [round(itm["fob_total_egp"], 2) for itm in items_raw]
+        item_landed_list = [
+            round(fob_tot_list[idx] + alloc_sums_by_item[idx], 2)
+            for idx in range(n_items)
+        ]
+        header_landed_cents = _cents_from_float(actual_total_landed_cost_egp)
+        landed_residual_cents = header_landed_cents - sum(_cents_from_float(v) for v in item_landed_list)
+        # Guard to rounding-level drift only so structural mismatches (e.g. 0-price PO lines vs
+        # goods invoice) stay reported in reconciliation_difference_egp and are never fabricated.
+        if landed_residual_cents != 0 and abs(landed_residual_cents) <= max(n_items, 2):
+            raw_item_totals = [
+                itm["fob_total_egp"]
+                + sum(cat_expenses[b_key]["actual"] * bucket_ratios[b_key][idx] for b_key in cat_keys)
+                for idx, itm in enumerate(items_raw)
+            ]
+            item_landed_list = _redistribute_cents_largest_remainder(raw_item_totals, actual_total_landed_cost_egp)
+    else:
+        alloc_sums_by_item = []
+        fob_tot_list = []
+        item_landed_list = []
 
     for idx, itm in enumerate(items_raw):
         qty = _unit_qty(itm["qty"])
-        fob_tot = itm["fob_total_egp"]
+        fob_tot = fob_tot_list[idx]
         fob_u = itm["fob_unit_egp"]
 
-        # Allocation per bucket using BP-038 ratios
-        all_freight = act_freight * bucket_ratios["Freight"][idx]
-        all_ins = act_ins * bucket_ratios["Insurance"][idx]
-        all_duty = act_duty * bucket_ratios["Customs Duty"][idx]
-        all_vat = act_vat * bucket_ratios["VAT & Taxes"][idx]
-        all_clearance = act_clearance * bucket_ratios["Clearance & Port"][idx]
-        all_transport = act_transport * bucket_ratios["Inland Transport"][idx]
-        all_demurrage = act_demurrage * bucket_ratios["Demurrage & Storage"][idx]
-        all_other = act_other * bucket_ratios["Other & Admin"][idx]
+        # Exact-cent bucket allocations matching header/category totals
+        all_freight = bucket_allocs["Freight"][idx]
+        all_ins = bucket_allocs["Insurance"][idx]
+        all_duty = bucket_allocs["Customs Duty"][idx]
+        all_vat = bucket_allocs["VAT & Taxes"][idx]
+        all_clearance = bucket_allocs["Clearance & Port"][idx]
+        all_transport = bucket_allocs["Inland Transport"][idx]
+        all_demurrage = bucket_allocs["Demurrage & Storage"][idx]
+        all_other = bucket_allocs["Other & Admin"][idx]
 
-        tot_alloc = all_freight + all_ins + all_duty + all_vat + all_clearance + all_transport + all_demurrage + all_other
-        item_landed_tot = fob_tot + tot_alloc
+        tot_alloc = alloc_sums_by_item[idx]
+        item_landed_tot = item_landed_list[idx]
         item_landed_u = item_landed_tot / qty
         item_mkp = (item_landed_u / fob_u) if fob_u > 0 else 1.0
         item_mkp_pct = (item_mkp - 1.0) * 100.0
@@ -1331,17 +1381,17 @@ def _calculate_actual_landed_cost(
             gross_weight_kg=round(itm["gross_weight_kg"], 2),
             cbm=round(itm["cbm"], 2),
             fob_unit_egp=round(fob_u, 2),
-            fob_total_egp=round(fob_tot, 2),
-            allocated_freight_egp=round(all_freight, 2),
-            allocated_insurance_egp=round(all_ins, 2),
-            allocated_customs_duty_egp=round(all_duty, 2),
-            allocated_vat_egp=round(all_vat, 2),
-            allocated_clearance_egp=round(all_clearance, 2),
-            allocated_inland_transport_egp=round(all_transport, 2),
-            allocated_demurrage_egp=round(all_demurrage, 2),
-            allocated_other_egp=round(all_other, 2),
-            total_allocated_expenses_egp=round(tot_alloc, 2),
-            actual_total_landed_cost_egp=round(item_landed_tot, 2),
+            fob_total_egp=fob_tot,
+            allocated_freight_egp=all_freight,
+            allocated_insurance_egp=all_ins,
+            allocated_customs_duty_egp=all_duty,
+            allocated_vat_egp=all_vat,
+            allocated_clearance_egp=all_clearance,
+            allocated_inland_transport_egp=all_transport,
+            allocated_demurrage_egp=all_demurrage,
+            allocated_other_egp=all_other,
+            total_allocated_expenses_egp=tot_alloc,
+            actual_total_landed_cost_egp=item_landed_tot,
             actual_unit_landed_cost_egp=round(item_landed_u, 2),
             actual_markup_factor=round(item_mkp, 4),
             actual_markup_pct=round(item_mkp_pct, 2),
@@ -1410,7 +1460,7 @@ def _calculate_actual_landed_cost(
             f"وتم توزيع المصاريف بنجاح على عدد {len(items_breakdown)} صنف طبقا لقاعدة '{pref}'."
         )
 
-    # Header vs items reconciliation (FS-08, Q6): reported, never redistributed.
+    # Header vs items reconciliation (FS-08, M2-ALLOC-CENTS): exact after largest-remainder redistribution.
     reconciliation_difference = round(
         round(actual_total_landed_cost_egp, 2) - sum(i.actual_total_landed_cost_egp for i in items_breakdown), 2
     )

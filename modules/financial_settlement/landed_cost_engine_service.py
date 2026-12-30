@@ -2,7 +2,7 @@ import logging
 import math
 import re
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_FLOOR
 from typing import List, Optional, Dict, Any, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.orm import Session
@@ -409,6 +409,111 @@ def row_amount_egp(exp: Dict[str, Any]) -> float:
     return round(fx * use_rate, 2)
 
 
+_ENGINE_BUCKET_KEYS = (
+    "allocated_freight_egp",
+    "allocated_customs_egp",
+    "allocated_clearance_egp",
+    "allocated_transport_egp",
+    "allocated_demurrage_egp",
+    "allocated_other_egp",
+)
+
+
+def _cents_from_float(value: float) -> int:
+    """Convert a float rounded to 2dp into exact integer cents."""
+    return int(Decimal(f"{round(float(value), 2):.2f}") * 100)
+
+
+def _redistribute_cents_largest_remainder(
+    raw_values: List[float],
+    target_total: float,
+) -> List[float]:
+    """Round ``raw_values`` to 2dp so their sum equals ``round(target_total, 2)`` exactly.
+
+    Uses exact Decimal integer-cent largest-remainder redistribution with deterministic
+    index tie-breaking (matching ``scale_item_fobs_to_header``), without changing the
+    global rounding policy. Runs in ``O(n log n)`` independent of ``|deficit|`` and
+    never decrements non-negative items below ``0.00`` while positive capacity remains.
+    """
+    n = len(raw_values)
+    if n == 0:
+        return []
+    target_cents = _cents_from_float(target_total)
+    scaled = [Decimal(str(float(v))) * 100 for v in raw_values]
+    base_cents = [int(s.to_integral_value(rounding=ROUND_FLOOR)) for s in scaled]
+    remainders = [s - b for s, b in zip(scaled, base_cents)]
+    deficit = target_cents - sum(base_cents)
+
+    if deficit > 0:
+        order = sorted(range(n), key=lambda idx: (-remainders[idx], idx))
+        q, r = divmod(deficit, n)
+        if q:
+            for idx in range(n):
+                base_cents[idx] += q
+        for k in range(r):
+            base_cents[order[k]] += 1
+    elif deficit < 0:
+        order = sorted(range(n), key=lambda idx: (remainders[idx], idx))
+        remaining = -deficit
+        pos_indices = [idx for idx in order if raw_values[idx] >= 0 and base_cents[idx] > 0]
+        neg_indices = [idx for idx in order if raw_values[idx] < 0]
+
+        # Pass 1: decrement at most 1 cent from eligible positive entries by smallest remainder.
+        for idx in pos_indices:
+            if remaining == 0:
+                break
+            base_cents[idx] -= 1
+            remaining -= 1
+
+        # Pass 2: O(n log n) water-fill across remaining positive capacity (never pushes 0 -> -0.01).
+        if remaining > 0 and pos_indices:
+            band_caps = sorted(
+                [idx for idx in pos_indices if base_cents[idx] > 0],
+                key=lambda idx: (base_cents[idx], remainders[idx], idx),
+            )
+            start = 0
+            m = len(band_caps)
+            applied_total = 0
+            tail_extra: List[int] = []
+            while start < m and remaining > 0:
+                active_count = m - start
+                avail = base_cents[band_caps[start]] - applied_total
+                if avail <= 0:
+                    base_cents[band_caps[start]] = 0
+                    start += 1
+                    continue
+                q = remaining // active_count
+                if q == 0:
+                    tail_order = sorted(band_caps[start:], key=lambda idx: (remainders[idx], idx))
+                    tail_extra = tail_order[:remaining]
+                    remaining = 0
+                    break
+                step = min(q, avail)
+                applied_total += step
+                remaining -= step * active_count
+                if step == avail:
+                    base_cents[band_caps[start]] = 0
+                    start += 1
+            if applied_total > 0:
+                for i in range(start, m):
+                    base_cents[band_caps[i]] -= applied_total
+            for idx in tail_extra:
+                base_cents[idx] -= 1
+
+        # Pass 3: only if all positive capacity is exhausted, distribute remaining via divmod.
+        if remaining > 0:
+            sink = neg_indices if neg_indices else order
+            sink_len = len(sink)
+            q, r = divmod(remaining, sink_len)
+            if q:
+                for idx in sink:
+                    base_cents[idx] -= q
+            for k in range(r):
+                base_cents[sink[k]] -= 1
+
+    return [round(c / 100.0, 2) for c in base_cents]
+
+
 def calculate_landed_cost_engine(
     expenses: List[Dict[str, Any]],
     items: List[Dict[str, Any]],
@@ -478,8 +583,10 @@ def calculate_landed_cost_engine(
         rule = exp.get("allocation_rule", "Value-Based")
 
         ratios, actual_rule, _ = allocation_ratios(items, rule)
+        raw_shares = [amount_egp * ratios[idx] for idx in range(len(items))]
+        allocated_shares = _redistribute_cents_largest_remainder(raw_shares, amount_egp)
         for idx, item in enumerate(items):
-            allocated_share = amount_egp * ratios[idx]
+            allocated_share = allocated_shares[idx]
 
             if category in ENGINE_FREIGHT_CATEGORIES or bucket == "Freight":
                 item["allocated_freight_egp"] += allocated_share
@@ -502,18 +609,28 @@ def calculate_landed_cost_engine(
             else:
                 item["allocated_other_egp"] += allocated_share
 
-    # Compute final landed cost per item
+    # Finalize clean 2dp buckets and reconcile item totals exactly to header total (M2-ALLOC-CENTS)
+    header_total_egp = round(total_fob_egp + total_expenses_egp, 2)
+    header_expenses_egp = round(total_expenses_egp, 2)
+    raw_totals: List[float] = []
     for item in items:
+        for key in _ENGINE_BUCKET_KEYS:
+            item[key] = round(item[key], 2)
+        tot_alloc = round(sum(item[key] for key in _ENGINE_BUCKET_KEYS), 2)
+        raw_totals.append(item["fob_total_egp"] + tot_alloc)
+
+    target_total_cents = _cents_from_float(header_total_egp)
+    rounded_total_cents = sum(_cents_from_float(t) for t in raw_totals)
+    total_residual_cents = target_total_cents - rounded_total_cents
+    # Guard to rounding-level drift only so structural mismatches are never masked.
+    if total_residual_cents != 0 and abs(total_residual_cents) <= max(len(items), 2):
+        final_totals = _redistribute_cents_largest_remainder(raw_totals, header_total_egp)
+    else:
+        final_totals = [round(t, 2) for t in raw_totals]
+
+    for idx, item in enumerate(items):
         qty = _unit_qty(item.get("qty", 1))
-        tot_alloc = (
-            item["allocated_freight_egp"] +
-            item["allocated_customs_egp"] +
-            item["allocated_clearance_egp"] +
-            item["allocated_transport_egp"] +
-            item["allocated_demurrage_egp"] +
-            item["allocated_other_egp"]
-        )
-        item["total_landed_cost_egp"] = item["fob_total_egp"] + tot_alloc
+        item["total_landed_cost_egp"] = final_totals[idx]
         item["unit_landed_cost_egp"] = item["total_landed_cost_egp"] / qty
         item["markup_factor"] = (
             item["unit_landed_cost_egp"] / item["fob_unit_egp"]
@@ -529,8 +646,8 @@ def calculate_landed_cost_engine(
     return {
         "incoterm_code": incoterm_normalized,
         "total_fob_egp": round(total_fob_egp, 2),
-        "total_expenses_egp": round(total_expenses_egp, 2),
-        "total_landed_cost_egp": round(total_landed_cost_egp, 2),
+        "total_expenses_egp": header_expenses_egp,
+        "total_landed_cost_egp": header_total_egp,
         "average_markup_factor": round(average_markup_factor, 4),
         "item_landed_costs": items,
     }
