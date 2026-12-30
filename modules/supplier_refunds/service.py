@@ -1000,6 +1000,11 @@ def summary_for_file(db: Session, import_file_id: int) -> Dict[str, Any]:
             (i.status or "").strip().upper() == REFUND_RECEIVED
             and (not str(i.settlement_type or "").strip() or i.finance_approved_at is None)
         )
+        or (
+            (i.status or "").strip().upper() == REFUND_CLOSED
+            and str(i.settlement_type or "").strip().upper() == SETTLEMENT_REFUND
+            and i.finance_approved_at is None
+        )
     ]
     by_currency: Dict[str, float] = {}
     for i in open_items:

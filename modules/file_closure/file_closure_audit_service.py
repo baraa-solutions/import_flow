@@ -25,9 +25,11 @@ from .validators import (
     CLOSURE_STATUS_CLOSED_PENDING,
     FILE_CLOSED_STATUSES,
     FILE_STATUS_CLOSED,
+    NON_OVERRIDABLE_BLOCKING_KEYS,
     SETTLED_SETTLEMENT_STATUSES,
     ClosureFacts,
     ClosureGate,
+    closure_blocked_error,
     evaluate_closure_gate,
 )
 from .helpers import (
@@ -62,14 +64,20 @@ def _parse_date(value: Any) -> Optional[datetime]:
 
 def _is_open_supplier_refund(item: Dict[str, Any]) -> bool:
     st = (item.get("status") or "").strip().upper()
+    stype = str(item.get("settlement_type") or "").strip().upper()
     return (
         st in ("DUE", "REQUESTED", "PENDING")
         or (
             st == "RECEIVED"
             and (
                 not item.get("finance_approved_at")
-                or not str(item.get("settlement_type") or "").strip()
+                or not stype
             )
+        )
+        or (
+            st == "CLOSED"
+            and stype == "REFUND"
+            and not item.get("finance_approved_at")
         )
     )
 
@@ -125,6 +133,29 @@ def evaluate_file_closure_gate(db: Session, imp: ImportFile) -> ClosureGate:
     """The single closure rule shared by the precheck and the final close (FC-03)."""
     facts, _ = _closure_facts(db, imp)
     return evaluate_closure_gate(facts)
+
+
+def enforce_non_overridable_closure_blockers(db: Session, imp: ImportFile) -> None:
+    """Fail closed (HTTP 400 FC_CLOSURE_BLOCKED) if any NON_OVERRIDABLE_BLOCKING_KEYS apply.
+    Never accepts an override. Shared by early-close (close-shipment) so closure blocker rules
+    live in one place with zero duplicated logic.
+    """
+    facts, _ = _closure_facts(db, imp)
+    gate = evaluate_closure_gate(facts)
+    hard_keys = [k for k in gate.blocking_keys if k in NON_OVERRIDABLE_BLOCKING_KEYS]
+    if not hard_keys:
+        return
+    hard_reasons = [BLOCKING_MESSAGES_AR[k] for k in hard_keys if k in BLOCKING_MESSAGES_AR]
+    if "supplier_refunds_open" in hard_keys and facts.open_supplier_refund_warnings:
+        hard_reasons.extend(facts.open_supplier_refund_warnings)
+    raise closure_blocked_error(
+        ClosureGate(
+            checklist=gate.checklist,
+            blocking_keys=hard_keys,
+            blocking_reasons=hard_reasons,
+            warnings=[],
+        )
+    )
 
 
 def verify_customs_release_readiness(db: Session, imp: ImportFile) -> Dict[str, Any]:
