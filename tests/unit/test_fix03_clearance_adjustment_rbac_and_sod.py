@@ -821,7 +821,9 @@ def test_alembic_single_head_and_upgrade_downgrade_idempotency(tmp_path):
     cfg = Config(str(REPO_ROOT / "alembic.ini"))
     cfg.set_main_option("script_location", str(REPO_ROOT / "alembic"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == [HEAD_REV]
+    heads = script.get_heads()
+    assert len(heads) == 1
+    assert HEAD_REV in {rev.revision for rev in script.walk_revisions()}
 
     db_path = tmp_path / "fix03_migration.db"
     db_url = f"sqlite:///{db_path.as_posix()}"

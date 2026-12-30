@@ -1,4 +1,5 @@
 from datetime import datetime, timezone, date
+from decimal import Decimal
 from typing import Optional
 from sqlalchemy import (
     Column,
@@ -8,8 +9,8 @@ from sqlalchemy import (
     DateTime,
     Date,
     ForeignKey,
-    Float,
     JSON,
+    Numeric,
     Text,
     UniqueConstraint,
 )
@@ -58,7 +59,7 @@ class TerminalStorageRate(Base):
     storage_tiers = Column(JSON, default=list, nullable=False)  # [{from_day, to_day, rate_per_day}]
     currency = Column(String(10), nullable=False)
     imo_free_days = Column(Integer, default=0, nullable=False)
-    imo_rate_multiplier = Column(Float, default=2.0, nullable=False)
+    imo_rate_multiplier = Column(Numeric(20, 8), default=Decimal("2"), nullable=False)
     effective_date = Column(Date, nullable=False, index=True)
     # D18 Free days contract/tariff semantics (nullable for legacy rows -> UNDETERMINED)
     free_days_start_trigger = Column(String(40), nullable=True)
@@ -157,7 +158,7 @@ class DemurragePolicy(Base):
     port_storage_free_days = Column(Integer, default=5, nullable=False)
     
     currency = Column(String(10), default="USD", nullable=False)
-    port_storage_daily_rate_egp = Column(Float, default=250.0, nullable=False)
+    port_storage_daily_rate_egp = Column(Numeric(20, 8), default=Decimal("250"), nullable=False)
 
     # Tiered rate structures (list of {from_day, to_day, rate_per_day})
     demurrage_tiers = Column(JSON, default=lambda: [
@@ -230,13 +231,13 @@ class DemurrageTracking(Base):
     containers = Column(JSON, default=list, nullable=False)
     ancillary_fees = Column(JSON, default=list, nullable=False)  # [{fee_type, description, amount_usd, date, notes}]
     
-    total_demurrage_fx = Column(Float, default=0.0, nullable=False)
-    total_detention_fx = Column(Float, default=0.0, nullable=False)
-    total_storage_egp = Column(Float, default=0.0, nullable=False)
+    total_demurrage_fx = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    total_detention_fx = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    total_storage_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     
     currency = Column(String(10), default="USD", nullable=False)
-    exchange_rate = Column(Float, nullable=False)  # always set by the service (request value or bank rate)
-    total_cost_egp = Column(Float, default=0.0, nullable=False)
+    exchange_rate = Column(Numeric(20, 8), nullable=False)  # always set by the service (request value or bank rate)
+    total_cost_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     status = Column(String(50), default="Free Time Active", index=True)  # Free Time Active, Warning, Demurrage Incurred, Detention Incurred, Closed, Pushed to Settlement
     is_pushed_to_settlement = Column(Boolean, default=False, index=True)

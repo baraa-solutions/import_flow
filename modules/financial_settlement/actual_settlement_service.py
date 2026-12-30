@@ -10,6 +10,12 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 WHT_RATE_NOT_CONFIGURED = "WHT_RATE_NOT_CONFIGURED"
 
+from modules.common.decimal_money import (
+    MONEY_QUANTUM,
+    ZERO as _DEC_ZERO,
+    allocate_remainder_to_last,
+    to_decimal,
+)
 from .model import LandedCostSettlementRecord
 from .schemas import (
     FinancialSettlementCreate,
@@ -926,36 +932,26 @@ def _is_goods_invoice(inv: AggregatedInvoiceItemSchema) -> bool:
 
 
 def scale_item_fobs_to_header(items: List[Dict[str, Any]], target_fob_egp: float) -> None:
-    """Scale item fob_total_egp so they sum exactly to target_fob_egp using largest remainder (ACC2-T06).
-    Distributes cents with largest remainder so the rounded item FOB sum equals the rounded header.
-    fob_unit = fob_total / qty (unrounded internally).
+    """Scale item fob_total_egp so they sum exactly to target_fob_egp using pure Decimal
+    and remainder-to-last-eligible-positive policy (M4 owner directive, replaces float+math.floor).
+    fob_unit = fob_total / qty (unrounded internally in Decimal).
     """
     if not items:
         return
-    total_fob = sum(float(i.get("fob_total_egp", 0.0) or 0.0) for i in items)
-    if total_fob <= 0:
+    fobs = [to_decimal(i.get("fob_total_egp", 0)) for i in items]
+    total_fob = sum(fobs, _DEC_ZERO)
+    if total_fob <= _DEC_ZERO:
         return
-    target_cents = int(round(target_fob_egp * 100))
-    allocations = []
-    for idx, item in enumerate(items):
-        fob = float(item.get("fob_total_egp", 0.0) or 0.0)
-        share_cents = (fob / total_fob) * target_cents
-        base_cents = int(math.floor(share_cents))
-        rem = share_cents - base_cents
-        allocations.append({"idx": idx, "base": base_cents, "rem": rem})
+    target_dec = to_decimal(target_fob_egp)
+    raw_shares = [(fob / total_fob) * target_dec for fob in fobs]
+    allocated = allocate_remainder_to_last(raw_shares, target_dec, quantum=MONEY_QUANTUM)
 
-    deficit = target_cents - sum(a["base"] for a in allocations)
-    allocations.sort(key=lambda a: (-a["rem"], a["idx"]))
-    for i in range(deficit):
-        allocations[i]["base"] += 1
-
-    allocations.sort(key=lambda a: a["idx"])
     for idx, item in enumerate(items):
-        cents = allocations[idx]["base"]
-        item_fob = round(cents / 100.0, 2)
-        qty = float(item.get("qty", 1.0) or 1.0)
+        item_fob_dec = allocated[idx]
+        qty_dec = to_decimal(item.get("qty", 1) or 1)
+        item_fob = float(item_fob_dec)
         item["fob_total_egp"] = item_fob
-        item["fob_unit_egp"] = (item_fob / qty) if qty > 0 else item_fob
+        item["fob_unit_egp"] = float(item_fob_dec / qty_dec) if qty_dec > _DEC_ZERO else item_fob
 
 
 def calculate_actual_landed_cost_service(

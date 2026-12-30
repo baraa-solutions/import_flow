@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 import modules.financial_approval.repository as repo
 from modules.auth.permissions import is_admin_user
+from modules.common.decimal_money import q_money, to_decimal
 from modules.common.errors import best_effort
 from modules.common.system_messages import msg, render_en
 from modules.common.validators import not_found, not_null_columns, require_active
@@ -325,8 +326,8 @@ def _budget_egp_amounts(
     Freight converts with invoice_rate when same currency, 1.0 for EGP, or its own commercial rate."""
     from modules.common.enum_codes import normalize_currency
 
-    inv_egp = (invoice_foreign or 0.0) * invoice_rate
-    if (freight_foreign or 0.0) <= 0:
+    inv_egp = float(q_money(to_decimal(invoice_foreign) * to_decimal(invoice_rate)))
+    if to_decimal(freight_foreign) <= 0:
         return (inv_egp, 0.0)
 
     inv_c_norm = normalize_currency(invoice_currency) if invoice_currency else None
@@ -339,7 +340,7 @@ def _budget_egp_amounts(
     else:
         freight_rate = _require_rate(db, freight_currency)
 
-    frt_egp = (freight_foreign or 0.0) * freight_rate
+    frt_egp = float(q_money(to_decimal(freight_foreign) * to_decimal(freight_rate)))
     return (inv_egp, frt_egp)
 
 
@@ -1201,7 +1202,7 @@ def clone_payment_request_service(
             advance_percentage=cloned_adv_pct,
             currency_code=orig.currency_code,
             exchange_rate=rate,
-            requested_amount_egp=round(amount * rate, 2),
+            requested_amount_egp=q_money(to_decimal(amount) * to_decimal(rate)),
             request_date=date.today(),
             due_date=date.today() + timedelta(days=12),
             status=PAYMENT_DRAFT,

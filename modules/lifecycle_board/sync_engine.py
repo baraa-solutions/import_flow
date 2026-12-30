@@ -828,7 +828,7 @@ class LifecycleAutoSyncEngine:
             ) or (_to_dt(getattr(clearance, "nafeza_claim_date", None)) if clearance else None) or running_planned_date
             details = {
                 "claim_no": getattr(clearance, "nafeza_claim_number", None) if clearance else None,
-                "duty_paid_amount": getattr(clearance, "duty_paid_amount", 0.0) if clearance else 0.0,
+                "duty_paid_amount": float(getattr(clearance, "duty_paid_amount", 0.0) or 0.0) if clearance else 0.0,
                 "sadad_no": getattr(clearance, "sadad_number", None) if clearance else None,
                 "receipt_no": getattr(clearance, "bank_receipt_no", None) if clearance else None,
                 "payment_status": getattr(clearance, "payment_status", "Unpaid") if clearance else "Unpaid",
@@ -861,7 +861,7 @@ class LifecycleAutoSyncEngine:
         elif stage_code == "STEP_20":
             details = {
                 "settlement_code": getattr(settlement, "settlement_code", None) if settlement else None,
-                "final_landed_cost": getattr(settlement, "total_landed_cost_egp", 0.0) if settlement else 0.0,
+                "final_landed_cost": float(getattr(settlement, "total_landed_cost_egp", 0.0) or 0.0) if settlement else 0.0,
             }
             if settlement and getattr(settlement, "status", None) in ("Approved", "Closed"):
                 status_val = "COMPLETED"

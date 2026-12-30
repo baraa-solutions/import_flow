@@ -33,6 +33,7 @@ from modules.financial_settlement.model import (
 WHT_RATE_NOT_CONFIGURED = "WHT_RATE_NOT_CONFIGURED"
 
 from modules.common import enum_codes
+from modules.common.decimal_money import q_money, to_decimal
 from modules.common.incoterm_freight_rules import (
     EXPORTER_PAYS_FREIGHT,
     is_insurance_included,
@@ -583,10 +584,18 @@ def aggregate_clearance_invoices(
             inv_ccy = raw_ccy or "EGP"
             if inv_ccy == "EGP":
                 reported_rate = stored_rate or 1.0
-                amt = round(float(cl_inv.amount_egp), 2) if cl_inv.amount_egp else round(float((cl_inv.amount_fx or 0.0) * reported_rate), 2)
+                amt = (
+                    float(q_money(cl_inv.amount_egp))
+                    if cl_inv.amount_egp
+                    else float(q_money(to_decimal(cl_inv.amount_fx) * to_decimal(reported_rate)))
+                )
             elif stored_rate > 0 and stored_rate != 1.0:
                 reported_rate = stored_rate
-                amt = round(float(cl_inv.amount_egp), 2) if cl_inv.amount_egp else round(float((cl_inv.amount_fx or 0.0) * stored_rate), 2)
+                amt = (
+                    float(q_money(cl_inv.amount_egp))
+                    if cl_inv.amount_egp
+                    else float(q_money(to_decimal(cl_inv.amount_fx) * to_decimal(stored_rate)))
+                )
             else:
                 # Undocumented 1.0 or missing rate on a foreign clearance invoice: never trust stored amount_egp blindly.
                 resolved = _resolve_rate(
@@ -597,7 +606,7 @@ def aggregate_clearance_invoices(
                     reported_rate, amt, unpriced = None, None, True
                 else:
                     reported_rate = resolved
-                    amt = round(float((cl_inv.amount_fx or 0.0) * resolved), 2)
+                    amt = float(q_money(to_decimal(cl_inv.amount_fx) * to_decimal(resolved)))
 
         is_p = (cl_inv.payment_status or "").lower() in ("paid", "مسدد")
         is_part = "part" in (cl_inv.payment_status or "").lower()

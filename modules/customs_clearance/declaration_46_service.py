@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 logger = logging.getLogger(__name__)
 
 from modules.common import enum_codes
+from modules.common.decimal_money import q_money, to_decimal
 from modules.common.file_tracking import set_file_tracking
 from modules.common.system_messages import msg
 from modules.import_files.model import ImportFile
@@ -83,19 +84,19 @@ def apply_declaration_46_valuation_fields(
 ) -> None:
     """EPIC-CUST-VAL: Customs Valuation Uplift & Commercial vs Assessed CIF for Form 46."""
     if payload.commercial_cif_base_amount is not None:
-        record.commercial_cif_base_amount = float(payload.commercial_cif_base_amount)
+        record.commercial_cif_base_amount = q_money(payload.commercial_cif_base_amount)
     if payload.customs_assessed_cif_egp is not None:
-        record.customs_assessed_cif_egp = float(payload.customs_assessed_cif_egp)
-        record.cif_base_amount = float(payload.customs_assessed_cif_egp)
+        record.customs_assessed_cif_egp = q_money(payload.customs_assessed_cif_egp)
+        record.cif_base_amount = q_money(payload.customs_assessed_cif_egp)
     if payload.customs_assessed_cif_usd is not None:
-        record.customs_assessed_cif_usd = float(payload.customs_assessed_cif_usd)
+        record.customs_assessed_cif_usd = q_money(payload.customs_assessed_cif_usd)
     if payload.is_valuation_uplifted is not None:
         record.is_valuation_uplifted = bool(payload.is_valuation_uplifted)
     if payload.valuation_uplift_amount_egp is not None:
-        record.valuation_uplift_amount_egp = float(payload.valuation_uplift_amount_egp)
-    elif (record.customs_assessed_cif_egp or 0.0) > (record.commercial_cif_base_amount or 0.0) > 0.0:
-        record.valuation_uplift_amount_egp = round(
-            (record.customs_assessed_cif_egp or 0.0) - (record.commercial_cif_base_amount or 0.0), 2
+        record.valuation_uplift_amount_egp = q_money(payload.valuation_uplift_amount_egp)
+    elif to_decimal(record.customs_assessed_cif_egp) > to_decimal(record.commercial_cif_base_amount) > 0:
+        record.valuation_uplift_amount_egp = q_money(
+            to_decimal(record.customs_assessed_cif_egp) - to_decimal(record.commercial_cif_base_amount)
         )
         record.is_valuation_uplifted = True
     if payload.valuation_uplift_reason is not None:

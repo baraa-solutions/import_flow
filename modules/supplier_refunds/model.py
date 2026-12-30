@@ -3,9 +3,10 @@ Supplier Refund Model (W1.1 / G-09): overpayment due back from the supplier on t
 """
 
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database.database import Base
@@ -49,7 +50,7 @@ class SupplierRefund(Base):
     )
     bank_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
 
-    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False)
     currency: Mapped[str] = mapped_column(String(10), nullable=False)
     due_date: Mapped[date] = mapped_column(Date, nullable=False, default=date.today)
 
@@ -57,7 +58,7 @@ class SupplierRefund(Base):
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="DUE", index=True)
     requested_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     requested_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    received_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    received_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
     received_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     closed_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

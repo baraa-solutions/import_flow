@@ -11,7 +11,7 @@ Validates the written amount in words against the numeric invoice total:
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, Optional, Union
 
 from modules.common.amount_words import parse_amount_words
@@ -47,13 +47,13 @@ def check_amount_words(
 
     try:
         clean_numeric_str = str(numeric_total).replace(",", "").strip()
-        expected_val = Decimal(clean_numeric_str).quantize(Decimal("0.01"))
+        expected_val = Decimal(clean_numeric_str).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except Exception:
         return None
 
     parsed_val = parse_amount_words(text)
     try:
-        parsed_val = parsed_val.quantize(Decimal("0.01"))
+        parsed_val = parsed_val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except Exception:
         pass
 

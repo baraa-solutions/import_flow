@@ -460,12 +460,12 @@ def test_engine_3_equal_split_exact_sum(amount):
     res = calculate_landed_cost_engine(expenses, items, incoterm="FOB")
     rounded_sum = sum(_d2(i["total_landed_cost_egp"]) for i in res["item_landed_costs"])
     assert rounded_sum == _d2(res["total_landed_cost_egp"])
-    # Deterministic tie-break: first item receives the extra +0.01 cent
+    # M4 owner directive (remainder-to-last eligible positive item): last item receives the extra +0.01 cent
     totals = [_d2(i["total_landed_cost_egp"]) for i in res["item_landed_costs"]]
     if amount == 100.00:
-        assert totals == [Decimal("133.34"), Decimal("133.33"), Decimal("133.33")]
+        assert totals == [Decimal("133.33"), Decimal("133.33"), Decimal("133.34")]
     else:
-        assert totals == [Decimal("103.34"), Decimal("103.33"), Decimal("103.33")]
+        assert totals == [Decimal("103.33"), Decimal("103.33"), Decimal("103.34")]
 
 
 def test_engine_negative_adjustment_exact_sum_and_non_negative_unit_cost():
@@ -513,10 +513,10 @@ def test_redistribute_deficit_never_pushes_zero_negative():
     out_zero = _redistribute_cents_largest_remainder([0.02, 0.02, 0.0], 0.0)
     assert out_zero == [0.0, 0.0, 0.0]
 
-    # Case where remaining=3 across [1.00, 0.02, 0.0] drains 0.02 safely without going negative
-    # Pass 1: [0.99, 0.01, 0.0], rem=1; Pass 2 tie-break by smaller index: [0.98, 0.01, 0.0]
+    # Case where remaining=3 across [1.00, 0.02, 0.0] drains 0.02 safely without going negative (M4 remainder-to-last):
+    # Zero item stays 0.0, last eligible positive item (index 1) yields 0.02 -> 0.0, index 0 yields remaining 0.01 -> 0.99.
     out_band = _redistribute_cents_largest_remainder([1.00, 0.02, 0.0], 0.99)
-    assert out_band == [0.98, 0.01, 0.0]
+    assert out_band == [0.99, 0.0, 0.0]
     assert sum(_d2(v) for v in out_band) == Decimal("0.99")
     assert all(v >= 0.0 for v in out_band)
 
@@ -543,20 +543,23 @@ def test_redistribute_decimal_exact_tie_break():
         _redistribute_cents_largest_remainder,
     )
 
-    # Exact .xx5 tie between 185.185 and 555.555 -> index 0 wins deterministically
+    # M4 owner directive: pure Decimal ROUND_FLOOR + remainder assigned to the last eligible positive item.
     out = _redistribute_cents_largest_remainder([185.185, 555.555], 740.75)
-    assert out == [185.19, 555.56]
+    assert out == [185.18, 555.57]
+    assert sum(_d2(v) for v in out) == Decimal("740.75")
 
-    # Exact 1-cent tie: binary float 555.555*100 has remainder 0.4999999999927 < 0.5,
-    # which would wrongly flip the winner to index 1 without Decimal arithmetic.
+    # Exact 1-cent remainder goes to the last eligible positive item deterministically regardless of order.
     out_tie = _redistribute_cents_largest_remainder([185.185, 555.555], 740.74)
-    assert out_tie == [185.19, 555.55]
+    assert out_tie == [185.18, 555.56]
+    assert sum(_d2(v) for v in out_tie) == Decimal("740.74")
     out_tie_rev = _redistribute_cents_largest_remainder([555.555, 185.185], 740.74)
-    assert out_tie_rev == [555.56, 185.18]
+    assert out_tie_rev == [555.55, 185.19]
+    assert sum(_d2(v) for v in out_tie_rev) == Decimal("740.74")
 
-    # Negative remainder tie: smaller index breaks tie
+    # Remainder across three positive sub-cent shares goes to the last eligible positive item.
     out_three = _redistribute_cents_largest_remainder([0.005, 0.005, 0.005], 0.01)
-    assert out_three == [0.01, 0.0, 0.0]
+    assert out_three == [0.0, 0.0, 0.01]
+    assert sum(_d2(v) for v in out_three) == Decimal("0.01")
 
 
 def test_clo02_structural_fob_mismatch_not_masked(env):

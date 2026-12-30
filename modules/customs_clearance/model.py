@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     CheckConstraint,
     Column,
@@ -77,31 +78,31 @@ class CustomsClearanceRecord(Base):
     inspection_notes = Column(Text, nullable=True)
 
     # BP-030 & CL-02 Duty Payment Breakdown & Nafeza Assessment
-    cif_base_amount = Column(Float, default=0.0)
+    cif_base_amount = Column(Numeric(20, 6), default=Decimal("0"))
     # EPIC-CUST-VAL: Customs Valuation Uplift & Commercial vs Assessed Customs CIF
-    commercial_cif_base_amount = Column(Float, default=0.0, nullable=True)
-    customs_assessed_cif_egp = Column(Float, default=0.0, nullable=True)
-    customs_assessed_cif_usd = Column(Float, default=0.0, nullable=True)
+    commercial_cif_base_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=True)
+    customs_assessed_cif_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=True)
+    customs_assessed_cif_usd = Column(Numeric(20, 6), default=Decimal("0"), nullable=True)
     is_valuation_uplifted = Column(Boolean, default=False, nullable=False)
-    valuation_uplift_amount_egp = Column(Float, default=0.0, nullable=True)
+    valuation_uplift_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=True)
     valuation_uplift_reason = Column(Text, nullable=True)
-    customs_exchange_rate = Column(Float, nullable=True)
-    import_duty_amount = Column(Float, default=0.0)
-    vat_amount = Column(Float, default=0.0)
-    schedule_tax_amount = Column(Float, default=0.0)
-    development_fee_amount = Column(Float, default=0.0)
-    customs_service_fees = Column(Float, default=0.0)
-    wht_amount = Column(Float, default=0.0)
-    lab_service_fees = Column(Float, default=0.0)
-    total_duty_payable = Column(Float, default=0.0)
+    customs_exchange_rate = Column(Numeric(20, 8), nullable=True)
+    import_duty_amount = Column(Numeric(20, 6), default=Decimal("0"))
+    vat_amount = Column(Numeric(20, 6), default=Decimal("0"))
+    schedule_tax_amount = Column(Numeric(20, 6), default=Decimal("0"))
+    development_fee_amount = Column(Numeric(20, 6), default=Decimal("0"))
+    customs_service_fees = Column(Numeric(20, 6), default=Decimal("0"))
+    wht_amount = Column(Numeric(20, 6), default=Decimal("0"))
+    lab_service_fees = Column(Numeric(20, 6), default=Decimal("0"))
+    total_duty_payable = Column(Numeric(20, 6), default=Decimal("0"))
 
     # Variance & Final Customs Duty Ledger for Landed Cost
-    estimated_duty_total = Column(Float, default=0.0)
-    actual_duty_total = Column(Float, default=0.0)
+    estimated_duty_total = Column(Numeric(20, 6), default=Decimal("0"))
+    actual_duty_total = Column(Numeric(20, 6), default=Decimal("0"))
     # Backend-controlled duty value source: NAFEZA_ACTUAL | ENGINE_ESTIMATE | LOCAL_ESTIMATE
     actual_duty_source = Column(String(32), nullable=True)
-    duty_variance_amount = Column(Float, default=0.0)
-    duty_variance_percentage = Column(Float, default=0.0)
+    duty_variance_amount = Column(Numeric(20, 6), default=Decimal("0"))
+    duty_variance_percentage = Column(Numeric(20, 8), default=Decimal("0"))
     duty_variance_reason = Column(Text, nullable=True)
     nafeza_claim_number = Column(String(100), nullable=True, index=True)
     nafeza_claim_date = Column(DateTime, nullable=True)
@@ -109,16 +110,16 @@ class CustomsClearanceRecord(Base):
     nafeza_assessment_json = Column(JSON, default=dict, nullable=True)
 
     # Revised Estimate (التقدير المحدّث للرسوم الجمركية قبل/عند قيد الإقرار 46)
-    revised_exchange_rate = Column(Float, nullable=True)
-    revised_freight_egp = Column(Float, nullable=True)
-    revised_insurance_egp = Column(Float, nullable=True)
-    revised_unloading_egp = Column(Float, nullable=True)
-    revised_duty_rate = Column(Float, nullable=True)
-    revised_extra_fees_egp = Column(Float, nullable=True)
-    revised_cif_egp = Column(Float, nullable=True)
-    revised_import_duty_egp = Column(Float, nullable=True)
-    revised_vat_egp = Column(Float, nullable=True)
-    revised_total_duties_egp = Column(Float, nullable=True)
+    revised_exchange_rate = Column(Numeric(20, 8), nullable=True)
+    revised_freight_egp = Column(Numeric(20, 6), nullable=True)
+    revised_insurance_egp = Column(Numeric(20, 6), nullable=True)
+    revised_unloading_egp = Column(Numeric(20, 6), nullable=True)
+    revised_duty_rate = Column(Numeric(20, 8), nullable=True)
+    revised_extra_fees_egp = Column(Numeric(20, 6), nullable=True)
+    revised_cif_egp = Column(Numeric(20, 6), nullable=True)
+    revised_import_duty_egp = Column(Numeric(20, 6), nullable=True)
+    revised_vat_egp = Column(Numeric(20, 6), nullable=True)
+    revised_total_duties_egp = Column(Numeric(20, 6), nullable=True)
     revised_has_exemption = Column(Boolean, nullable=True)
     revised_estimate_date = Column(DateTime, nullable=True)
     revised_estimate_by = Column(String(100), nullable=True)
@@ -132,7 +133,7 @@ class CustomsClearanceRecord(Base):
     free_days_allowed = Column(Integer, default=14)
     shipping_agent_id = Column(Integer, ForeignKey("external_service_providers.provider_id"), nullable=True)
     shipping_agent_name = Column(String(255), nullable=True)
-    delivery_order_fees = Column(Float, default=0.0)
+    delivery_order_fees = Column(Numeric(20, 6), default=Decimal("0"))
     delivery_order_currency = Column(String(10), default="EGP")
     delivery_order_payment_ref = Column(String(100), nullable=True)
     delivery_order_paid_at = Column(DateTime, nullable=True)
@@ -150,7 +151,7 @@ class CustomsClearanceRecord(Base):
     payment_notes = Column(Text, nullable=True)
     sadad_number = Column(String(100), nullable=True, index=True)
     payment_method = Column(String(50), default="SADAD_EFINANCE", nullable=True)  # PAYMENT_METHOD code
-    duty_paid_amount = Column(Float, default=0.0)
+    duty_paid_amount = Column(Numeric(20, 6), default=Decimal("0"))
     receipt_file_url = Column(String(500), nullable=True)
 
     # BP-032 & CL-04 Complete Customs Release (إذن الإفراج النهائي)
@@ -160,7 +161,7 @@ class CustomsClearanceRecord(Base):
     release_type = Column(String(100), default="FINAL_GREEN", nullable=True)  # RELEASE_TYPE code
     release_document_url = Column(String(500), nullable=True)
     gate_pass_number = Column(String(100), nullable=True)
-    demurrage_storage_fees = Column(Float, default=0.0)
+    demurrage_storage_fees = Column(Numeric(20, 6), default=Decimal("0"))
     dispatch_authorized = Column(Boolean, default=False)
     dispatch_date = Column(DateTime, nullable=True)
     transport_instructions = Column(Text, nullable=True)
@@ -175,9 +176,9 @@ class CustomsClearanceRecord(Base):
     quarantine_lifted_by = Column(String(100), nullable=True)
 
     # CL-05: Clearance Fees & Port Invoices Aggregates
-    total_clearance_expenses_egp = Column(Float, default=0.0)
-    total_port_expenses_egp = Column(Float, default=0.0)
-    total_handling_expenses_egp = Column(Float, default=0.0)
+    total_clearance_expenses_egp = Column(Numeric(20, 6), default=Decimal("0"))
+    total_port_expenses_egp = Column(Numeric(20, 6), default=Decimal("0"))
+    total_handling_expenses_egp = Column(Numeric(20, 6), default=Decimal("0"))
     clearance_invoices_count = Column(Integer, default=0)
 
     # Batch 4B: Declaration immutability lock & final Nafeza claim exemption resolution
@@ -234,15 +235,15 @@ class ClearanceExpenseInvoice(Base):
 
     expense_category = Column(String(100), nullable=False)
     currency = Column(String(10), default="EGP", nullable=False)
-    amount_fx = Column(Float, default=0.0)
-    exchange_rate = Column(Float, default=1.0)
-    amount_egp = Column(Float, nullable=False, default=0.0)
+    amount_fx = Column(Numeric(20, 6), default=Decimal("0"))
+    exchange_rate = Column(Numeric(20, 8), default=Decimal("1"))
+    amount_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
 
     vat_included = Column(Boolean, default=False)
-    vat_amount = Column(Float, default=0.0)
+    vat_amount = Column(Numeric(20, 6), default=Decimal("0"))
     wht_deducted = Column(Boolean, default=False)
-    wht_amount = Column(Float, default=0.0)
-    net_payable_egp = Column(Float, nullable=False, default=0.0)
+    wht_amount = Column(Numeric(20, 6), default=Decimal("0"))
+    net_payable_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
 
     payment_status = Column(String(50), default="Unpaid") # Unpaid, Partially Paid, Paid
     payment_ref = Column(String(100), nullable=True)
