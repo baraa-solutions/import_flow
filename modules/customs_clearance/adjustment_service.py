@@ -19,7 +19,7 @@ Every approval/reject endpoint enforces 403 BEFORE 404.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Iterable, List, Optional
 
 from fastapi import status
@@ -311,7 +311,7 @@ def create_adjustment(
         customs_clearance_id=record.customs_clearance_id,
         import_file_id=record.import_file_id,
         adjustment_type=adj_type,
-        amount_delta_egp=Decimal(str(payload.amount_delta_egp)).quantize(Decimal("0.01")),
+        amount_delta_egp=Decimal(str(payload.amount_delta_egp)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
         reason=reason,
         supporting_document_ref=(payload.supporting_document_ref or "").strip() or None,
         created_by=actor_name,

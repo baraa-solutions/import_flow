@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 import modules.financial_approval.repository as repo
 from modules.auth.permissions import is_admin_user
+from modules.common.decimal_money import q_money, to_decimal
 from modules.common.errors import best_effort
 from modules.common.system_messages import msg, render_en
 from modules.common.validators import not_found, not_null_columns, require_active
@@ -444,7 +445,12 @@ def clone_import_budget_service(
             customs_duties_egp=cust_egp,
             clearance_inland_egp=clr_egp,
             exchange_rate=rate,
-            total_budget_egp=inv_egp + frt_egp + cust_egp + clr_egp,
+            total_budget_egp=q_money(
+                to_decimal(inv_egp)
+                + to_decimal(frt_egp)
+                + to_decimal(cust_egp)
+                + to_decimal(clr_egp)
+            ),
             budget_status=BUDGET_PENDING,
             approved_by=None,
             approved_date=None,

@@ -16,6 +16,7 @@ from .schemas import (
 )
 from modules.import_files.model import ImportFile
 from modules.common import enum_codes
+from modules.common.decimal_money import q_money, to_decimal
 from .validators import (
     JOURNAL_BALANCE_TOLERANCE_EGP,
     build_customs_local_estimate_error,
@@ -189,8 +190,8 @@ def generate_odoo_journal_entry_service(
                 uplift_ratio = min(1.0, uplift_amt / assessed_cif)
                 uplift_duty_addition = round(net_customs_in_landed * uplift_ratio, 2)
 
-    total_landed_cost = round(settlement.total_landed_cost_egp, 2)
-    inventory_debit = round(total_landed_cost - (total_vat_input if config.import_vat_recoverable else 0.0), 2)
+    total_landed_cost = float(q_money(settlement.total_landed_cost_egp))
+    inventory_debit = float(q_money(to_decimal(total_landed_cost) - (to_decimal(total_vat_input) if config.import_vat_recoverable else to_decimal(0))))
     if uplift_duty_addition > 0 and inventory_debit > uplift_duty_addition:
         base_inventory_debit = round(inventory_debit - uplift_duty_addition, 2)
         lines.append(
@@ -253,7 +254,7 @@ def generate_odoo_journal_entry_service(
 
     # 2. CREDIT: Foreign Supplier Payable (Commercial Invoice / FOB Value) - Account 401
     # Strictly recorded at actual commercial invoice value without any valuation uplift distortion
-    total_fob_egp = round(settlement.total_fob_egp, 2)
+    total_fob_egp = float(q_money(settlement.total_fob_egp))
     if total_fob_egp > 0:
         lines.append(
             OdooJournalLineItem(

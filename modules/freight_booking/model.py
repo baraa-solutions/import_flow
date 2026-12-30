@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, String, Text, JSON, text
+from decimal import Decimal
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, JSON, text
 from sqlalchemy.orm import relationship
 
 from database.database import Base
@@ -39,7 +40,7 @@ class ShipmentBooking(Base):
     airline_code = Column(String(50), nullable=True)
     airport_terminal_name = Column(String(150), nullable=True)
     cfs_terminal_name = Column(String(150), nullable=True)
-    stripping_fees_egp = Column(Float, nullable=True, default=0.0)
+    stripping_fees_egp = Column(Numeric(20, 6), nullable=True, default=Decimal("0"))
     chargeable_weight_kg = Column(Float, nullable=True, default=0.0)
 
     # Multi-Leg Transshipment Routing
@@ -104,10 +105,10 @@ class ShipmentBooking(Base):
     quotation_details_data = Column(JSON, nullable=True, default=dict)
 
     # Financials & Status
-    total_freight_cost_usd = Column(Float, nullable=False, default=0.0)
-    original_freight_cost_usd = Column(Float, nullable=False, default=0.0)
-    cost_savings_usd = Column(Float, nullable=False, default=0.0)
-    cost_variance_usd = Column(Float, nullable=False, default=0.0)
+    total_freight_cost_usd = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    original_freight_cost_usd = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    cost_savings_usd = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    cost_variance_usd = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     savings_notes = Column(String(255), nullable=True)
     status = Column(String(50), nullable=False, default="Draft")  # Draft, Booking Requested, Confirmed, Amended, Cancelled, Sailed
     owner = Column(String(100), nullable=False, default="system")

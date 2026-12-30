@@ -3,9 +3,10 @@ Financial & Management Approval Models (Phase 2 - BP-012 & BP-013)
 """
 
 from datetime import datetime, date, timezone
+from decimal import Decimal
 from typing import Optional
 import sqlalchemy as sa
-from sqlalchemy import String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text
+from sqlalchemy import String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Numeric, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database.database import Base
 
@@ -57,11 +58,11 @@ class PaymentRequestSession(Base):
     )
 
     # Financial Breakdown & Conversion
-    requested_amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    advance_percentage: Mapped[float] = mapped_column(Float, nullable=True)
+    requested_amount: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    advance_percentage: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 8), nullable=True)
     currency_code: Mapped[str] = mapped_column(String(10), default="USD", nullable=False)
-    exchange_rate: Mapped[float] = mapped_column(Float, nullable=False)
-    requested_amount_egp: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    exchange_rate: Mapped[Decimal] = mapped_column(Numeric(20, 8), nullable=False)
+    requested_amount_egp: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     due_date: Mapped[date] = mapped_column(Date, nullable=False)
     request_date: Mapped[date] = mapped_column(Date, default=date.today, nullable=False)
@@ -81,9 +82,9 @@ class PaymentRequestSession(Base):
     # Verification & Confirmation & SWIFT Reconciliation
     swift_reference_no: Mapped[str] = mapped_column(String(100), nullable=True)
     swift_receipt_date: Mapped[date] = mapped_column(Date, nullable=True)
-    swift_transferred_amount: Mapped[float] = mapped_column(Float, nullable=True)
+    swift_transferred_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
     swift_transferred_currency: Mapped[str] = mapped_column(String(10), nullable=True)
-    swift_variance_amount: Mapped[float] = mapped_column(Float, nullable=True, default=0.0)
+    swift_variance_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True, default=Decimal("0"))
     swift_variance_status: Mapped[str] = mapped_column(String(50), nullable=True, default="Pending") # 'Matched', 'Deficit', 'Surplus', 'Pending'
     swift_processing_days: Mapped[int] = mapped_column(Integer, nullable=True)
     swift_reconciliation_notes: Mapped[str] = mapped_column(Text, nullable=True)
@@ -97,17 +98,17 @@ class PaymentRequestSession(Base):
     charge_bearer_needs_review: Mapped[Optional[bool]] = mapped_column(
         Boolean, nullable=True, default=False, server_default=sa.text("0")
     )
-    gross_transferred_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    our_bank_commission_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    gross_transferred_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
+    our_bank_commission_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
     our_bank_commission_currency: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
-    our_bank_commission_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    supplier_deducted_fee_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    net_received_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    our_bank_commission_egp: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
+    supplier_deducted_fee_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
+    net_received_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
     variance_reason_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     variance_reason_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # Realised Payment in EGP (ACC2-T07)
-    paid_amount_egp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    paid_exchange_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    paid_amount_egp: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
+    paid_exchange_rate: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 8), nullable=True)
     # D21: Third-party payment & intermediary bank/party details
     is_third_party_payment: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=sa.text("0")
@@ -237,16 +238,16 @@ class ImportBudgetApproval(Base):
     )
 
     # Financial Components (EGP & Multi-Currency)
-    invoice_amount_egp: Mapped[Optional[float]] = mapped_column(Float, default=0.0, nullable=True)
-    invoice_amount_foreign: Mapped[Optional[float]] = mapped_column(Float, default=0.0, nullable=True)
+    invoice_amount_egp: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=True)
+    invoice_amount_foreign: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=True)
     invoice_currency: Mapped[Optional[str]] = mapped_column(String(10), default="USD", nullable=True)
-    freight_cost_egp: Mapped[Optional[float]] = mapped_column(Float, default=0.0, nullable=True)
-    freight_cost_foreign: Mapped[Optional[float]] = mapped_column(Float, default=0.0, nullable=True)
+    freight_cost_egp: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=True)
+    freight_cost_foreign: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=True)
     freight_currency: Mapped[Optional[str]] = mapped_column(String(10), default="USD", nullable=True)
-    customs_duties_egp: Mapped[Optional[float]] = mapped_column(Float, default=0.0, nullable=True)
-    clearance_inland_egp: Mapped[Optional[float]] = mapped_column(Float, default=0.0, nullable=True)
-    exchange_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    total_budget_egp: Mapped[Optional[float]] = mapped_column(Float, default=0.0, nullable=True)
+    customs_duties_egp: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=True)
+    clearance_inland_egp: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=True)
+    exchange_rate: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 8), nullable=True)
+    total_budget_egp: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=True)
 
     # Budget Status: 'Draft', 'Pending Review', 'Needs Revalidation', 'Budget Approved', 'Superseded', 'Budget Exceeded', 'Rejected'
     budget_status: Mapped[str] = mapped_column(
@@ -308,11 +309,11 @@ class BudgetVarianceLog(Base):
     import_file_id: Mapped[int] = mapped_column(Integer, ForeignKey("import_files.import_file_id"), nullable=False, index=True)
 
     field_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    old_value: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    new_value: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    variance_amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    variance_percentage: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    threshold_percentage: Mapped[float] = mapped_column(Float, nullable=False, default=5.0)
+    old_value: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    new_value: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    variance_amount: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    variance_percentage: Mapped[Decimal] = mapped_column(Numeric(20, 8), nullable=False, default=Decimal("0"))
+    threshold_percentage: Mapped[Decimal] = mapped_column(Numeric(20, 8), nullable=False, default=Decimal("5"))
     is_hard_block: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     detected_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

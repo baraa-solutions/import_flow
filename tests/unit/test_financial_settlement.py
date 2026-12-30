@@ -155,7 +155,7 @@ class TestFinancialSettlementModule(unittest.TestCase):
         self.assertEqual(record.total_fob_egp, 100000.0)
         self.assertEqual(record.total_expenses_egp, 10000.0)
         self.assertEqual(record.total_landed_cost_egp, 110000.0)
-        self.assertEqual(record.average_markup_factor, 1.1)
+        self.assertEqual(record.average_markup_factor, Decimal("1.1"))
 
     def test_soft_delete_and_restore(self):
         schema = FinancialSettlementCreate(import_file_id=self.import_file_id)
@@ -2220,7 +2220,7 @@ class TestFinancialSettlementModule(unittest.TestCase):
             )
 
     def test_acc2_t06_scale_item_fobs_largest_remainder(self):
-        """ACC2-T06: Two items 1/3 - 2/3 of 100,000.01 -> 33,333.34 + 66,666.67 = 100,000.01."""
+        """M4 remainder-to-last: Two items 1/3 - 2/3 of 100,000.01 -> 33,333.33 + 66,666.68 = 100,000.01."""
         from modules.financial_settlement.service import scale_item_fobs_to_header
 
         items = [
@@ -2228,8 +2228,8 @@ class TestFinancialSettlementModule(unittest.TestCase):
             {"qty": 20.0, "fob_total_egp": 200.0},
         ]
         scale_item_fobs_to_header(items, 100000.01)
-        self.assertEqual(items[0]["fob_total_egp"], 33333.34)
-        self.assertEqual(items[1]["fob_total_egp"], 66666.67)
+        self.assertEqual(items[0]["fob_total_egp"], 33333.33)
+        self.assertEqual(items[1]["fob_total_egp"], 66666.68)
         self.assertEqual(round(items[0]["fob_total_egp"] + items[1]["fob_total_egp"], 2), 100000.01)
 
     def test_acc2_t06_invoice_fob_basis_and_items_scaled(self):

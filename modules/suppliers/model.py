@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Dict, List
 
 from sqlalchemy import Boolean
@@ -14,6 +15,7 @@ from sqlalchemy import Float
 from sqlalchemy import ForeignKey
 from sqlalchemy import Index
 from sqlalchemy import Integer
+from sqlalchemy import Numeric
 from sqlalchemy import String
 from sqlalchemy import Text
 from sqlalchemy import UniqueConstraint
@@ -256,8 +258,8 @@ class Supplier(Base):
     )
 
     credit_limit = Column(
-        Float,
-        default=0.0,
+        Numeric(20, 6),
+        default=Decimal("0"),
         nullable=False
     )
 
@@ -398,10 +400,10 @@ class SupplierLedgerEntry(Base):
     entry_date = Column(Date, nullable=False)
     due_date = Column(Date, nullable=True)
     currency = Column(String(10), nullable=False)
-    amount_fx = Column(Float, CheckConstraint("amount_fx >= 0", name="amount_fx"), nullable=False)
-    exchange_rate = Column(Float, nullable=True)
-    amount_egp = Column(Float, nullable=False, default=0.0)
-    open_amount_fx = Column(Float, nullable=False, default=0.0)
+    amount_fx = Column(Numeric(20, 6), CheckConstraint("amount_fx >= 0", name="amount_fx"), nullable=False)
+    exchange_rate = Column(Numeric(20, 8), nullable=True)
+    amount_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    open_amount_fx = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     status = Column(
         String(10),
         CheckConstraint("status IN ('OPEN', 'PARTIAL', 'SETTLED', 'UNAPPLIED')", name="status"),
@@ -437,10 +439,10 @@ class SupplierCreditOverride(Base):
     context = Column(String(30), nullable=False)  # PURCHASE_ORDER
     reference = Column(String(100), nullable=True)  # e.g. the PO number
     currency = Column(String(10), nullable=False)  # the credit limit currency
-    limit_amount = Column(Float, nullable=False)
-    utilization_amount = Column(Float, nullable=False)
-    requested_amount = Column(Float, nullable=False)
-    projected_amount = Column(Float, nullable=False)
+    limit_amount = Column(Numeric(20, 6), nullable=False)
+    utilization_amount = Column(Numeric(20, 6), nullable=False)
+    requested_amount = Column(Numeric(20, 6), nullable=False)
+    projected_amount = Column(Numeric(20, 6), nullable=False)
     reason = Column(Text, nullable=False)
 
     is_active = Column(Boolean, nullable=False, default=True)

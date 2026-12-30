@@ -267,8 +267,9 @@ def test_draft_edit_keeps_stored_rates(db_session):
         ),
         current_user="tester",
     )
-    assert cert.base_rate == 0.0025
-    assert cert.war_rate == 0.0005
+    from decimal import Decimal
+    assert cert.base_rate == Decimal("0.0025")
+    assert cert.war_rate == Decimal("0.0005")
 
     # Change ICC_A parameter in DB
     from modules.common.system_parameters import SystemParameter
@@ -286,8 +287,8 @@ def test_draft_edit_keeps_stored_rates(db_session):
         current_user="tester",
     )
     # Stored base_rate must remain 0.0025, not 0.0030
-    assert updated.base_rate == 0.0025
-    assert updated.war_rate == 0.0005
+    assert updated.base_rate == Decimal("0.0025")
+    assert updated.war_rate == Decimal("0.0005")
 
 
 def test_issue_certificate_rejects_missing_insurer_422(db_session):

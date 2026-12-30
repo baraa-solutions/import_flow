@@ -1,0 +1,235 @@
+"""M4 Phase 1: Migrate 126 core financial Float columns to Numeric(20,6) / Numeric(20,8)
+
+Revision ID: f8a0b2c4d6e9
+Revises: e7f9a1b3c5d8
+Create Date: 2026-12-30
+
+Owner directive (M4-DECIMAL):
+- 101 monetary columns  -> Numeric(20, 6)
+-  25 FX/rate/pct/factor columns -> Numeric(20, 8)
+-   5 non-money columns in core-12 modules remain untouched (Float).
+- Full reversible downgrade() restores sa.Float().
+"""
+from __future__ import annotations
+
+from typing import Sequence, Union
+
+from alembic import op
+import sqlalchemy as sa
+
+
+revision: str = "f8a0b2c4d6e9"
+down_revision: Union[str, Sequence[str], None] = "e7f9a1b3c5d8"
+branch_labels: Union[str, Sequence[str], None] = None
+depends_on: Union[str, Sequence[str], None] = None
+
+MONEY_TYPE = sa.Numeric(20, 6)
+RATE_TYPE = sa.Numeric(20, 8)
+
+# (table_name, [(column_name, precision, scale), ...])
+_MIGRATED_TABLES: tuple[tuple[str, tuple[tuple[str, int, int], ...]], ...] = (
+    ("budget_variance_logs", (
+        ("old_value", 20, 6),
+        ("new_value", 20, 6),
+        ("variance_amount", 20, 6),
+        ("variance_percentage", 20, 8),
+        ("threshold_percentage", 20, 8),
+    )),
+    ("cargo_insurance_certificates", (
+        ("exchange_rate", 20, 8),
+        ("invoice_value", 20, 6),
+        ("freight_cost", 20, 6),
+        ("other_logistics_costs", 20, 6),
+        ("cif_value", 20, 6),
+        ("markup_percentage", 20, 8),
+        ("insured_value", 20, 6),
+        ("base_rate", 20, 8),
+        ("war_rate", 20, 8),
+        ("base_premium", 20, 6),
+        ("war_strikes_premium", 20, 6),
+        ("minimum_premium", 20, 6),
+        ("net_premium", 20, 6),
+        ("issuance_fee", 20, 6),
+        ("tax_rate", 20, 8),
+        ("tax_amount", 20, 6),
+        ("total_payable_premium", 20, 6),
+        ("freight_exchange_rate", 20, 8),
+        ("cif_value_egp", 20, 6),
+        ("insured_value_egp", 20, 6),
+        ("net_premium_egp", 20, 6),
+        ("stamp_duty_egp", 20, 6),
+        ("specific_tax_egp", 20, 6),
+        ("supervisory_fees_egp", 20, 6),
+        ("issuance_fee_egp", 20, 6),
+        ("total_premium_egp", 20, 6),
+        ("deemed_insurance_rate", 20, 8),
+        ("deemed_insurance_amount_egp", 20, 6),
+        ("cif_premium_rate_pct", 20, 8),
+    )),
+    ("clearance_expense_invoices", (
+        ("amount_fx", 20, 6),
+        ("exchange_rate", 20, 8),
+        ("amount_egp", 20, 6),
+        ("vat_amount", 20, 6),
+        ("wht_amount", 20, 6),
+        ("net_payable_egp", 20, 6),
+    )),
+    ("customs_clearance_records", (
+        ("cif_base_amount", 20, 6),
+        ("commercial_cif_base_amount", 20, 6),
+        ("customs_assessed_cif_egp", 20, 6),
+        ("customs_assessed_cif_usd", 20, 6),
+        ("valuation_uplift_amount_egp", 20, 6),
+        ("customs_exchange_rate", 20, 8),
+        ("import_duty_amount", 20, 6),
+        ("vat_amount", 20, 6),
+        ("schedule_tax_amount", 20, 6),
+        ("development_fee_amount", 20, 6),
+        ("customs_service_fees", 20, 6),
+        ("wht_amount", 20, 6),
+        ("lab_service_fees", 20, 6),
+        ("total_duty_payable", 20, 6),
+        ("estimated_duty_total", 20, 6),
+        ("actual_duty_total", 20, 6),
+        ("duty_variance_amount", 20, 6),
+        ("duty_variance_percentage", 20, 8),
+        ("revised_exchange_rate", 20, 8),
+        ("revised_freight_egp", 20, 6),
+        ("revised_insurance_egp", 20, 6),
+        ("revised_unloading_egp", 20, 6),
+        ("revised_duty_rate", 20, 8),
+        ("revised_extra_fees_egp", 20, 6),
+        ("revised_cif_egp", 20, 6),
+        ("revised_import_duty_egp", 20, 6),
+        ("revised_vat_egp", 20, 6),
+        ("revised_total_duties_egp", 20, 6),
+        ("delivery_order_fees", 20, 6),
+        ("duty_paid_amount", 20, 6),
+        ("demurrage_storage_fees", 20, 6),
+        ("total_clearance_expenses_egp", 20, 6),
+        ("total_port_expenses_egp", 20, 6),
+        ("total_handling_expenses_egp", 20, 6),
+    )),
+    ("demurrage_policies", (
+        ("port_storage_daily_rate_egp", 20, 8),
+    )),
+    ("demurrage_trackings", (
+        ("total_demurrage_fx", 20, 6),
+        ("total_detention_fx", 20, 6),
+        ("total_storage_egp", 20, 6),
+        ("exchange_rate", 20, 8),
+        ("total_cost_egp", 20, 6),
+    )),
+    ("financial_settlement_records", (
+        ("total_fob_egp", 20, 6),
+        ("total_expenses_egp", 20, 6),
+        ("total_landed_cost_egp", 20, 6),
+        ("average_markup_factor", 20, 8),
+    )),
+    ("import_budget_approvals", (
+        ("invoice_amount_egp", 20, 6),
+        ("invoice_amount_foreign", 20, 6),
+        ("freight_cost_egp", 20, 6),
+        ("freight_cost_foreign", 20, 6),
+        ("customs_duties_egp", 20, 6),
+        ("clearance_inland_egp", 20, 6),
+        ("exchange_rate", 20, 8),
+        ("total_budget_egp", 20, 6),
+    )),
+    ("inland_transport_bookings", (
+        ("transport_fare_egp", 20, 6),
+        ("waiting_rate_amount", 20, 8),
+        ("waiting_cost_amount", 20, 6),
+        ("waiting_cost_egp", 20, 6),
+    )),
+    ("payment_request_sessions", (
+        ("requested_amount", 20, 6),
+        ("advance_percentage", 20, 8),
+        ("exchange_rate", 20, 8),
+        ("requested_amount_egp", 20, 6),
+        ("swift_transferred_amount", 20, 6),
+        ("swift_variance_amount", 20, 6),
+        ("gross_transferred_amount", 20, 6),
+        ("our_bank_commission_amount", 20, 6),
+        ("our_bank_commission_egp", 20, 6),
+        ("supplier_deducted_fee_amount", 20, 6),
+        ("net_received_amount", 20, 6),
+        ("paid_amount_egp", 20, 6),
+        ("paid_exchange_rate", 20, 8),
+    )),
+    ("shipment_bookings", (
+        ("stripping_fees_egp", 20, 6),
+        ("total_freight_cost_usd", 20, 6),
+        ("original_freight_cost_usd", 20, 6),
+        ("cost_savings_usd", 20, 6),
+        ("cost_variance_usd", 20, 6),
+    )),
+    ("supplier_credit_overrides", (
+        ("limit_amount", 20, 6),
+        ("utilization_amount", 20, 6),
+        ("requested_amount", 20, 6),
+        ("projected_amount", 20, 6),
+    )),
+    ("supplier_ledger_entries", (
+        ("amount_fx", 20, 6),
+        ("exchange_rate", 20, 8),
+        ("amount_egp", 20, 6),
+        ("open_amount_fx", 20, 6),
+    )),
+    ("supplier_refunds", (
+        ("amount", 20, 6),
+        ("received_amount", 20, 6),
+    )),
+    ("suppliers", (
+        ("credit_limit", 20, 6),
+    )),
+    ("terminal_storage_rates", (
+        ("imo_rate_multiplier", 20, 8),
+    )),
+)
+
+
+def _alter_columns(to_numeric: bool) -> None:
+    conn = op.get_bind()
+    inspector = sa.inspect(conn)
+    existing_tables = set(inspector.get_table_names())
+    is_sqlite = conn.dialect.name == "sqlite"
+
+    if is_sqlite:
+        # Disable FK checks during SQLite table rebuilds so self/cross-table FKs remain intact.
+        prev_fk = conn.execute(sa.text("PRAGMA foreign_keys")).scalar()
+        conn.execute(sa.text("PRAGMA foreign_keys = OFF"))
+    else:
+        prev_fk = None
+
+    try:
+        for table_name, cols in _MIGRATED_TABLES:
+            if table_name not in existing_tables:
+                continue
+            col_map = {c["name"]: c for c in inspector.get_columns(table_name)}
+            target_cols = [(name, p, s) for name, p, s in cols if name in col_map]
+            if not target_cols:
+                continue
+            with op.batch_alter_table(table_name, schema=None) as batch_op:
+                for col_name, precision, scale in target_cols:
+                    col_info = col_map[col_name]
+                    new_type = sa.Numeric(precision, scale) if to_numeric else sa.Float()
+                    old_type = sa.Float() if to_numeric else sa.Numeric(precision, scale)
+                    batch_op.alter_column(
+                        col_name,
+                        existing_type=old_type,
+                        type_=new_type,
+                        existing_nullable=col_info.get("nullable", True),
+                        existing_server_default=col_info.get("default"),
+                    )
+    finally:
+        if is_sqlite and prev_fk:
+            conn.execute(sa.text("PRAGMA foreign_keys = ON"))
+
+
+def upgrade() -> None:
+    _alter_columns(to_numeric=True)
+
+
+def downgrade() -> None:
+    _alter_columns(to_numeric=False)

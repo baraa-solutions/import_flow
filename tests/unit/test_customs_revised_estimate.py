@@ -208,11 +208,12 @@ def test_form46_with_revised_estimate_fields(db_session, sample_file):
 
     record = register_customs_declaration_46_service(db_session, d46_payload, user="BrokerUser")
 
+    from decimal import Decimal
     assert record.declaration_46_no == "46-2026-ALX-99881"
     assert record.channel_type == "Green Channel"
-    assert record.revised_exchange_rate == 49.80
-    assert record.revised_freight_egp == 110000.0
-    assert record.revised_total_duties_egp == 135000.0
+    assert record.revised_exchange_rate == Decimal("49.80")
+    assert record.revised_freight_egp == Decimal("110000.00")
+    assert record.revised_total_duties_egp == Decimal("135000.00")
     assert record.duty_variance_reason == "فروق نولون وتأمين"
 
 

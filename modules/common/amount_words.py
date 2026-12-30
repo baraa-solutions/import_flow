@@ -6,7 +6,7 @@ Modules / Common / amount_words.py
 from __future__ import annotations
 
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Dict, Optional, Tuple, Union
 
 # Currencies metadata for English and Arabic rendering
@@ -179,7 +179,7 @@ def amount_to_words(
     Example: 39820, 'USD', 'ar' -> 'تسعة وثلاثون ألفاً وثمانمائة وعشرون دولار أمريكي فقط لا غير'
     """
     try:
-        dec = Decimal(str(value)).quantize(Decimal("0.01"))
+        dec = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except (InvalidOperation, TypeError):
         return ""
 

@@ -19,7 +19,9 @@ from sqlalchemy import func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from decimal import Decimal
 from modules.common import enum_codes
+from modules.common.decimal_money import q_money, to_decimal
 from modules.common.errors import CodedHTTPException, best_effort
 from modules.common.file_tracking import set_file_tracking
 from modules.common.system_messages import SysMsg, msg, render_en
@@ -3032,10 +3034,10 @@ def _invoice_bucket(expense_category: Optional[str]) -> str:
     return "other"
 
 
-def _bucket_totals(invoices: Iterable[ClearanceExpenseInvoice]) -> Dict[str, float]:
-    totals = {"clearance": 0.0, "port": 0.0, "handling": 0.0, "other": 0.0}
+def _bucket_totals(invoices: Iterable[ClearanceExpenseInvoice]) -> Dict[str, Decimal]:
+    totals = {"clearance": Decimal("0"), "port": Decimal("0"), "handling": Decimal("0"), "other": Decimal("0")}
     for inv in invoices:
-        totals[_invoice_bucket(inv.expense_category)] += inv.net_payable_egp
+        totals[_invoice_bucket(inv.expense_category)] += to_decimal(inv.net_payable_egp)
     return totals
 
 
@@ -3043,7 +3045,7 @@ def _recalculate_clearance_expenses_aggregates(db: Session, import_file_id: int,
     """Business part of the CL-05 totals: clearance record + import file (same transaction as the invoice)."""
     db.flush()
     invoices = repo.get_active_invoices_for_file(db, import_file_id)
-    total_net = sum(inv.net_payable_egp for inv in invoices)
+    total_net = sum((to_decimal(inv.net_payable_egp) for inv in invoices), Decimal("0"))
     buckets = _bucket_totals(invoices)
 
     clearance = None
@@ -3053,14 +3055,14 @@ def _recalculate_clearance_expenses_aggregates(db: Session, import_file_id: int,
         clearance = repo.get_latest_clearance_for_file(db, import_file_id)
     if clearance:
         clearance.clearance_invoices_count = len(invoices)
-        clearance.total_clearance_expenses_egp = round(total_net, 2)
-        clearance.total_port_expenses_egp = round(buckets["port"], 2)
-        clearance.total_handling_expenses_egp = round(buckets["handling"], 2)
+        clearance.total_clearance_expenses_egp = q_money(total_net)
+        clearance.total_port_expenses_egp = q_money(buckets["port"])
+        clearance.total_handling_expenses_egp = q_money(buckets["handling"])
         clearance.updated_at = _now()
 
     imp_file = db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
     if imp_file:
-        imp_file.total_clearance_expenses_egp = round(total_net, 2)
+        imp_file.total_clearance_expenses_egp = float(q_money(total_net))
         imp_file.clearance_invoices_status = "Invoices Logged & Verified" if invoices else "Pending Invoices"
         _raise_progress(imp_file, 96.0)
         set_file_tracking(imp_file, next_action=msg("NA_TR_BOOK_INLAND_TRANSPORT_MONITOR_FREE_TIME"))
@@ -3094,12 +3096,12 @@ def _sync_settlement_snapshot(db: Session, import_file_id: int, actor: str = SYS
             "category": f"Clearance / {enum_codes.label_en(enum_codes.CLEARANCE_EXPENSE_CATEGORY, inv.expense_category)}",
             "provider_name": inv.provider_name,
             "currency": inv.currency,
-            "amount_fx": inv.amount_fx,
-            "exchange_rate": inv.exchange_rate,
-            "amount_egp": inv.amount_egp,
-            "vat_amount": inv.vat_amount,
-            "wht_amount": inv.wht_amount,
-            "net_payable_egp": inv.net_payable_egp,
+            "amount_fx": float(inv.amount_fx) if inv.amount_fx is not None else None,
+            "exchange_rate": float(inv.exchange_rate) if inv.exchange_rate is not None else None,
+            "amount_egp": float(inv.amount_egp) if inv.amount_egp is not None else None,
+            "vat_amount": float(inv.vat_amount) if inv.vat_amount is not None else None,
+            "wht_amount": float(inv.wht_amount) if inv.wht_amount is not None else None,
+            "net_payable_egp": float(inv.net_payable_egp) if inv.net_payable_egp is not None else None,
             "allocation_rule": inv.allocation_rule or "Equal",
         })
     settlement.expense_invoices = rows
@@ -3380,14 +3382,14 @@ def _apply_exemption_resolution(
     """Persist final Nafeza claim exemption resolution on ``record``.
     For NOT_APPLIED / PARTIAL, idempotently creates (inside the SAME transaction, zero auto-send)
     a manual follow-up SmartTask and stores its ``task_id`` on ``exemption_resolution_task_id``."""
-    from decimal import Decimal
+    from decimal import Decimal, ROUND_HALF_UP
     from modules.smart_tasks.model import SmartTask
 
     clean_reason = (reason or "").strip() or None
     record.exemption_resolution_status = resolution_status
     record.exemption_not_applied_reason = clean_reason
     record.exemption_difference_egp = (
-        Decimal(str(difference_egp)).quantize(Decimal("0.01"))
+        Decimal(str(difference_egp)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if difference_egp is not None
         else (Decimal("0.00") if resolution_status == "APPLIED" else None)
     )

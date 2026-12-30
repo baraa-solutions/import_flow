@@ -10,6 +10,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from decimal import Decimal
+from modules.common.decimal_money import q_money, to_decimal
 from modules.common.sequence_generator import next_yearly_code
 from modules.financial_approval.model import (
     BudgetVarianceLog,
@@ -259,7 +261,9 @@ def apply_payment_changes(
 ) -> PaymentRequestSession:
     for field, value in changes.items():
         setattr(db_item, field, value)
-    db_item.requested_amount_egp = round(db_item.requested_amount * db_item.exchange_rate, 2)
+    db_item.requested_amount_egp = q_money(
+        to_decimal(db_item.requested_amount) * to_decimal(db_item.exchange_rate)
+    )
     db_item.version = current_version + 1
     db_item.updated_at = _now()
     db_item.updated_by = resolve_actor(updated_by)
@@ -309,11 +313,11 @@ def add_import_budget(
         customs_duties_egp=schema.customs_duties_egp,
         clearance_inland_egp=schema.clearance_inland_egp,
         exchange_rate=schema.exchange_rate,
-        total_budget_egp=(
-            (invoice_amount_egp or 0.0)
-            + (freight_cost_egp or 0.0)
-            + (schema.customs_duties_egp or 0.0)
-            + (schema.clearance_inland_egp or 0.0)
+        total_budget_egp=q_money(
+            to_decimal(invoice_amount_egp)
+            + to_decimal(freight_cost_egp)
+            + to_decimal(schema.customs_duties_egp)
+            + to_decimal(schema.clearance_inland_egp)
         ),
         budget_status="Pending Review",
         notes=schema.notes,
@@ -418,11 +422,11 @@ def apply_budget_changes(
 ) -> ImportBudgetApproval:
     for field, value in changes.items():
         setattr(db_item, field, value)
-    db_item.total_budget_egp = (
-        (db_item.invoice_amount_egp or 0.0)
-        + (db_item.freight_cost_egp or 0.0)
-        + (db_item.customs_duties_egp or 0.0)
-        + (db_item.clearance_inland_egp or 0.0)
+    db_item.total_budget_egp = q_money(
+        to_decimal(db_item.invoice_amount_egp)
+        + to_decimal(db_item.freight_cost_egp)
+        + to_decimal(db_item.customs_duties_egp)
+        + to_decimal(db_item.clearance_inland_egp)
     )
     db_item.version = current_version + 1
     db_item.updated_at = _now()

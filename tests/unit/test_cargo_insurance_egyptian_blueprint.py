@@ -339,8 +339,9 @@ def test_issued_certificate_not_recalculated_and_retains_stored_values(db_sessio
 
     svc = CargoInsuranceService(db_session)
     fetched = svc.get_certificate(cert.certificate_id)
-    assert fetched.cif_value == 106000.0
-    assert fetched.total_payable_premium == 383.04
+    from decimal import Decimal
+    assert fetched.cif_value == Decimal("106000.00")
+    assert fetched.total_payable_premium == Decimal("383.04")
 
     with pytest.raises(HTTPException) as exc_info:
         svc.update_certificate(
@@ -351,6 +352,6 @@ def test_issued_certificate_not_recalculated_and_retains_stored_values(db_sessio
     assert exc_info.value.status_code == 409
 
     db_session.refresh(cert)
-    assert cert.cif_value == 106000.0
-    assert cert.total_payable_premium == 383.04
+    assert cert.cif_value == Decimal("106000.00")
+    assert cert.total_payable_premium == Decimal("383.04")
 

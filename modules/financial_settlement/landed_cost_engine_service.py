@@ -2,12 +2,19 @@ import logging
 import math
 import re
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal, ROUND_FLOOR
+from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 from typing import List, Optional, Dict, Any, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
+from modules.common.decimal_money import (
+    MONEY_QUANTUM,
+    ZERO as _DEC_ZERO,
+    allocate_remainder_to_last,
+    q_money,
+    to_decimal,
+)
 from .model import LandedCostSettlementRecord
 from .schemas import (
     FinancialSettlementCreate,
@@ -386,27 +393,29 @@ def allocation_ratios(items: List[Dict[str, Any]], rule: str) -> Tuple[List[floa
 def row_amount_egp(exp: Dict[str, Any]) -> float:
     """Returns the EGP amount for an expense row (ACC2-T15, F19):
     uses amount_egp when not None and != 0.0, else amount_fx * exchange_rate,
-    rounded to 2 decimal places. Foreign rows with amount_fx != 0 and a missing,
-    non-positive, or undocumented 1.0 rate fail closed with 409 SETTLEMENT_FX_RATE_MISSING."""
+    calculated in exact Decimal and quantized with explicit ROUND_HALF_UP at 2dp.
+    Foreign rows with amount_fx != 0 and a missing, non-positive, or undocumented
+    1.0 rate fail closed with 409 SETTLEMENT_FX_RATE_MISSING."""
     amt = exp.get("amount_egp")
-    if amt is not None and float(amt) != 0.0:
-        return round(float(amt), 2)
-    fx = float(exp.get("amount_fx") or 0.0)
+    if amt is not None and to_decimal(amt) != _DEC_ZERO:
+        return float(q_money(amt))
+    fx = to_decimal(exp.get("amount_fx"))
     ccy = (exp.get("currency") or "EGP").upper().strip()
-    rate = exp.get("exchange_rate")
+    rate_raw = exp.get("exchange_rate")
+    rate_dec = to_decimal(rate_raw) if rate_raw is not None else None
     if ccy == "EGP":
-        use_rate = 1.0 if (rate is None or float(rate) <= 0.0) else float(rate)
-    elif fx != 0.0 and (rate is None or float(rate) <= 0.0 or float(rate) == 1.0):
+        use_rate = Decimal("1") if (rate_dec is None or rate_dec <= _DEC_ZERO) else rate_dec
+    elif fx != _DEC_ZERO and (rate_dec is None or rate_dec <= _DEC_ZERO or rate_dec == Decimal("1")):
         raise fx_rate_missing_error(
             ccy,
             _as_date(exp.get("invoice_date")) or cairo_today(),
             item_ref=exp.get("invoice_no"),
         )
-    elif rate is None or float(rate) <= 0.0:
-        use_rate = 0.0
+    elif rate_dec is None or rate_dec <= _DEC_ZERO:
+        use_rate = _DEC_ZERO
     else:
-        use_rate = float(rate)
-    return round(fx * use_rate, 2)
+        use_rate = rate_dec
+    return float(q_money(fx * use_rate))
 
 
 _ENGINE_BUCKET_KEYS = (
@@ -420,98 +429,22 @@ _ENGINE_BUCKET_KEYS = (
 
 
 def _cents_from_float(value: float) -> int:
-    """Convert a float rounded to 2dp into exact integer cents."""
-    return int(Decimal(f"{round(float(value), 2):.2f}") * 100)
+    """Convert a numeric value quantized to 2dp (ROUND_HALF_UP) into exact integer cents."""
+    return int(q_money(value) * 100)
 
 
 def _redistribute_cents_largest_remainder(
     raw_values: List[float],
     target_total: float,
 ) -> List[float]:
-    """Round ``raw_values`` to 2dp so their sum equals ``round(target_total, 2)`` exactly.
+    """Round ``raw_values`` to 2dp so their sum equals ``q_money(target_total)`` exactly.
 
-    Uses exact Decimal integer-cent largest-remainder redistribution with deterministic
-    index tie-breaking (matching ``scale_item_fobs_to_header``), without changing the
-    global rounding policy. Runs in ``O(n log n)`` independent of ``|deficit|`` and
-    never decrements non-negative items below ``0.00`` while positive capacity remains.
+    NOTE (M4 owner directive): delegates to ``allocate_remainder_to_last`` using pure
+    ``Decimal`` ``ROUND_FLOOR`` per item and assigning the remainder to the **last
+    eligible positive item** (never pushing non-negative items below ``0.00``).
+    The historical function name is preserved as a compatibility alias for callers.
     """
-    n = len(raw_values)
-    if n == 0:
-        return []
-    target_cents = _cents_from_float(target_total)
-    scaled = [Decimal(str(float(v))) * 100 for v in raw_values]
-    base_cents = [int(s.to_integral_value(rounding=ROUND_FLOOR)) for s in scaled]
-    remainders = [s - b for s, b in zip(scaled, base_cents)]
-    deficit = target_cents - sum(base_cents)
-
-    if deficit > 0:
-        order = sorted(range(n), key=lambda idx: (-remainders[idx], idx))
-        q, r = divmod(deficit, n)
-        if q:
-            for idx in range(n):
-                base_cents[idx] += q
-        for k in range(r):
-            base_cents[order[k]] += 1
-    elif deficit < 0:
-        order = sorted(range(n), key=lambda idx: (remainders[idx], idx))
-        remaining = -deficit
-        pos_indices = [idx for idx in order if raw_values[idx] >= 0 and base_cents[idx] > 0]
-        neg_indices = [idx for idx in order if raw_values[idx] < 0]
-
-        # Pass 1: decrement at most 1 cent from eligible positive entries by smallest remainder.
-        for idx in pos_indices:
-            if remaining == 0:
-                break
-            base_cents[idx] -= 1
-            remaining -= 1
-
-        # Pass 2: O(n log n) water-fill across remaining positive capacity (never pushes 0 -> -0.01).
-        if remaining > 0 and pos_indices:
-            band_caps = sorted(
-                [idx for idx in pos_indices if base_cents[idx] > 0],
-                key=lambda idx: (base_cents[idx], remainders[idx], idx),
-            )
-            start = 0
-            m = len(band_caps)
-            applied_total = 0
-            tail_extra: List[int] = []
-            while start < m and remaining > 0:
-                active_count = m - start
-                avail = base_cents[band_caps[start]] - applied_total
-                if avail <= 0:
-                    base_cents[band_caps[start]] = 0
-                    start += 1
-                    continue
-                q = remaining // active_count
-                if q == 0:
-                    tail_order = sorted(band_caps[start:], key=lambda idx: (remainders[idx], idx))
-                    tail_extra = tail_order[:remaining]
-                    remaining = 0
-                    break
-                step = min(q, avail)
-                applied_total += step
-                remaining -= step * active_count
-                if step == avail:
-                    base_cents[band_caps[start]] = 0
-                    start += 1
-            if applied_total > 0:
-                for i in range(start, m):
-                    base_cents[band_caps[i]] -= applied_total
-            for idx in tail_extra:
-                base_cents[idx] -= 1
-
-        # Pass 3: only if all positive capacity is exhausted, distribute remaining via divmod.
-        if remaining > 0:
-            sink = neg_indices if neg_indices else order
-            sink_len = len(sink)
-            q, r = divmod(remaining, sink_len)
-            if q:
-                for idx in sink:
-                    base_cents[idx] -= q
-            for k in range(r):
-                base_cents[sink[k]] -= 1
-
-    return [round(c / 100.0, 2) for c in base_cents]
+    return [float(d) for d in allocate_remainder_to_last(raw_values, target_total, quantum=MONEY_QUANTUM)]
 
 
 def calculate_landed_cost_engine(
@@ -535,14 +468,17 @@ def calculate_landed_cost_engine(
 
     if not items or len(items) == 0:
         # Seller-paid rows are never the importer's cost, with or without items (review 2 #10).
-        importer_total = round(
+        importer_total_dec = q_money(
             sum(
-                row_amount_egp(e)
-                for e in expenses
-                if not is_seller_paid_expense(e, incoterm=incoterm_normalized)
-            ),
-            2,
+                (
+                    to_decimal(row_amount_egp(e))
+                    for e in expenses
+                    if not is_seller_paid_expense(e, incoterm=incoterm_normalized)
+                ),
+                _DEC_ZERO,
+            )
         )
+        importer_total = float(importer_total_dec)
         return {
             "incoterm_code": incoterm_normalized,
             "total_fob_egp": 0.0,
@@ -552,22 +488,23 @@ def calculate_landed_cost_engine(
             "item_landed_costs": [],
         }
 
-    # Reset allocation buckets on items
+    # Reset allocation buckets on items (exact Decimal intermediates — M4)
+    item_dec_buckets: List[Dict[str, Decimal]] = []
+    item_fob_totals: List[Decimal] = []
     for item in items:
         qty = item.get("qty")
         if qty is None:
             qty = item.get("quantity", 1)
-        fob_unit = item.get("fob_unit_egp", 0.0)
-        item["fob_total_egp"] = qty * fob_unit
-        item["allocated_freight_egp"] = 0.0
-        item["allocated_customs_egp"] = 0.0
-        item["allocated_clearance_egp"] = 0.0
-        item["allocated_transport_egp"] = 0.0
-        item["allocated_demurrage_egp"] = 0.0
-        item["allocated_other_egp"] = 0.0
+        fob_unit_dec = to_decimal(item.get("fob_unit_egp", 0))
+        fob_total_dec = to_decimal(qty) * fob_unit_dec
+        item_fob_totals.append(fob_total_dec)
+        item["fob_total_egp"] = float(fob_total_dec)
+        item_dec_buckets.append({key: _DEC_ZERO for key in _ENGINE_BUCKET_KEYS})
+        for key in _ENGINE_BUCKET_KEYS:
+            item[key] = 0.0
 
-    total_fob_egp = sum(i["fob_total_egp"] for i in items)
-    total_expenses_egp = 0.0
+    total_fob_dec = sum(item_fob_totals, _DEC_ZERO)
+    total_expenses_dec = _DEC_ZERO
 
     for exp in expenses:
         # If seller-paid (explicit flag or exporter-pays Incoterm default), do not double-add to importer's expense total
@@ -575,80 +512,85 @@ def calculate_landed_cost_engine(
             continue
 
         amount_egp = row_amount_egp(exp)
+        amount_dec = to_decimal(amount_egp)
         exp["amount_egp"] = amount_egp
 
-        total_expenses_egp += amount_egp
+        total_expenses_dec += amount_dec
         category = exp.get("category", "Other")
         bucket = exp.get("bucket") or actual_expense_bucket(category, exp.get("party_type"))
         rule = exp.get("allocation_rule", "Value-Based")
 
         ratios, actual_rule, _ = allocation_ratios(items, rule)
-        raw_shares = [amount_egp * ratios[idx] for idx in range(len(items))]
-        allocated_shares = _redistribute_cents_largest_remainder(raw_shares, amount_egp)
-        for idx, item in enumerate(items):
-            allocated_share = allocated_shares[idx]
-
+        raw_shares = [amount_dec * to_decimal(ratios[idx]) for idx in range(len(items))]
+        allocated_shares = allocate_remainder_to_last(raw_shares, amount_dec, quantum=MONEY_QUANTUM)
+        for idx, allocated_share in enumerate(allocated_shares):
             if category in ENGINE_FREIGHT_CATEGORIES or bucket == "Freight":
-                item["allocated_freight_egp"] += allocated_share
+                item_dec_buckets[idx]["allocated_freight_egp"] += allocated_share
             elif category in ENGINE_CUSTOMS_CATEGORIES or bucket in ("Customs Duty", "VAT & Taxes"):
-                item["allocated_customs_egp"] += allocated_share
+                item_dec_buckets[idx]["allocated_customs_egp"] += allocated_share
             elif (
                 category in ENGINE_CLEARANCE_CATEGORIES
                 or category in ("AIRPORT_HANDLING", "AIRPORT_XRAY", "AIR_RELEASE_FEE", "CFS_STRIPPING_FEE")
                 or bucket == "Clearance & Port"
             ):
-                item["allocated_clearance_egp"] += allocated_share
+                item_dec_buckets[idx]["allocated_clearance_egp"] += allocated_share
             elif category in ENGINE_TRANSPORT_CATEGORIES or bucket == "Inland Transport":
-                item["allocated_transport_egp"] += allocated_share
+                item_dec_buckets[idx]["allocated_transport_egp"] += allocated_share
             elif (
                 category in ENGINE_DEMURRAGE_CATEGORIES
                 or category in ("AIRPORT_STORAGE", "CFS_STORAGE_FEE")
                 or bucket == "Demurrage & Storage"
             ):
-                item["allocated_demurrage_egp"] += allocated_share
+                item_dec_buckets[idx]["allocated_demurrage_egp"] += allocated_share
             else:
-                item["allocated_other_egp"] += allocated_share
+                item_dec_buckets[idx]["allocated_other_egp"] += allocated_share
 
-    # Finalize clean 2dp buckets and reconcile item totals exactly to header total (M2-ALLOC-CENTS)
-    header_total_egp = round(total_fob_egp + total_expenses_egp, 2)
-    header_expenses_egp = round(total_expenses_egp, 2)
-    raw_totals: List[float] = []
-    for item in items:
+    # Finalize clean 2dp buckets and reconcile item totals exactly to header total (M4)
+    header_total_dec = q_money(total_fob_dec + total_expenses_dec)
+    header_expenses_dec = q_money(total_expenses_dec)
+    raw_totals_dec: List[Decimal] = []
+    for idx, item in enumerate(items):
         for key in _ENGINE_BUCKET_KEYS:
-            item[key] = round(item[key], 2)
-        tot_alloc = round(sum(item[key] for key in _ENGINE_BUCKET_KEYS), 2)
-        raw_totals.append(item["fob_total_egp"] + tot_alloc)
+            bucket_val = q_money(item_dec_buckets[idx][key])
+            item_dec_buckets[idx][key] = bucket_val
+            item[key] = float(bucket_val)
+        tot_alloc_dec = sum((item_dec_buckets[idx][key] for key in _ENGINE_BUCKET_KEYS), _DEC_ZERO)
+        raw_totals_dec.append(item_fob_totals[idx] + tot_alloc_dec)
 
-    target_total_cents = _cents_from_float(header_total_egp)
-    rounded_total_cents = sum(_cents_from_float(t) for t in raw_totals)
+    rounded_total_cents = sum(int(q_money(t) * 100) for t in raw_totals_dec)
+    target_total_cents = int(header_total_dec * 100)
     total_residual_cents = target_total_cents - rounded_total_cents
     # Guard to rounding-level drift only so structural mismatches are never masked.
     if total_residual_cents != 0 and abs(total_residual_cents) <= max(len(items), 2):
-        final_totals = _redistribute_cents_largest_remainder(raw_totals, header_total_egp)
+        final_totals_dec = allocate_remainder_to_last(raw_totals_dec, header_total_dec, quantum=MONEY_QUANTUM)
     else:
-        final_totals = [round(t, 2) for t in raw_totals]
+        final_totals_dec = [q_money(t) for t in raw_totals_dec]
 
     for idx, item in enumerate(items):
-        qty = _unit_qty(item.get("qty", 1))
-        item["total_landed_cost_egp"] = final_totals[idx]
-        item["unit_landed_cost_egp"] = item["total_landed_cost_egp"] / qty
+        qty_dec = to_decimal(_unit_qty(item.get("qty", 1)))
+        fob_unit_dec = to_decimal(item.get("fob_unit_egp", 0))
+        unit_landed_dec = final_totals_dec[idx] / qty_dec
+        item["total_landed_cost_egp"] = float(final_totals_dec[idx])
+        item["unit_landed_cost_egp"] = float(unit_landed_dec)
         item["markup_factor"] = (
-            item["unit_landed_cost_egp"] / item["fob_unit_egp"]
-            if item["fob_unit_egp"] > 0
+            float(unit_landed_dec / fob_unit_dec)
+            if fob_unit_dec > _DEC_ZERO
             else 1.0
         )
 
-    total_landed_cost_egp = total_fob_egp + total_expenses_egp
-    average_markup_factor = (
-        total_landed_cost_egp / total_fob_egp if total_fob_egp > 0 else 1.0
+    total_landed_cost_dec = total_fob_dec + total_expenses_dec
+    average_markup_factor_dec = (
+        (total_landed_cost_dec / total_fob_dec).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        if total_fob_dec > _DEC_ZERO
+        else Decimal("1")
     )
 
     return {
         "incoterm_code": incoterm_normalized,
-        "total_fob_egp": round(total_fob_egp, 2),
-        "total_expenses_egp": header_expenses_egp,
-        "total_landed_cost_egp": header_total_egp,
-        "average_markup_factor": round(average_markup_factor, 4),
+        "total_fob_egp": float(q_money(total_fob_dec)),
+        "total_expenses_egp": float(header_expenses_dec),
+        "total_landed_cost_egp": float(header_total_dec),
+        "average_markup_factor": float(average_markup_factor_dec),
         "item_landed_costs": items,
     }
 

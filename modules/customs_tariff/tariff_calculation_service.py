@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.decimal_money import MONEY_QUANTUM, allocate_remainder_to_last
 from modules.common.errors import CodedHTTPException
 from modules.common.incoterm_freight_rules import (
     EXPORTER_PAYS_FREIGHT,
@@ -72,38 +73,21 @@ def _parse_decimal(raw: Any, default: str = "0.00") -> Decimal:
 
 
 def _allocate(total: Decimal, weights: List[Decimal]) -> List[Decimal]:
-    """Allocate a total decimal amount across items based on weights using the largest-remainder method.
+    """Allocate a total decimal amount across items using remainder-to-last-eligible-positive (M4).
 
     Guarantees that sum(shares) == _round(total) exactly.
-    On ties for fractional cents, higher-index items receive the remainder penny.
+    Uses pure Decimal ROUND_FLOOR per share and assigns any remainder to the last eligible
+    positive item (never pushing zero items negative on negative remainder).
     """
     if not weights:
         return []
     target = _round(total)
-    total_weight = sum(weights)
+    total_weight = sum(weights, Decimal("0"))
     if total_weight <= Decimal("0.00"):
         return [Decimal("0.00")] * len(weights)
 
     shares = [(w / total_weight) * target for w in weights]
-    bases = [s.quantize(Decimal("0.01"), rounding=ROUND_FLOOR) for s in shares]
-    current_sum = sum(bases)
-    diff = target - current_sum
-    cents = int((diff * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-
-    if cents > 0:
-        remainders = [(i, s - b) for i, (s, b) in enumerate(zip(shares, bases))]
-        remainders.sort(key=lambda x: (x[1], x[0]), reverse=True)
-        for i in range(min(cents, len(weights))):
-            idx = remainders[i][0]
-            bases[idx] += Decimal("0.01")
-    elif cents < 0:
-        remainders = [(i, s - b) for i, (s, b) in enumerate(zip(shares, bases))]
-        remainders.sort(key=lambda x: (x[1], x[0]))
-        for i in range(min(-cents, len(weights))):
-            idx = remainders[i][0]
-            bases[idx] -= Decimal("0.01")
-
-    return [_round(b) for b in bases]
+    return allocate_remainder_to_last(shares, target, quantum=MONEY_QUANTUM)
 
 
 def resolve_insurance_freight(

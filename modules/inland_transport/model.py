@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -7,7 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
-    Float,
+    Numeric,
     Text,
 )
 from sqlalchemy.orm import relationship
@@ -62,18 +63,18 @@ class InlandTransportBooking(Base):
     actual_arrival_at = Column(DateTime, nullable=True) # موعد الوصول الفعلي للمخزن
 
     # Financials
-    transport_fare_egp = Column(Float, default=0.0, nullable=False) # نولون النقل البري
+    transport_fare_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False) # نولون النقل البري
 
     # D05: Loading Waiting / Detention (strictly independent from inland freight)
     loading_arrival_at = Column(DateTime, nullable=True)
     loading_end_at = Column(DateTime, nullable=True)
     waiting_free_allowance_minutes = Column(Integer, nullable=True)
-    waiting_rate_amount = Column(Float, nullable=True)
+    waiting_rate_amount = Column(Numeric(20, 8), nullable=True)
     waiting_rate_unit = Column(String(20), nullable=True)  # HOUR / DAY
     waiting_currency = Column(String(10), nullable=True)
     waiting_rounding_rule = Column(String(30), nullable=True)  # EXACT / CEIL_30MIN / CEIL_HOUR / CEIL_DAY
-    waiting_cost_amount = Column(Float, nullable=True)
-    waiting_cost_egp = Column(Float, nullable=True)
+    waiting_cost_amount = Column(Numeric(20, 6), nullable=True)
+    waiting_cost_egp = Column(Numeric(20, 6), nullable=True)
     waiting_term_status = Column(String(30), nullable=True)  # CALCULATED / UNDETERMINED
     waiting_document_ref = Column(String(255), nullable=True)
     waiting_document_url = Column(String(500), nullable=True)

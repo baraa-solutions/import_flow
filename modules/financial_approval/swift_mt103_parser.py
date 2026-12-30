@@ -6,7 +6,10 @@ Smart SWIFT MT103 & Bank Transfer Advice Parser and Reconciliation Engine
 import logging
 import re
 from typing import Optional, Dict, Any, List
+from decimal import Decimal
 from datetime import datetime, date
+
+from modules.common.decimal_money import to_decimal
 
 logger = logging.getLogger(__name__)
 
@@ -803,7 +806,8 @@ def match_swift_against_payment_request(
     Compares parsed SWIFT MT103 data against a Payment Request model instance or dict.
     Returns matching scores, status, and variance analysis.
     """
-    req_amount = getattr(payment_req, 'requested_amount', 0.0) or 0.0
+    req_amount = float(to_decimal(getattr(payment_req, 'requested_amount', 0.0)))
+    req_amount_d = to_decimal(getattr(payment_req, 'requested_amount', 0.0))
     req_curr = (getattr(payment_req, 'currency_code', '') or 'USD').upper()
     req_supplier = (getattr(payment_req, 'beneficiary_name', '') or getattr(payment_req, 'supplier_name', '') or '').strip()
     req_swift = (getattr(payment_req, 'swift_code', '') or '').strip().upper()
@@ -824,12 +828,16 @@ def match_swift_against_payment_request(
     # 1. Amount Match
     # Auto-recover OCR dropped decimal separator (e.g. 4370400 vs 43704.00)
     if swift_amt is not None:
-        if req_amount > 0 and abs(swift_amt - req_amount * 100) < 0.01:
-            swift_amt = req_amount
-            parsed_swift["amount"] = req_amount
+        swift_amt_d = to_decimal(swift_amt)
+        if req_amount_d > 0 and abs(swift_amt_d - req_amount_d * Decimal("100")) < Decimal("0.01"):
+            swift_amt_d = req_amount_d
+            swift_amt = float(req_amount_d)
+            parsed_swift["amount"] = swift_amt
+        else:
+            swift_amt = float(swift_amt_d)
 
-        amount_variance = swift_amt - req_amount
-        is_amount_exact = abs(amount_variance) < 0.01
+        amount_variance = float(swift_amt_d - req_amount_d)
+        is_amount_exact = abs(swift_amt_d - req_amount_d) < Decimal("0.01")
         is_currency_match = req_curr == swift_curr
     else:
         amount_variance = None

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Date,
@@ -45,10 +46,10 @@ class LandedCostSettlementRecord(Base):
     # Schema: [{"invoice_no": "INV-100", "category": "Freight", "provider_name": "Maersk", "currency": "USD", "amount_fx": 1000.0, "exchange_rate": 50.0, "amount_egp": 50000.0, "allocation_rule": "Volume-Based"}]
     expense_invoices = Column(JSON, default=list, nullable=False)
     
-    total_fob_egp = Column(Float, default=0.0, nullable=False)
-    total_expenses_egp = Column(Float, default=0.0, nullable=False)
-    total_landed_cost_egp = Column(Float, default=0.0, nullable=False)
-    average_markup_factor = Column(Float, default=1.0, nullable=False)
+    total_fob_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    total_expenses_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    total_landed_cost_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    average_markup_factor = Column(Numeric(20, 8), default=Decimal("1"), nullable=False)
 
     # BP-038 & BP-039 Item Landed Cost Breakdown JSON
     # Schema: [{"item_code": "ITM-001", "item_name": "Steel Valves", "qty": 100, "fob_unit_egp": 100.0, "fob_total_egp": 10000.0, "allocated_freight_egp": 2000.0, "allocated_customs_egp": 1400.0, "allocated_clearance_egp": 500.0, "allocated_transport_egp": 300.0, "allocated_other_egp": 100.0, "total_landed_cost_egp": 14300.0, "unit_landed_cost_egp": 143.0, "markup_factor": 1.43}]

@@ -32,6 +32,7 @@ from modules.cargo_insurance.validators import (
     validate_no_active_certificate_for_file,
     validate_transport_mode,
 )
+from modules.common.decimal_money import to_decimal
 from modules.common.system_parameters import get_float_parameter, get_parameter
 from modules.common.validators import not_found, not_null_columns
 
@@ -143,8 +144,8 @@ def calculate_cargo_insurance_engine(
     validate_coverage_clause(input_data.coverage_clause)
     validate_transport_mode(input_data.transport_mode)
 
-    markup = input_data.markup_percentage if input_data.markup_percentage is not None else rates.markup
-    tax_rate = input_data.tax_rate if input_data.tax_rate is not None else rates.tax_rate
+    markup = float(to_decimal(input_data.markup_percentage)) if input_data.markup_percentage is not None else float(rates.markup)
+    tax_rate = float(to_decimal(input_data.tax_rate)) if input_data.tax_rate is not None else float(rates.tax_rate)
 
     # Convert fixed amounts from fixed_amounts_currency to certificate currency when not overridden
     fixed_ccy = rates.fixed_amounts_currency.upper().strip()
@@ -172,14 +173,14 @@ def calculate_cargo_insurance_engine(
     insured_value = round(cif_value * (1.0 + markup), 2)
 
     # 2. Base rate of the coverage clause
-    base_rate = base_rate_override if base_rate_override is not None else rates.clause_rates[input_data.coverage_clause]
+    base_rate = float(to_decimal(base_rate_override)) if base_rate_override is not None else float(rates.clause_rates[input_data.coverage_clause])
     base_premium = round(insured_value * base_rate, 2)
 
     # 3. War & Strikes Add-on
     if war_rate_override is not None:
-        war_rate = war_rate_override if input_data.include_war_and_strikes else 0.0
+        war_rate = float(to_decimal(war_rate_override)) if input_data.include_war_and_strikes else 0.0
     else:
-        war_rate = rates.war_strikes_rate if input_data.include_war_and_strikes else 0.0
+        war_rate = float(rates.war_strikes_rate) if input_data.include_war_and_strikes else 0.0
     war_strikes_premium = round(insured_value * war_rate, 2)
 
     # 4. Apply Policy Minimum Premium Threshold
@@ -1055,10 +1056,10 @@ class CargoInsuranceService:
                 cif_target_dec = (Decimal(str(cif_egp)) / Decimal(str(fx_rate))).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
-                markup = cert.markup_percentage if cert.markup_percentage is not None else 0.10
+                markup = to_decimal(cert.markup_percentage) if cert.markup_percentage is not None else Decimal("0.10")
                 cert.cif_value = float(cif_target_dec)
                 cert.insured_value = float(
-                    (cif_target_dec * Decimal(str(1.0 + markup))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    (cif_target_dec * (Decimal("1") + markup)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                 )
             cert.net_premium = prem_fc
             cert.total_payable_premium = prem_fc
