@@ -378,23 +378,34 @@ def test_m8_h2_expense_invoice_rejects_nan_inf_core_fields(field_name, bad_value
         ExpenseInvoiceSchema(**_base_expense(**{field_name: bad_value}))
 
 
-def test_m8_h2_put_settlement_rejects_raw_json_nan_422(db, client):
-    admin = _create_user(db, "m8_admin_nan")
-    imp = _seed_import_file(db, "IMP-M8-NAN")
+@pytest.mark.parametrize("field_name", ["amount_egp", "amount_fx", "exchange_rate", "net_payable_egp"])
+@pytest.mark.parametrize("raw_bad", ["NaN", "Infinity", "-Infinity"])
+def test_m8_h2_put_settlement_rejects_raw_json_nan_inf_422(db, client, field_name, raw_bad):
+    admin = _create_user(db, f"m8_nan_{field_name}_{raw_bad.replace('-', 'neg')}")
+    imp = _seed_import_file(db, f"IMP-M8-{field_name}-{raw_bad}")
     rec = _seed_draft_settlement(db, imp, admin.username)
 
-    raw_body = (
-        f'{{"version": {rec.version}, "expense_invoices": ['
-        '{"invoice_no": "INV-NAN", "category": "Freight", "provider_name": "Carrier", '
-        '"currency": "EGP", "amount_fx": 100.0, "exchange_rate": 1.0, '
-        '"amount_egp": NaN, "allocation_rule": "Value-Based"}]}}'
-    )
+    fields = {
+        "invoice_no": '"INV-NAN"',
+        "category": '"Freight"',
+        "provider_name": '"Carrier"',
+        "currency": '"EGP"',
+        "amount_fx": "100.0",
+        "exchange_rate": "1.0",
+        "amount_egp": "100.0",
+        "allocation_rule": '"Value-Based"',
+    }
+    fields[field_name] = raw_bad
+    fields_json = ", ".join(f'"{k}": {v}' for k, v in fields.items())
+    raw_body = f'{{"version": {rec.version}, "expense_invoices": [{{{fields_json}}}]}}'
     resp = client.put(
         f"/api/v1/financial-settlement/{rec.settlement_id}",
         content=raw_body,
         headers={**_auth_header(admin), "Content-Type": "application/json"},
     )
     assert resp.status_code == 422, resp.text
+    assert field_name in resp.text, resp.text
+    assert ("finite_number" in resp.text or "greater_than" in resp.text), resp.text
 
 
 @pytest.mark.parametrize(
