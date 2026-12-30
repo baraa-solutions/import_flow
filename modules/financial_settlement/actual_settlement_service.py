@@ -1878,12 +1878,15 @@ def get_shipment_fx_reconciliation(db: Session, import_file_id: int) -> Dict[str
     """
     from modules.customs_clearance.model import CustomsClearanceRecord
     from modules.financial_approval.model import PaymentRequestSession
+    from modules.financial_approval.validators import payment_principal_egp, payment_principal_foreign_amount
 
     customs_rec = db.query(CustomsClearanceRecord).filter(
         CustomsClearanceRecord.import_file_id == import_file_id,
         CustomsClearanceRecord.is_active == True,
     ).first()
     customs_rate = customs_rec.customs_exchange_rate if customs_rec and customs_rec.customs_exchange_rate else None
+    decl_date = _as_date(customs_rec.declaration_46_date) if customs_rec is not None else None
+    customs_fx = SettlementFx(db, "customs") if customs_rate is not None else None
 
     # Only actually Paid transfers belong in commercial bank FX reconciliation (exclude unpaid Approved requests).
     payments = db.query(PaymentRequestSession).filter(
@@ -1894,28 +1897,44 @@ def get_shipment_fx_reconciliation(db: Session, import_file_id: int) -> Dict[str
 
     totals_by_ccy: Dict[str, Dict[str, float]] = {}
     for p in payments:
-        ccy = (p.currency_code or "").strip().upper()
+        ccy = (p.swift_transferred_currency or p.currency_code or "").strip().upper()
         if not ccy or ccy == "EGP":
             continue
+        fx_amt = float(payment_principal_foreign_amount(p))
+        realised_egp = payment_principal_egp(p)
+        if realised_egp is not None:
+            egp_amt = float(realised_egp)
+        elif getattr(p, "paid_exchange_rate", None) and float(p.paid_exchange_rate) > 0:
+            egp_amt = round(fx_amt * float(p.paid_exchange_rate), 2)
+        else:
+            egp_amt = float(p.requested_amount_egp or 0.0)
         bucket = totals_by_ccy.setdefault(ccy, {"fx": 0.0, "egp": 0.0})
-        bucket["fx"] += float(p.requested_amount or 0.0)
-        bucket["egp"] += float(p.requested_amount_egp or 0.0)
+        bucket["fx"] += fx_amt
+        bucket["egp"] += egp_amt
 
     by_currency: Dict[str, Dict[str, Any]] = {}
     for ccy in sorted(totals_by_ccy.keys()):
         total_fx_c = totals_by_ccy[ccy]["fx"]
         total_egp_c = totals_by_ccy[ccy]["egp"]
         bank_rate_c = round(total_egp_c / total_fx_c, 4) if total_fx_c > 0 else None
-        if total_fx_c > 0 and (bank_rate_c is None or customs_rate is None):
+        # CustomsClearanceRecord.customs_exchange_rate is a scalar USD rate; never subtract it from non-USD currencies.
+        if ccy == "USD":
+            customs_rate_c: Optional[float] = customs_rate
+        elif customs_fx is not None:
+            customs_rate_c = customs_fx.rate_or_none(ccy, on_date=decl_date)
+        else:
+            customs_rate_c = None
+        if total_fx_c > 0 and (bank_rate_c is None or customs_rate_c is None):
             var_rate_c: Optional[float] = None
             var_egp_c: Optional[float] = None
             has_var_c: Optional[bool] = None
         else:
-            var_rate_c = round(bank_rate_c - customs_rate, 4) if (bank_rate_c is not None and customs_rate is not None) else 0.0
+            var_rate_c = round(bank_rate_c - customs_rate_c, 4) if (bank_rate_c is not None and customs_rate_c is not None) else 0.0
             var_egp_c = round(var_rate_c * total_fx_c, 2) if total_fx_c > 0 else 0.0
             has_var_c = abs(var_egp_c) > 0.01
         by_currency[ccy] = {
             "currency_code": ccy,
+            "customs_exchange_rate": customs_rate_c,
             "commercial_bank_exchange_rate": bank_rate_c,
             "fx_variance_rate": var_rate_c,
             "fx_variance_total_egp": var_egp_c,
@@ -1927,18 +1946,21 @@ def get_shipment_fx_reconciliation(db: Session, import_file_id: int) -> Dict[str
     mixed_currencies = len(by_currency) > 1
     if len(by_currency) == 1:
         only = next(iter(by_currency.values()))
+        reported_customs_rate = only["customs_exchange_rate"]
         weighted_bank_rate = only["commercial_bank_exchange_rate"]
         fx_variance_rate = only["fx_variance_rate"]
         fx_variance_total_egp = only["fx_variance_total_egp"]
         has_variance = only["has_variance"]
         total_fx: Optional[float] = only["total_foreign_currency_paid"]
     elif mixed_currencies:
+        reported_customs_rate = customs_rate
         weighted_bank_rate = None
         fx_variance_rate = None
         fx_variance_total_egp = None
         has_variance = None
         total_fx = None
     else:
+        reported_customs_rate = customs_rate
         weighted_bank_rate = None
         fx_variance_rate = 0.0
         fx_variance_total_egp = 0.0
@@ -1947,7 +1969,7 @@ def get_shipment_fx_reconciliation(db: Session, import_file_id: int) -> Dict[str
 
     return {
         "import_file_id": import_file_id,
-        "customs_exchange_rate": customs_rate,
+        "customs_exchange_rate": reported_customs_rate,
         "commercial_bank_exchange_rate": weighted_bank_rate,
         "fx_variance_rate": fx_variance_rate,
         "fx_variance_total_egp": fx_variance_total_egp,
