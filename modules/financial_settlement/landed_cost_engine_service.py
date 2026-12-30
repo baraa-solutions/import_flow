@@ -751,7 +751,7 @@ class SettlementFx:
             except HTTPException as exc:
                 if exc.status_code not in (404, 409):  # unregistered currency or missing rate -> coded 409 below
                     raise
-        if rate_id is None or rate_dec <= _DEC_ZERO:
+        if rate_id is None or not rate_dec.is_finite() or rate_dec <= _DEC_ZERO:
             raise fx_rate_missing_error(code or None, day, item_ref=item_ref)
         self._decimal_cache[key] = rate_dec
         self._cache[key] = float(rate_dec)
@@ -774,6 +774,11 @@ class SettlementFx:
         item_ref: Optional[str] = None,
     ) -> float:
         return float(self.rate_decimal(currency, on_date, rate_type=rate_type, item_ref=item_ref))
+
+    def merge(self, other: "SettlementFx") -> None:
+        """Merge lookup metadata from another SettlementFx instance without overwriting existing keys."""
+        for key, entry in other._lookups.items():
+            self._lookups.setdefault(key, dict(entry))
 
     def snapshot_rates(self) -> List[Dict[str, Any]]:
         """Confirmed FX lookup entries in deterministic key order with exact Decimal strings."""

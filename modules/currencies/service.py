@@ -304,7 +304,7 @@ class CurrencyService:
         rate_dec = exact_row.commercial_rate if rtype == "commercial" else exact_row.customs_rate
         eff_date = exact_row.rate.effective_date
         rate_id = exact_row.rate.rate_id
-        if not bypass_cache:
+        if not bypass_cache and rate_dec.is_finite() and rate_dec > Decimal("0"):
             with _CURRENCY_CACHE_LOCK:
                 _RATE_CACHE[cache_key] = (now, float(rate_dec), eff_date, rate_id)
         return rate_dec, eff_date, rate_id

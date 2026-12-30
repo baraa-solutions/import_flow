@@ -307,3 +307,175 @@ def test_approval_detects_newer_effective_date_rate_row_with_warm_cache(db, ship
     assert detail["code"] == "SETTLEMENT_FX_RATE_CHANGED"
     assert detail["currency"] == "EUR"
     assert db.query(LandedCostSettlementRecord).count() == 0
+
+
+@pytest.mark.parametrize("change", ["change", "disappear"])
+def test_approval_detects_customs_fx_rate_drift_with_warm_cache(db, shipment, api, change):
+    from datetime import datetime
+
+    usd = db.query(Currency).filter_by(currency_code="USD").one()
+    usd_rate = db.query(ExchangeRate).filter_by(currency_id=usd.currency_id).one()
+    shipment.form46_date = datetime(2026, 5, 1)
+    db.commit()
+
+    confirmed = confirm(api, shipment, True)
+    assert confirmed.status_code == 200, confirmed.text
+    snap_rates = shipment.financial_settlement_fx_snapshot["rates"]
+    assert any(r["currency"] == "USD" and r["rate_type"] == "customs" for r in snap_rates), snap_rates
+
+    if change == "change":
+        usd_rate.customs_rate = 58
+    else:
+        usd_rate.is_active = False
+    db.commit()
+
+    response = approve(api, shipment)
+    db.expire_all()
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == (MISSING if change == "disappear" else "SETTLEMENT_FX_RATE_CHANGED"), detail
+    assert detail["currency"] == "USD"
+    assert db.query(LandedCostSettlementRecord).count() == 0
+    assert shipment.financial_settlement_status == "INVOICES_SETTLED"
+
+
+def test_approval_rejects_new_currency_added_after_confirmation(db, shipment, api):
+    from modules.demurrage_detention.model import DemurrageTracking
+
+    award(db, shipment, 100)
+    add_rate(db, 55)
+    assert confirm(api, shipment, True).status_code == 200
+
+    # Add a new USD line using the dynamic commercial rate (exchange_rate=0 -> live lookup).
+    db.add(DemurrageTracking(
+        import_file_id=shipment.import_file_id,
+        tracking_code="DND-NEW-USD",
+        currency="USD",
+        carrier_name="Carrier",
+        bill_of_lading_no="BL-NEW",
+        port_name="Port",
+        discharge_date=date.today(),
+        total_demurrage_fx=10,
+        exchange_rate=0,
+        total_cost_egp=0,
+    ))
+    db.commit()
+
+    response = approve(api, shipment)
+    db.expire_all()
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == "SETTLEMENT_FX_RATE_CHANGED", detail
+    assert detail["currency"] == "USD"
+    assert detail["confirmed_rate"] is None
+    assert db.query(LandedCostSettlementRecord).count() == 0
+
+
+def test_approval_rejects_foreign_line_added_to_egp_only_confirmation(db, shipment, api):
+    from modules.demurrage_detention.model import DemurrageTracking
+
+    shipment.invoices_data = [dict(shipment.invoices_data[0], currency="EGP", exchange_rate=1)]
+    po = db.query(PurchaseOrder).filter_by(import_file_id=shipment.import_file_id).one()
+    egp = db.query(Currency).filter_by(currency_code="EGP").first()
+    if egp is None:
+        egp = Currency(currency_code="EGP", currency_name="Egyptian Pound", currency_symbol="EGP", is_base_currency=True)
+        db.add(egp)
+        db.flush()
+    po.currency = egp
+    po.exchange_rate = 1
+    db.commit()
+
+    add_rate(db, 55)
+    assert confirm(api, shipment, True).status_code == 200
+    assert shipment.financial_settlement_fx_snapshot["rates"] == []
+
+    db.add(DemurrageTracking(
+        import_file_id=shipment.import_file_id,
+        tracking_code="DND-EGP-TO-EUR",
+        currency="EUR",
+        carrier_name="Carrier",
+        bill_of_lading_no="BL-EUR",
+        port_name="Port",
+        discharge_date=date.today(),
+        total_demurrage_fx=10,
+        exchange_rate=0,
+        total_cost_egp=0,
+    ))
+    db.commit()
+
+    response = approve(api, shipment)
+    db.expire_all()
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == "SETTLEMENT_FX_RATE_CHANGED", detail
+    assert detail["currency"] == "EUR"
+    assert detail["confirmed_rate"] is None
+    assert db.query(LandedCostSettlementRecord).count() == 0
+
+
+def test_approval_rejects_different_on_date_added_after_confirmation(db, shipment, api):
+    from datetime import timedelta
+    from modules.demurrage_detention.model import DemurrageTracking
+
+    award(db, shipment, 100)
+    add_rate(db, 55)
+    assert confirm(api, shipment, True).status_code == 200
+
+    earlier_date = date.today() - timedelta(days=5)
+    db.add(DemurrageTracking(
+        import_file_id=shipment.import_file_id,
+        tracking_code="DND-NEW-DATE",
+        currency="EUR",
+        carrier_name="Carrier",
+        bill_of_lading_no="BL-DATE",
+        port_name="Port",
+        discharge_date=earlier_date,
+        total_demurrage_fx=10,
+        exchange_rate=0,
+        total_cost_egp=0,
+    ))
+    db.commit()
+
+    response = approve(api, shipment)
+    db.expire_all()
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == "SETTLEMENT_FX_RATE_CHANGED", detail
+    assert detail["currency"] == "EUR"
+    assert detail["on_date"] == earlier_date.isoformat()
+    assert detail["confirmed_rate"] is None
+    assert db.query(LandedCostSettlementRecord).count() == 0
+
+
+@pytest.mark.parametrize("bad_snapshot", ["corrupted", {"rates": "not-a-list"}, {"rates": ["bad-entry"]}])
+def test_approval_fails_closed_on_corrupted_snapshot(db, shipment, api, bad_snapshot):
+    shipment.financial_settlement_status = "INVOICES_SETTLED"
+    shipment.financial_settlement_fx_snapshot = bad_snapshot
+    db.commit()
+
+    response = approve(api, shipment)
+    db.expire_all()
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "SETTLEMENT_FX_RATE_CHANGED"
+    assert db.query(LandedCostSettlementRecord).count() == 0
+
+
+def test_approval_rejects_nan_live_rate_as_409_not_500(db, shipment, api):
+    from decimal import Decimal
+    from unittest.mock import patch
+
+    award(db, shipment, 100)
+    add_rate(db, 55)
+    assert confirm(api, shipment, True).status_code == 200
+
+    with patch(
+        "modules.currencies.service.CurrencyService.get_exact_rate_to_egp",
+        return_value=(Decimal("NaN"), date(2020, 1, 1), 1),
+    ):
+        response = approve(api, shipment)
+    db.expire_all()
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == MISSING, detail
+    assert detail["currency"] == "EUR"
+    assert db.query(LandedCostSettlementRecord).count() == 0

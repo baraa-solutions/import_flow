@@ -1014,6 +1014,7 @@ def _calculate_actual_landed_cost(
     request: Optional[ActualLandedCostCalculationRequest] = None,
     *,
     preview: bool = False,
+    fx: Optional[SettlementFx] = None,
     bypass_fx_cache: bool = False,
 ) -> Tuple[ActualLandedCostCalculationResponse, List[AggregatedInvoiceItemSchema]]:
     """The CLO-02 calculation plus the aggregated expense invoices it allocated (approve stores them)."""
@@ -1021,7 +1022,8 @@ def _calculate_actual_landed_cost(
 
     req = request or ActualLandedCostCalculationRequest()
     pref = req.allocation_preference or "Value-Based"
-    fx = SettlementFx(db, "commercial", bypass_cache=bypass_fx_cache)
+    if fx is None:
+        fx = SettlementFx(db, "commercial", bypass_cache=bypass_fx_cache)
     messages: List[SettlementMessage] = []
     unit_tol = get_float_parameter(db, PARAM_VARIANCE_UNIT_TOLERANCE_EGP, DEFAULT_VARIANCE_UNIT_TOLERANCE_EGP)
     file_tol = get_float_parameter(db, PARAM_VARIANCE_FILE_TOLERANCE_EGP, DEFAULT_VARIANCE_FILE_TOLERANCE_EGP)
@@ -1639,44 +1641,88 @@ def settlement_item_row(line: ActualLandedCostItemLine) -> Dict[str, Any]:
     return {**line.model_dump(), **canonical}
 
 
+def _read_fx_snapshot_entries(imp: ImportFile) -> Optional[List[Dict[str, Any]]]:
+    """Validate and return confirmed snapshot entries.
+
+    Returns ``None`` only for legacy pre-migration rows where the column is SQL NULL.
+    Fails closed with HTTP 409 on any corrupted non-null snapshot payload.
+    """
+    snapshot = getattr(imp, "financial_settlement_fx_snapshot", None)
+    if snapshot is None:
+        return None
+    if not isinstance(snapshot, dict) or not isinstance(snapshot.get("rates"), list):
+        raise coded_error(
+            status.HTTP_409_CONFLICT,
+            SETTLEMENT_FX_RATE_CHANGED,
+            "بيانات لقطة أسعار الصرف المؤكدة تالفة أو غير صالحة. يرجى إعادة تأكيد تسوية الفواتير قبل الاعتماد.",
+            message_en="Confirmed FX rate snapshot is corrupted or invalid. Please re-confirm invoices settlement before approving.",
+            currency=None,
+            on_date=cairo_today().isoformat(),
+            confirmed_rate=None,
+            live_rate=None,
+        )
+    return snapshot["rates"]
+
+
+def _parse_confirmed_rate_entry(entry: Any) -> Tuple[str, str, date, Decimal, Optional[str]]:
+    if not isinstance(entry, dict):
+        raise coded_error(
+            status.HTTP_409_CONFLICT,
+            SETTLEMENT_FX_RATE_CHANGED,
+            "أحد قيود لقطة أسعار الصرف المؤكدة غير صالح. يرجى إعادة تأكيد تسوية الفواتير قبل الاعتماد.",
+            message_en="An entry in the confirmed FX rate snapshot is invalid. Please re-confirm invoices settlement before approving.",
+            currency=None,
+            on_date=cairo_today().isoformat(),
+            confirmed_rate=None,
+            live_rate=None,
+        )
+    currency = str(entry.get("currency") or "").upper().strip()
+    rate_type = str(entry.get("rate_type") or "commercial").lower().strip()
+    on_date = _as_date(entry.get("on_date")) or cairo_today()
+    item_ref = entry.get("item_ref")
+    if not currency:
+        raise coded_error(
+            status.HTTP_409_CONFLICT,
+            SETTLEMENT_FX_RATE_CHANGED,
+            "أحد قيود لقطة أسعار الصرف المؤكدة بدون عملة. يرجى إعادة تأكيد تسوية الفواتير قبل الاعتماد.",
+            message_en="An entry in the confirmed FX rate snapshot is missing currency. Please re-confirm invoices settlement before approving.",
+            currency=None,
+            on_date=on_date.isoformat(),
+            confirmed_rate=None,
+            live_rate=None,
+        )
+    raw_confirmed = entry.get("rate")
+    if raw_confirmed is None:
+        raise fx_rate_missing_error(currency, on_date, item_ref=item_ref)
+    try:
+        confirmed_rate = Decimal(str(raw_confirmed))
+    except InvalidOperation as exc:
+        raise fx_rate_missing_error(currency, on_date, item_ref=item_ref) from exc
+    if not confirmed_rate.is_finite() or confirmed_rate <= _DEC_ZERO:
+        raise fx_rate_missing_error(currency, on_date, item_ref=item_ref)
+    return currency, rate_type, on_date, confirmed_rate, item_ref
+
+
 def ensure_confirmed_fx_rates_match(db: Session, imp: ImportFile) -> None:
     """Verify every FX rate locked at CLO-01 confirmation still matches the live database.
 
     Reads directly from the database (bypassing the in-memory currency cache) and
-    compares exact ``Decimal`` values to avoid float drift. Missing/deactivated
-    rates fail with 409 ``SETTLEMENT_FX_RATE_MISSING``; changed rates fail with
-    409 ``SETTLEMENT_FX_RATE_CHANGED``. Legacy confirmations without a stored
-    snapshot are skipped here (approval still runs with ``bypass_fx_cache=True``).
+    compares exact ``Decimal`` values to avoid float drift. Missing/deactivated/non-finite
+    rates fail with 409 ``SETTLEMENT_FX_RATE_MISSING``; changed or corrupted snapshots fail
+    with 409 ``SETTLEMENT_FX_RATE_CHANGED``. Legacy confirmations where the snapshot column
+    is SQL NULL are tolerated (approval still runs with ``bypass_fx_cache=True``).
     """
-    snapshot = getattr(imp, "financial_settlement_fx_snapshot", None)
-    if not isinstance(snapshot, dict):
-        return
-    entries = snapshot.get("rates")
-    if not isinstance(entries, list) or not entries:
+    entries = _read_fx_snapshot_entries(imp)
+    if entries is None or not entries:
         return
 
     from modules.currencies.service import CurrencyService
 
     currency_svc = CurrencyService(db)
     for entry in entries:
-        if not isinstance(entry, dict):
+        currency, rate_type, on_date, confirmed_rate, item_ref = _parse_confirmed_rate_entry(entry)
+        if currency == "EGP":
             continue
-        currency = str(entry.get("currency") or "").upper().strip()
-        if not currency or currency == "EGP":
-            continue
-        rate_type = str(entry.get("rate_type") or "commercial").lower().strip()
-        on_date = _as_date(entry.get("on_date")) or cairo_today()
-        item_ref = entry.get("item_ref")
-        raw_confirmed = entry.get("rate")
-        if raw_confirmed is None:
-            raise fx_rate_missing_error(currency, on_date, item_ref=item_ref)
-        try:
-            confirmed_rate = Decimal(str(raw_confirmed))
-        except InvalidOperation as exc:
-            raise fx_rate_missing_error(currency, on_date, item_ref=item_ref) from exc
-        if not confirmed_rate.is_finite() or confirmed_rate <= _DEC_ZERO:
-            raise fx_rate_missing_error(currency, on_date, item_ref=item_ref)
-
         try:
             live_rate, _, live_rate_id = currency_svc.get_exact_rate_to_egp(
                 currency,
@@ -1688,12 +1734,49 @@ def ensure_confirmed_fx_rates_match(db: Session, imp: ImportFile) -> None:
             if exc.status_code in (404, 409):
                 raise fx_rate_missing_error(currency, on_date, item_ref=item_ref) from exc
             raise
-        if live_rate_id is None or live_rate <= _DEC_ZERO:
+        if live_rate_id is None or not live_rate.is_finite() or live_rate <= _DEC_ZERO:
             raise fx_rate_missing_error(currency, on_date, item_ref=item_ref)
         if live_rate != confirmed_rate:
             raise fx_rate_changed_error(
                 currency,
                 on_date,
+                confirmed_rate=confirmed_rate,
+                live_rate=live_rate,
+                item_ref=item_ref,
+            )
+
+
+def ensure_approval_fx_keys_match_snapshot(imp: ImportFile, approval_fx: SettlementFx) -> None:
+    """Ensure every live (currency, rate_type, on_date) lookup used at approval was confirmed at CLO-01
+    with the exact same Decimal rate (catches newly added currencies, new dates, or EGP->FX additions)."""
+    entries = _read_fx_snapshot_entries(imp)
+    if entries is None:
+        return
+
+    confirmed_map: Dict[Tuple[str, str, str], Decimal] = {}
+    for entry in entries:
+        currency, rate_type, on_date, confirmed_rate, _ = _parse_confirmed_rate_entry(entry)
+        if currency != "EGP":
+            confirmed_map[(currency, rate_type, on_date.isoformat())] = confirmed_rate
+
+    for key in sorted(approval_fx._lookups):
+        code, rtype, day = key
+        if code == "EGP":
+            continue
+        entry = approval_fx._lookups[key]
+        item_ref = entry.get("item_ref")
+        try:
+            live_rate = Decimal(str(entry["rate"]))
+        except (InvalidOperation, KeyError) as exc:
+            raise fx_rate_missing_error(code, day, item_ref=item_ref) from exc
+        if not live_rate.is_finite() or live_rate <= _DEC_ZERO:
+            raise fx_rate_missing_error(code, day, item_ref=item_ref)
+        lookup_key = (code, rtype, day.isoformat())
+        confirmed_rate = confirmed_map.get(lookup_key)
+        if confirmed_rate is None or live_rate != confirmed_rate:
+            raise fx_rate_changed_error(
+                code,
+                day,
                 confirmed_rate=confirmed_rate,
                 live_rate=live_rate,
                 item_ref=item_ref,
@@ -1723,7 +1806,8 @@ def approve_actual_landed_cost_service(
     ensure_invoices_settled(imp)
     ensure_confirmed_fx_rates_match(db, imp)
 
-    # Run calculation with live DB FX lookups (never stale in-memory cache)
+    # Run calculation with a single shared live-DB FX tracker (never stale cache; zero TOCTOU)
+    approval_fx = SettlementFx(db, "commercial", bypass_cache=True)
     calc_req = ActualLandedCostCalculationRequest(
         allocation_preference=payload.allocation_preference,
         custom_category_allocation=payload.custom_category_allocation,
@@ -1732,8 +1816,10 @@ def approve_actual_landed_cost_service(
         db,
         payload.import_file_id,
         calc_req,
+        fx=approval_fx,
         bypass_fx_cache=True,
     )
+    ensure_approval_fx_keys_match_snapshot(imp, approval_fx)
     if calc.fob_basis == "ESTIMATE":
         raise coded_error(
             status.HTTP_409_CONFLICT,
@@ -1744,6 +1830,8 @@ def approve_actual_landed_cost_service(
     validate_items_allocation_readiness(calc.items_breakdown)
     ensure_customs_not_local_estimate(db, payload.import_file_id)
     ensure_customs_components_reconciled(expense_invoices, DUTY_COMPONENT_CATEGORIES)
+    fob_valuation = resolve_fob_valuation(db, imp.import_file_id, fx=approval_fx)
+    ensure_approval_fx_keys_match_snapshot(imp, approval_fx)
 
     now_utc = datetime.now(timezone.utc)
     today_str = str(now_utc.date())
@@ -1843,15 +1931,7 @@ def approve_actual_landed_cost_service(
     MasterItemService.update_landed_costs_from_settlement(db, imp.import_file_id, items_json)
 
     # 2. Update ImportFile (FOB valuation snapshot of the approved landed cost, qJZNzixC)
-    snapshot_fob_valuation(
-        imp,
-        resolve_fob_valuation(
-            db,
-            imp.import_file_id,
-            fx=SettlementFx(db, "commercial", bypass_cache=True),
-        ),
-        actor,
-    )
+    snapshot_fob_valuation(imp, fob_valuation, actor)
     imp.financial_settlement_status = "COST_ALLOCATED"
     imp.actual_landed_cost_total_egp = calc.actual_total_landed_cost_egp
     imp.actual_landed_cost_markup_factor = calc.actual_markup_factor
