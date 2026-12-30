@@ -13,6 +13,7 @@ Owner directive (M4-DECIMAL):
 from __future__ import annotations
 
 from typing import Sequence, Union
+import re
 
 from alembic import op
 import sqlalchemy as sa
@@ -189,6 +190,82 @@ _MIGRATED_TABLES: tuple[tuple[str, tuple[tuple[str, int, int], ...]], ...] = (
 )
 
 
+_SQLITE_FLOAT_OR_NUMERIC_RE = (
+    r"(?:FLOAT|REAL|DOUBLE(?:\s+PRECISION)?|(?:NUMERIC|DECIMAL)\s*\(\s*\d+\s*,\s*\d+\s*\))"
+)
+
+
+def _column_matches_target(
+    col_type: sa.types.TypeEngine, precision: int, scale: int, to_numeric: bool
+) -> bool:
+    if to_numeric:
+        return (
+            isinstance(col_type, sa.Numeric)
+            and col_type.precision == precision
+            and col_type.scale == scale
+        )
+    return isinstance(col_type, sa.Float) and not isinstance(col_type, sa.Numeric)
+
+
+def _sqlite_rebuild_preserving_inline_checks(
+    conn: sa.Connection,
+    table_name: str,
+    orig_sql: str,
+    all_col_names: list[str],
+    target_cols: list[tuple[str, int, int]],
+    to_numeric: bool,
+) -> None:
+    tmp_name = f"_alembic_tmp_{table_name}"
+    new_sql, rename_count = re.subn(
+        rf"^(CREATE\s+TABLE\s+)[\"`\[]?{re.escape(table_name)}[\"`\]]?(\s*\()",
+        lambda m: f'{m.group(1)}"{tmp_name}"{m.group(2)}',
+        orig_sql,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+    if rename_count != 1:
+        raise RuntimeError(f"Could not rewrite CREATE TABLE header for {table_name}")
+
+    for col_name, precision, scale in target_cols:
+        new_type_sql = f"NUMERIC({precision}, {scale})" if to_numeric else "FLOAT"
+        pattern = (
+            rf"(?P<prefix>(?:^|[,(\n])\s*[\"`\[]?{re.escape(col_name)}[\"`\]]?\s+)"
+            rf"{_SQLITE_FLOAT_OR_NUMERIC_RE}(?=\s|,|\)|$)"
+        )
+        new_sql, count = re.subn(
+            pattern,
+            lambda m: f"{m.group('prefix')}{new_type_sql}",
+            new_sql,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+        if count != 1:
+            raise RuntimeError(
+                f"Expected exactly 1 type declaration for {table_name}.{col_name}, matched {count}"
+            )
+
+    dependent_sqls = [
+        row[0]
+        for row in conn.execute(
+            sa.text(
+                "SELECT sql FROM sqlite_master "
+                "WHERE tbl_name = :t AND type IN ('index', 'trigger') AND sql IS NOT NULL"
+            ),
+            {"t": table_name},
+        ).fetchall()
+    ]
+    quoted_cols = ", ".join(f'"{c}"' for c in all_col_names)
+    conn.execute(sa.text(f'DROP TABLE IF EXISTS "{tmp_name}"'))
+    conn.execute(sa.text(new_sql))
+    conn.execute(
+        sa.text(f'INSERT INTO "{tmp_name}" ({quoted_cols}) SELECT {quoted_cols} FROM "{table_name}"')
+    )
+    conn.execute(sa.text(f'DROP TABLE "{table_name}"'))
+    conn.execute(sa.text(f'ALTER TABLE "{tmp_name}" RENAME TO "{table_name}"'))
+    for obj_sql in dependent_sqls:
+        conn.execute(sa.text(obj_sql))
+
+
 def _alter_columns(to_numeric: bool) -> None:
     conn = op.get_bind()
     inspector = sa.inspect(conn)
@@ -207,10 +284,33 @@ def _alter_columns(to_numeric: bool) -> None:
         for table_name, cols in _MIGRATED_TABLES:
             if table_name not in existing_tables:
                 continue
-            col_map = {c["name"]: c for c in inspector.get_columns(table_name)}
-            target_cols = [(name, p, s) for name, p, s in cols if name in col_map]
+            col_list = inspector.get_columns(table_name)
+            col_map = {c["name"]: c for c in col_list}
+            target_cols = [
+                (name, p, s)
+                for name, p, s in cols
+                if name in col_map and not _column_matches_target(col_map[name]["type"], p, s, to_numeric)
+            ]
             if not target_cols:
                 continue
+            if is_sqlite:
+                table_sql = conn.execute(
+                    sa.text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :t"),
+                    {"t": table_name},
+                ).scalar()
+                if table_sql:
+                    # On SQLite, Alembic's batch_alter_table promotes column-level CHECKs to
+                    # table-level CHECKs (breaking earlier revisions' DROP COLUMN downgrades)
+                    # and tries to reflect FK target tables even on partial DBs.
+                    _sqlite_rebuild_preserving_inline_checks(
+                        conn,
+                        table_name,
+                        table_sql,
+                        [c["name"] for c in col_list],
+                        target_cols,
+                        to_numeric,
+                    )
+                    continue
             with op.batch_alter_table(table_name, schema=None) as batch_op:
                 for col_name, precision, scale in target_cols:
                     col_info = col_map[col_name]
