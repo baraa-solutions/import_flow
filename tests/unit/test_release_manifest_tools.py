@@ -129,8 +129,14 @@ def _verify(manifest: Path, signing_key, *extra, transport=None) -> int:
 # ─── build + sign ─────────────────────────────────────────────────────────────
 
 def test_sign_then_verify_accepts(tmp_path, installer, key_file, notes, signing_key):
+    released_at = (
+        (datetime.now(timezone.utc) - timedelta(days=1))
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
     manifest = _build_signed(tmp_path, installer, key_file, notes, "--min-supported-version", "2.0.0",
-                             "--db-schema-revision", "d3e4f5a6b7c8", "--released-at", "2026-10-01T10:00:00Z")
+                             "--db-schema-revision", "d3e4f5a6b7c8", "--released-at", released_at)
 
     assert _verify(manifest, signing_key, "--installer", str(installer)) == 0
 
@@ -150,7 +156,7 @@ def test_sign_then_verify_accepts(tmp_path, installer, key_file, notes, signing_
     assert payload["min_supported_version"] == "2.0.0"
     assert payload["mandatory"] is False
     assert payload["db_schema_revision"] == "d3e4f5a6b7c8"
-    assert payload["released_at"] == "2026-10-01T10:00:00Z"
+    assert payload["released_at"] == released_at
 
 
 def test_verified_by_the_app_service_verifier(tmp_path, installer, key_file, notes, signing_key):
