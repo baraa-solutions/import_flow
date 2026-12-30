@@ -12855,7 +12855,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get ccTestCompletionDateLabel => 'Lab test completion date';
   @override String get ccCustomsFxRateHint => 'Enter the official customs rate';
   @override String get ccVatAmountLabel => 'VAT amount (entered manually)';
-  @override String get ccVatCheckboxLabel => 'Invoice carries VAT';
+  @override String get ccVatCheckboxLabel => 'Amount includes VAT';
   @override String get ccWhtAmountLabel => 'Withholding tax amount (entered manually)';
   @override String ccLoadInvoicesError(String error) => 'Could not load clearance invoices: $error';
   @override String get ccStageBrokerAuth => 'Broker Authorization (CS-01)';
@@ -13243,6 +13243,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get ccExpEmptyHint => 'Press "Add new invoice" to record broker invoices, port freight, handling and laboratory expenses.';
   @override String ccExpInvoiceNo(String number) => 'Invoice #$number';
   @override String ccExpBreakdown(String base, String vat, String wht) => 'Base: $base | VAT: +$vat | WHT: -$wht';
+  @override String ccExpBreakdownIncluded(String base, String vat, String wht) => 'Total: $base (incl. VAT: $vat) | WHT: -$wht';
+  @override String get ccExpNetPreviewLabel => 'Net payable';
+  @override String get ccExpTaxAmountInvalid => 'Enter a valid non-negative amount';
   @override String get ccExpInfoProvider => 'Supplier / broker';
   @override String get ccExpInfoDate => 'Date';
   @override String get ccExpInfoAllocation => 'Allocation';

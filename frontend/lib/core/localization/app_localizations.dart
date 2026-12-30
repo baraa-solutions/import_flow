@@ -10408,6 +10408,9 @@ abstract class AppLocalizations {
   String get ccExpEmptyHint;
   String ccExpInvoiceNo(String number);
   String ccExpBreakdown(String base, String vat, String wht);
+  String ccExpBreakdownIncluded(String base, String vat, String wht);
+  String get ccExpNetPreviewLabel;
+  String get ccExpTaxAmountInvalid;
   String get ccExpInfoProvider;
   String get ccExpInfoDate;
   String get ccExpInfoAllocation;

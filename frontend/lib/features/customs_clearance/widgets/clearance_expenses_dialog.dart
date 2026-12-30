@@ -152,13 +152,16 @@ class _ClearanceExpensesDialogState
     final messenger = ScaffoldMessenger.of(context);
 
     final amountEgp = double.tryParse(_amountEgpController.text.trim()) ?? 0.0;
-    final vatAmount = _vatIncluded
-        ? (double.tryParse(_vatAmountController.text.trim()) ?? 0.0)
-        : 0.0;
+    final vatAmount = double.tryParse(_vatAmountController.text.trim()) ?? 0.0;
     final whtAmount = _whtDeducted
         ? (double.tryParse(_whtAmountController.text.trim()) ?? 0.0)
         : 0.0;
-    final netPayable = amountEgp + vatAmount - whtAmount;
+    final netPayable = ClearanceAddInvoiceForm.computeNetPayable(
+      amountEgp: amountEgp,
+      vatAmount: vatAmount,
+      whtAmount: whtAmount,
+      vatIncluded: _vatIncluded,
+    );
 
     final payload = {
       'import_file_id': widget.file.importFileId,

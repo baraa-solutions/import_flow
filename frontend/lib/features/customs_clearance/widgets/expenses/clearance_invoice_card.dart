@@ -60,67 +60,59 @@ class ClearanceInvoiceCard extends StatelessWidget {
       padding: const EdgeInsetsDirectional.all(14),
       decoration: AppTheme.cardDecorationOf(context),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: catColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                  border: Border.all(color: catColor.withValues(alpha: 0.35)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+              Expanded(
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(color: catColor, shape: BoxShape.circle),
+                      padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: catColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                        border: Border.all(color: catColor.withValues(alpha: 0.35)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(color: catColor, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            DomainEnums.label(l, DomainEnumType.clearanceExpenseCategory, invoice.expenseCategory),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: catColor),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: 6),
                     Text(
-                      DomainEnums.label(l, DomainEnumType.clearanceExpenseCategory, invoice.expenseCategory),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: catColor),
+                      l.ccExpInvoiceNo(invoice.invoiceNumber),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    LtrText(
+                      '(${invoice.invoiceCode})',
+                      style: TextStyle(fontSize: 11, color: AppTheme.textMutedOf(context)),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  l.ccExpInvoiceNo(invoice.invoiceNumber),
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
+              const SizedBox(width: 12),
+              CcMoneyText(
+                invoice.netPayableEgp,
+                currency: cur,
+                fontSize: 15,
+                color: AppTheme.successForeground,
               ),
               const SizedBox(width: 8),
-              LtrText(
-                '(${invoice.invoiceCode})',
-                style: TextStyle(fontSize: 11, color: AppTheme.textMutedOf(context)),
-              ),
-              const Spacer(),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  CcMoneyText(
-                    invoice.netPayableEgp,
-                    currency: cur,
-                    fontSize: 15,
-                    color: AppTheme.successForeground,
-                  ),
-                  if (invoice.vatIncluded || invoice.whtDeducted)
-                    LtrText(
-                      l.ccExpBreakdown(
-                        CcFormat.money(invoice.amountEgp),
-                        CcFormat.money(invoice.vatAmount),
-                        CcFormat.money(invoice.whtAmount),
-                      ),
-                      style: TextStyle(fontSize: 10.5, color: AppTheme.textSecondaryOf(context)),
-                    ),
-                ],
-              ),
-              const SizedBox(width: 12),
               IconButton(
                 key: Key('deleteInvoiceBtn_${invoice.invoiceId}'),
                 icon: const Icon(Icons.delete_outline, color: AppTheme.crimson, size: 20),
@@ -129,6 +121,30 @@ class ClearanceInvoiceCard extends StatelessWidget {
               ),
             ],
           ),
+          if (invoice.vatIncluded ||
+              invoice.vatAmount > 0 ||
+              invoice.whtDeducted ||
+              invoice.whtAmount > 0) ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                invoice.vatIncluded
+                    ? l.ccExpBreakdownIncluded(
+                        CcFormat.money(invoice.amountEgp),
+                        CcFormat.money(invoice.vatAmount),
+                        CcFormat.money(invoice.whtAmount),
+                      )
+                    : l.ccExpBreakdown(
+                        CcFormat.money(invoice.amountEgp),
+                        CcFormat.money(invoice.vatAmount),
+                        CcFormat.money(invoice.whtAmount),
+                      ),
+                key: Key('invoiceBreakdown_${invoice.invoiceId}'),
+                style: TextStyle(fontSize: 10.5, color: AppTheme.textSecondaryOf(context)),
+              ),
+            ),
+          ],
           Divider(height: 18, color: AppTheme.borderOf(context)),
           Wrap(
             spacing: 24,
