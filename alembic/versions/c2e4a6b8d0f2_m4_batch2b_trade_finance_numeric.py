@@ -215,9 +215,10 @@ def _column_matches_target(
     scale: Optional[int],
 ) -> bool:
     if precision is None:
-        return isinstance(col_type, sa.Float) and not isinstance(col_type, sa.Numeric)
+        return isinstance(col_type, sa.Float)
     return (
         isinstance(col_type, sa.Numeric)
+        and not isinstance(col_type, sa.Float)
         and col_type.precision == precision
         and col_type.scale == scale
     )

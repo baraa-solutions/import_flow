@@ -513,6 +513,26 @@ def _snapshot_metrics(db_path: Path):
         con.close()
 
 
+def test_column_matches_target_handles_float_and_numeric_hierarchies():
+    """Version-proof check: works under both SA 2.x (sibling classes) and SA 1.4 (Float subclass of Numeric)."""
+    mig_files = list((REPO_ROOT / "alembic" / "versions").glob(f"{NEW_REV}_*.py"))
+    assert len(mig_files) == 1
+    spec = importlib.util.spec_from_file_location("m4_b2b_mig_type_check", mig_files[0])
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    class _LegacySA14Float(Float, Numeric):
+        pass
+
+    assert mod._column_matches_target(Float(), None, None) is True
+    assert mod._column_matches_target(_LegacySA14Float(), None, None) is True
+    assert mod._column_matches_target(Numeric(20, 6), None, None) is False
+    assert mod._column_matches_target(Numeric(20, 6), 20, 6) is True
+    assert mod._column_matches_target(Numeric(20, 8), 20, 6) is False
+    assert mod._column_matches_target(_LegacySA14Float(20, 6), 20, 6) is False
+    assert mod._column_matches_target(Float(), 20, 6) is False
+
+
 def test_alembic_roundtrip_upgrade_idempotent_downgrade_upgrade(tmp_path):
     db_path = tmp_path / "m4_batch2b_roundtrip.db"
     _seed_3_tables_multi_currency(db_path)
