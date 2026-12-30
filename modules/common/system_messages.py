@@ -2932,7 +2932,7 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "CBE_MANUAL_RATE_CONFLICT": {
         "note": (
             "Manual exchange rates already exist for the same date ({manual_conflict_codes}). "
-            "Review the preview and pass confirm_overwrite_manual=true to overwrite them."
+            "Review the preview and explicitly confirm overwriting them in the preview dialog before applying."
         ),
     },
 }

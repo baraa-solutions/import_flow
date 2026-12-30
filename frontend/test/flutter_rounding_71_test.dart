@@ -20,11 +20,25 @@ void main() {
       expect(AppFormat.rateInput(null), '');
       expect(AppFormat.rateInput(double.nan), '');
       expect(AppFormat.rateInput(double.infinity), '');
+      expect(AppFormat.rateInput(double.negativeInfinity), '');
+      expect(AppFormat.rateInput(0.0), '0.0000');
+      expect(AppFormat.rateInput(-0.0), '0.0000');
+      expect(AppFormat.rateInput(-49.5), '-49.5000');
+      expect(AppFormat.rateInput(-56.198624), '-56.198624');
       expect(AppFormat.rateInput(49.5), '49.5000');
       expect(AppFormat.rateInput(50.1234), '50.1234');
       expect(AppFormat.rateInput(56.198624), '56.198624');
       expect(AppFormat.rateInput(0.00001234), '0.00001234');
       expect(AppFormat.rateInput(50.123456789), '50.123456789');
+      expect(AppFormat.rateInput(1e-9), '1e-9');
+      expect(
+        () => AppFormat.rateInput(1.0, minDecimals: -1),
+        throwsA(isA<AssertionError>()),
+      );
+      expect(
+        () => AppFormat.rateInput(1.0, minDecimals: 5, maxDecimals: 3),
+        throwsA(isA<AssertionError>()),
+      );
     });
   });
 

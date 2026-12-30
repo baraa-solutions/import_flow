@@ -812,3 +812,106 @@ def test_freight_prefill_without_usd_rate_returns_null_exchange_rate(db_session)
         app.dependency_overrides.clear()
         app.dependency_overrides.update(prev_overrides)
 
+
+def test_voucher_knockoff_and_advance_settlement_quantize_upfront(db_session):
+    """Upfront q_money quantization keeps header totals equal to exact sum of persisted >2dp rows."""
+    from decimal import Decimal
+
+    service = LogisticsInvoicesService(db_session)
+
+    # --- Payment voucher with two 100.004 knockoffs ---
+    inv1 = service.create_invoice(
+        LogisticsInvoiceCreate(
+            shipment_id=1,
+            partner_id=1,
+            partner_type="freight",
+            partner_name="MSC",
+            invoice_number="INV-Q-001",
+            currency="EGP",
+            total_amount_egp=500.0,
+            net_payable_egp=500.0,
+        )
+    )
+    inv2 = service.create_invoice(
+        LogisticsInvoiceCreate(
+            shipment_id=1,
+            partner_id=1,
+            partner_type="freight",
+            partner_name="MSC",
+            invoice_number="INV-Q-002",
+            currency="EGP",
+            total_amount_egp=500.0,
+            net_payable_egp=500.0,
+        )
+    )
+    voucher = service.create_payment_voucher(
+        LogisticsPaymentVoucherCreate(
+            shipment_id=1,
+            partner_id=1,
+            partner_name="MSC",
+            amount=200.0,
+            currency="EGP",
+            exchange_rate=1.0,
+            amount_egp=200.0,
+            payment_method="BANK_TRANSFER",
+            knockoffs=[
+                InvoiceKnockoffItem(invoice_id=inv1.invoice_id, knocked_amount_egp=100.004),
+                InvoiceKnockoffItem(invoice_id=inv2.invoice_id, knocked_amount_egp=100.004),
+            ],
+        )
+    )
+    db_session.refresh(voucher)
+    db_session.refresh(inv1)
+    db_session.refresh(inv2)
+    persisted_knockoff_sum = sum((k.knocked_amount_egp for k in voucher.knockoffs), Decimal("0"))
+    assert [k.knocked_amount_egp for k in voucher.knockoffs] == [Decimal("100.00"), Decimal("100.00")]
+    assert voucher.allocated_amount_egp == Decimal("200.00")
+    assert voucher.allocated_amount_egp == persisted_knockoff_sum
+    assert voucher.unallocated_amount_egp == Decimal("0.00")
+    assert inv1.paid_amount_egp == Decimal("100.00")
+    assert inv1.remaining_amount_egp == Decimal("400.00")
+    assert inv2.paid_amount_egp == Decimal("100.00")
+    assert inv2.remaining_amount_egp == Decimal("400.00")
+
+    # --- Advance settlement with two 100.004 settlements ---
+    clr_inv = service.create_invoice(
+        LogisticsInvoiceCreate(
+            shipment_id=1,
+            partner_id=2,
+            partner_type="clearance",
+            partner_name="Al-Ahram Clearance Agency",
+            invoice_number="INV-Q-CLR-001",
+            currency="EGP",
+            total_amount_egp=500.0,
+            net_payable_egp=500.0,
+        )
+    )
+    adv = service.create_advance(
+        ClearanceAdvancePaymentCreate(
+            shipment_id=1,
+            clearance_partner_id=2,
+            clearance_partner_name="Al-Ahram Clearance Agency",
+            amount=300.0,
+            currency="EGP",
+            exchange_rate=1.0,
+            amount_egp=300.0,
+        )
+    )
+    s1 = service.settle_advance(
+        adv.advance_id,
+        ClearanceAdvanceSettlementCreate(invoice_id=clr_inv.invoice_id, settled_amount_egp=100.004),
+    )
+    s2 = service.settle_advance(
+        adv.advance_id,
+        ClearanceAdvanceSettlementCreate(invoice_id=clr_inv.invoice_id, settled_amount_egp=100.004),
+    )
+    db_session.refresh(adv)
+    db_session.refresh(clr_inv)
+    assert s1.settled_amount_egp == Decimal("100.00")
+    assert s2.settled_amount_egp == Decimal("100.00")
+    assert adv.settled_amount_egp == Decimal("200.00")
+    assert adv.settled_amount_egp == s1.settled_amount_egp + s2.settled_amount_egp
+    assert adv.remaining_amount_egp == Decimal("100.00")
+    assert clr_inv.paid_amount_egp == Decimal("200.00")
+    assert clr_inv.remaining_amount_egp == Decimal("300.00")
+
