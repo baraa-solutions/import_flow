@@ -121,6 +121,11 @@ def require_lock_declaration_actor(
     current_user: User = Depends(get_current_user),
 ) -> User:
     """Allow clearance update/release permissions or admin/GM roles to lock a declaration."""
+    if not current_user or not getattr(current_user, "is_active", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. Active user account required.",
+        )
     role_code = (effective_role_code(current_user) or "").strip().upper()
     if (
         is_admin_user(current_user)

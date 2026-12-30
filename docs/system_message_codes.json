@@ -7060,6 +7060,26 @@
       "note"
     ]
   },
+  "SUPPLIER_LEDGER_INSTRUMENT_FX_MISSING": {
+    "params": [
+      "currency",
+      "import_file_code",
+      "reason"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
+  "SUPPLIER_LEDGER_REFUND_FX_MISSING": {
+    "params": [
+      "currency",
+      "import_file_code",
+      "reason"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "SUPPLIER_MATERIAL_CODE_EXISTS": {
     "params": [],
     "parts": [
