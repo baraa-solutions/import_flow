@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/app_format.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../currencies/providers/currencies_provider.dart';
 import '../../../customs_clearance_quotations/screens/customs_clearance_quotations_screen.dart';
@@ -318,7 +319,7 @@ class ConsultationCalcCoordinator {
         .firstOrNull;
     final rate = matched?.latestCustomsRate ?? matched?.latestCommercialRate;
     exchangeRateController.text =
-        (rate != null && rate > 0) ? rate.toStringAsFixed(4) : '';
+        (rate != null && rate > 0) ? AppFormat.rateInput(rate) : '';
     triggerDutyEstimateDebounced();
   }
 
@@ -329,7 +330,7 @@ class ConsultationCalcCoordinator {
         .firstOrNull;
     final rate = matched?.latestCustomsRate ?? matched?.latestCommercialRate;
     freightExchangeRateController.text =
-        (rate != null && rate > 0) ? rate.toStringAsFixed(4) : '';
+        (rate != null && rate > 0) ? AppFormat.rateInput(rate) : '';
     recalculateFreightEgp();
     triggerDutyEstimateDebounced();
   }

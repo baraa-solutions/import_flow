@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/utils/app_format.dart';
 import '../../providers/customs_tariff_provider.dart';
 import 'duty_calc_payload_helper.dart';
 import 'duty_calc_sample_data.dart';
@@ -133,7 +134,7 @@ class DutyCalculatorState extends ChangeNotifier {
     );
     if (!result.failed) {
       if (result.rate != null && result.rate! > 0) {
-        exchangeRateCtrl.text = result.rate!.toStringAsFixed(4);
+        exchangeRateCtrl.text = AppFormat.rateInput(result.rate);
       }
       exchangeRateNotice = result.notice;
       exchangeRateIsWarning = result.isWarning;

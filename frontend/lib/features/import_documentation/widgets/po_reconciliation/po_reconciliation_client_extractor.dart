@@ -272,9 +272,9 @@ KG / COLLI 2254,0 2274,0 4,0 TOTAL
                   ? CodedItemText.coded('details', 'DOC_CHK_CURRENCY_MISMATCH',
                       {'system_currency': sysCurrency, 'document_currency': extCurr})
                   : CodedItemText.coded('details', 'DOC_CHK_AMOUNT_VARIANCE', {
-                      'variance_amount': double.parse(amtDiff.toStringAsFixed(2)),
+                      'variance_amount': amtDiff,
                       'currency': sysCurrency,
-                      'variance_pct': sysTotalAmt > 0 ? double.parse((amtDiff / sysTotalAmt * 100).toStringAsFixed(2)) : 0,
+                      'variance_pct': sysTotalAmt > 0 ? (amtDiff / sysTotalAmt * 100) : 0,
                     }))),
     );
 
@@ -319,8 +319,8 @@ KG / COLLI 2254,0 2274,0 4,0 TOTAL
           : (grossMatched
               ? CodedItemText.coded('details', 'DOC_CHK_GROSS_WEIGHT_MATCH')
               : CodedItemText.coded('details', 'DOC_CHK_GROSS_WEIGHT_VARIANCE', {
-                  'difference_qty': double.parse(grossDiff.toStringAsFixed(2)),
-                  'difference_pct': sysGrossWt > 0 ? double.parse((grossDiff / sysGrossWt * 100).toStringAsFixed(2)) : 0,
+                  'difference_qty': grossDiff,
+                  'difference_pct': sysGrossWt > 0 ? (grossDiff / sysGrossWt * 100) : 0,
                 })),
     );
 

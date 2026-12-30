@@ -172,11 +172,8 @@ class Declaration46CalculationHelper {
       final remedy = parseNum(res['total_trade_remedy_duty_egp']) ?? 0.0;
       final insp = parseNum(res['total_inspection_fees_egp']) ?? 0.0;
       final addFees = parseNum(res['additional_fees_egp']) ?? newFeesEgp;
-      final other = double.parse(
-        (sched + dev + impFee + svc + remedy + insp + addFees).toStringAsFixed(2),
-      );
-      final total = parseNum(res['grand_total_payable_egp']) ??
-          double.parse((duty + vat + other).toStringAsFixed(2));
+      final other = sched + dev + impFee + svc + remedy + insp + addFees;
+      final total = parseNum(res['grand_total_payable_egp']) ?? (duty + vat + other);
       return Form46RevisedEstimate(
         cif: cif,
         duty: duty,
@@ -212,7 +209,6 @@ class Declaration46CalculationHelper {
     bool hasExemption = false,
   }) {
     if (breakdown == null || breakdown.isEmpty) return null;
-    double rnd2(double v) => double.parse(v.toStringAsFixed(2));
 
     final cif = _parseNum(breakdown['cif_total_egp']) ?? _parseNum(breakdown['total_cif_egp']);
     final duty = _parseNum(breakdown['total_duty_egp']);
@@ -231,13 +227,13 @@ class Declaration46CalculationHelper {
 
     final grand = _parseNum(breakdown['grand_total_payable_egp']) ??
         grandFromFee ??
-        rnd2(duty + vat + sched + dev + impFee + svc + remedy + insp + addFees);
-    final other = rnd2(grand - duty - vat);
+        (duty + vat + sched + dev + impFee + svc + remedy + insp + addFees);
+    final other = grand - duty - vat;
     final fx = _parseNum(breakdown['exchange_rate']) ?? fallbackFxRate;
     final fobFc = _parseNum(breakdown['invoice_total_value_fc']) ?? fallbackFobForeign;
     final fobEgp = _parseNum(breakdown['fob_value_egp']) ??
         _parseNum(breakdown['total_fob_egp']) ??
-        (fobFc != null && fx != null ? rnd2(fobFc * fx) : null);
+        (fobFc != null && fx != null ? fobFc * fx : null);
 
     double? lineDutyRate = dutyRate;
     double? lineVatRate = vatRate;
@@ -265,7 +261,7 @@ class Declaration46CalculationHelper {
       scheduleTaxEgp: sched,
       importFeeRate: importFeeRate,
       importFeeEgp: impFee,
-      vatBaseEgp: rnd2(cif + duty + remedy),
+      vatBaseEgp: cif + duty + remedy,
       vatEgp: vat,
       totalDutiesEgp: grand,
       hasExemption: hasExemption,

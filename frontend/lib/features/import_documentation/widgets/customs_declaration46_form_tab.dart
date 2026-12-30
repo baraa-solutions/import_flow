@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/stored_text.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_format.dart';
 import '../../customs_tariff/models/customs_tariff_model.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../models/customs_declaration_assessment.dart';
@@ -164,7 +165,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
       setState(() {
         _studyFigures = effectiveBaseline;
         if (baseData.revisedExchangeRate == null) {
-          _c.revisedFxRateCtrl.text = datedRate.toStringAsFixed(4);
+          _c.revisedFxRateCtrl.text = AppFormat.rateInput(datedRate);
         }
         _figuresMissing = _figuresMissing.where((m) => m != 'fx_rate').toList();
       });
@@ -282,7 +283,7 @@ class _CustomsDeclaration46FormTabState extends ConsumerState<CustomsDeclaration
             _selectedImportFileId == selectedFileId &&
             _declarationDate == picked) {
           setState(() {
-            _c.revisedFxRateCtrl.text = fx.rate.toStringAsFixed(4);
+            _c.revisedFxRateCtrl.text = AppFormat.rateInput(fx.rate);
             _revisedFxRateNote = fx.note;
           });
           _recalculateRevisedEstimate();

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/network/api_error.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/app_format.dart';
 import '../../../currencies/providers/currencies_provider.dart';
 import '../../../import_files/providers/import_files_provider.dart';
 import '../../models/financial_approval_model.dart';
@@ -48,7 +49,7 @@ class EstimatedBudgetFormState {
   }
 
   String rateText(double? rate) =>
-      (rate != null && rate > 0) ? rate.toStringAsFixed(4) : '';
+      (rate != null && rate > 0) ? AppFormat.rateInput(rate) : '';
 
   double? getExchangeRateForCurrency(WidgetRef ref, String currencyCode) {
     if (currencyCode.toUpperCase() == 'EGP') return 1.0;

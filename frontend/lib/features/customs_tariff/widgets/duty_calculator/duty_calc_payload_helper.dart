@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/utils/app_format.dart';
 import 'duty_calc_sample_data.dart';
 import 'duty_calculator_state.dart';
 
@@ -70,7 +71,7 @@ class DutyCalcPayloadHelper {
     }
     if (res['exchange_rate'] != null) {
       state.exchangeRateCtrl.text =
-          numToDouble(res['exchange_rate']).toStringAsFixed(4);
+          AppFormat.rateInput(numToDouble(res['exchange_rate']));
     }
 
     final breakdown = res['breakdown'] is Map<String, dynamic>

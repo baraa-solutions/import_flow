@@ -49,17 +49,23 @@ class CarrierOptionEvaluationTile extends StatelessWidget {
     this.onRefreshData,
   });
 
-  void _handleUpdateItem(ShippingScenarioItemModel updated) {
-    final rawTotal = ShippingScenarioCalculator.calculateTotalQuoteValue(
+  /// Recomputes [ShippingScenarioItemModel.totalQuotationAmount] without integer truncation.
+  static ShippingScenarioItemModel withComputedTotal(
+    ShippingScenarioItemModel updated,
+    List<CurrencyModel> currencies,
+  ) {
+    final totalAmount = ShippingScenarioCalculator.calculateTotalQuoteValue(
       item: updated,
-      currencies: currenciesList,
+      currencies: currencies,
     ).total;
-    final totalAmount = rawTotal?.roundToDouble();
-    final finalItem = updated.copyWith(
+    return updated.copyWith(
       totalQuotationAmount: totalAmount,
       clearTotalQuotationAmount: totalAmount == null,
     );
-    onUpdateItem(finalItem);
+  }
+
+  void _handleUpdateItem(ShippingScenarioItemModel updated) {
+    onUpdateItem(withComputedTotal(updated, currenciesList));
   }
 
   @override
