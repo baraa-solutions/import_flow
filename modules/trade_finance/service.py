@@ -3,10 +3,12 @@ Business Logic Service for Trade Finance
 """
 
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP
 from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.decimal_money import ZERO, q_money, to_decimal
 from modules.common.validators import not_found
 from modules.import_files.model import ImportFile
 from modules.trade_finance.model import FxHedgingAndVariance, ImportFinanceInstrument, LcBankCharge
@@ -66,14 +68,14 @@ class TradeFinanceService:
             issuing_bank=data.issuing_bank.strip(),
             advising_bank=data.advising_bank.strip() if data.advising_bank else None,
             currency=data.currency.strip().upper(),
-            amount=data.amount,
+            amount=to_decimal(data.amount),
             issue_date=data.issue_date,
             expiry_date=data.expiry_date,
             shipment_deadline=data.shipment_deadline,
             presentation_period_days=data.presentation_period_days,
             payment_terms=data.payment_terms.strip() if data.payment_terms else None,
             status="DRAFT",
-            tolerance_percentage=data.tolerance_percentage,
+            tolerance_percentage=to_decimal(data.tolerance_percentage),
             notes=data.notes.strip() if data.notes else None,
             created_by=current_user,
             updated_by=current_user,
@@ -121,6 +123,8 @@ class TradeFinanceService:
             )
 
         for key, value in updates.items():
+            if key in ("amount", "tolerance_percentage"):
+                value = to_decimal(value)
             setattr(inst, key, value)
 
         inst.updated_by = current_user
@@ -147,8 +151,8 @@ class TradeFinanceService:
             finance_instrument_id=inst.id,
             charge_type=data.charge_type.upper(),
             currency=data.currency.strip().upper(),
-            amount=data.amount,
-            amount_egp=data.amount_egp,
+            amount=to_decimal(data.amount),
+            amount_egp=to_decimal(data.amount_egp),
             debit_date=data.debit_date,
             debit_account=data.debit_account.strip() if data.debit_account else None,
             swift_reference=data.swift_reference.strip() if data.swift_reference else None,
@@ -178,28 +182,31 @@ class TradeFinanceService:
         inst = self.get_instrument(inst_id)
         validate_fx_create(data)
 
-        booking_total = round(data.original_amount * data.booking_rate, 2)
+        orig_amount = to_decimal(data.original_amount)
+        booking_rate = to_decimal(data.booking_rate)
+        booking_total = q_money(orig_amount * booking_rate, rounding=ROUND_HALF_UP)
+        settlement_rate = to_decimal(data.settlement_rate) if data.settlement_rate is not None else None
         settlement_total = None
-        variance_amount = 0.0
+        variance_amount = ZERO
         variance_nature = "NEUTRAL"
 
-        if data.settlement_rate is not None:
-            settlement_total = round(data.original_amount * data.settlement_rate, 2)
-            variance_amount = round(settlement_total - booking_total, 2)
-            if variance_amount > 0:
+        if settlement_rate is not None:
+            settlement_total = q_money(orig_amount * settlement_rate, rounding=ROUND_HALF_UP)
+            variance_amount = q_money(settlement_total - booking_total, rounding=ROUND_HALF_UP)
+            if variance_amount > ZERO:
                 variance_nature = "UNFAVORABLE_LOSS"
-            elif variance_amount < 0:
+            elif variance_amount < ZERO:
                 variance_nature = "FAVORABLE_GAIN"
 
         fx = FxHedgingAndVariance(
             finance_instrument_id=inst.id,
             foreign_currency=data.foreign_currency.strip().upper(),
-            original_amount=data.original_amount,
+            original_amount=orig_amount,
             booking_date=data.booking_date,
-            booking_rate=data.booking_rate,
+            booking_rate=booking_rate,
             booking_total_egp=booking_total,
             settlement_date=data.settlement_date,
-            settlement_rate=data.settlement_rate,
+            settlement_rate=settlement_rate,
             settlement_total_egp=settlement_total,
             hedging_contract_ref=data.hedging_contract_ref.strip() if data.hedging_contract_ref else None,
             variance_amount_egp=variance_amount,
@@ -223,14 +230,19 @@ class TradeFinanceService:
 
         updates = validate_fx_update(data)
         for key, value in updates.items():
+            if key == "settlement_rate":
+                value = to_decimal(value)
             setattr(fx, key, value)
 
         if "settlement_rate" in updates and fx.settlement_rate is not None:
-            fx.settlement_total_egp = round(fx.original_amount * fx.settlement_rate, 2)
-            fx.variance_amount_egp = round(fx.settlement_total_egp - fx.booking_total_egp, 2)
-            if fx.variance_amount_egp > 0:
+            orig_amount = to_decimal(fx.original_amount)
+            settlement_rate = to_decimal(fx.settlement_rate)
+            booking_total = to_decimal(fx.booking_total_egp)
+            fx.settlement_total_egp = q_money(orig_amount * settlement_rate, rounding=ROUND_HALF_UP)
+            fx.variance_amount_egp = q_money(fx.settlement_total_egp - booking_total, rounding=ROUND_HALF_UP)
+            if fx.variance_amount_egp > ZERO:
                 fx.variance_nature = "UNFAVORABLE_LOSS"
-            elif fx.variance_amount_egp < 0:
+            elif fx.variance_amount_egp < ZERO:
                 fx.variance_nature = "FAVORABLE_GAIN"
             else:
                 fx.variance_nature = "NEUTRAL"

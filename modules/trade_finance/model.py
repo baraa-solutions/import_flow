@@ -3,7 +3,8 @@ Trade Finance Models (LC, CAD, Advance Payments, Bank Charges & FX Hedging)
 """
 
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
+from decimal import Decimal
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, text
 from sqlalchemy.orm import relationship
 
 from database.database import Base
@@ -19,14 +20,14 @@ class ImportFinanceInstrument(Base):
     issuing_bank = Column(String(150), nullable=False)
     advising_bank = Column(String(150), nullable=True)
     currency = Column(String(10), nullable=False, default="USD")
-    amount = Column(Float, nullable=False, default=0.0)
+    amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     issue_date = Column(Date, nullable=True)
     expiry_date = Column(Date, nullable=True)
     shipment_deadline = Column(Date, nullable=True)
     presentation_period_days = Column(Integer, nullable=False, default=21)
     payment_terms = Column(Text, nullable=True)
     status = Column(String(30), nullable=False, default="DRAFT")  # DRAFT, ISSUED, ACCEPTED, SETTLED, CANCELLED
-    tolerance_percentage = Column(Float, nullable=False, default=0.0)
+    tolerance_percentage = Column(Numeric(20, 8), nullable=False, default=Decimal("0"))
     notes = Column(Text, nullable=True)
 
     # Soft delete & Audit fields
@@ -75,8 +76,8 @@ class LcBankCharge(Base):
     finance_instrument_id = Column(Integer, ForeignKey("import_finance_instruments.id", ondelete="CASCADE"), nullable=False, index=True)
     charge_type = Column(String(50), nullable=False)  # ISSUANCE_COMMISSION, AMENDMENT_FEE, SWIFT_CHARGE, etc.
     currency = Column(String(10), nullable=False, default="EGP")
-    amount = Column(Float, nullable=False, default=0.0)
-    amount_egp = Column(Float, nullable=False, default=0.0)
+    amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    amount_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     debit_date = Column(Date, nullable=False)
     debit_account = Column(String(50), nullable=True)
     swift_reference = Column(String(100), nullable=True)
@@ -104,15 +105,15 @@ class FxHedgingAndVariance(Base):
     id = Column(Integer, primary_key=True, autoincrement=True, index=True)
     finance_instrument_id = Column(Integer, ForeignKey("import_finance_instruments.id", ondelete="CASCADE"), nullable=False, index=True)
     foreign_currency = Column(String(10), nullable=False, default="USD")
-    original_amount = Column(Float, nullable=False, default=0.0)
+    original_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     booking_date = Column(Date, nullable=False)
-    booking_rate = Column(Float, nullable=False, default=1.0)
-    booking_total_egp = Column(Float, nullable=False, default=0.0)
+    booking_rate = Column(Numeric(20, 8), nullable=False, default=Decimal("1"))
+    booking_total_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     settlement_date = Column(Date, nullable=True)
-    settlement_rate = Column(Float, nullable=True)
-    settlement_total_egp = Column(Float, nullable=True)
+    settlement_rate = Column(Numeric(20, 8), nullable=True)
+    settlement_total_egp = Column(Numeric(20, 6), nullable=True)
     hedging_contract_ref = Column(String(100), nullable=True)
-    variance_amount_egp = Column(Float, nullable=False, default=0.0)
+    variance_amount_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     variance_nature = Column(String(20), nullable=False, default="NEUTRAL")  # UNFAVORABLE_LOSS, FAVORABLE_GAIN, NEUTRAL
     notes = Column(Text, nullable=True)
 
