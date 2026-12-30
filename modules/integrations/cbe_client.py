@@ -2,16 +2,16 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from html import unescape
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 import openpyxl
-
-from modules.common.clock import cairo_today
 
 CBE_DAILY_RATES_URL_EN = "https://www.cbe.org.eg/en/economic-research/statistics/cbe-exchange-rates"
 CBE_DAILY_RATES_URL_AR = "https://www.cbe.org.eg/ar/economic-research/statistics/cbe-exchange-rates"
@@ -34,13 +34,21 @@ _TAG_RE = re.compile(r"<[^>]+>")
 class CbeFetchError(Exception):
     """Raised when CBE rates cannot be fetched or parsed."""
 
+    code: str = "CBE_FETCH_ERROR"
+
+
+class CbeMissingDateError(CbeFetchError):
+    """Raised when a CBE file/page has no valid explicit effective date."""
+
+    code: str = "CBE_EFFECTIVE_DATE_MISSING"
+
 
 @dataclass(frozen=True)
 class CbeRateEntry:
     currency_code: str
     currency_name: str
-    sell_rate: float
-    buy_rate: Optional[float]
+    sell_rate: Decimal
+    buy_rate: Optional[Decimal]
     effective_date: date
     unit_divisor: int = 1
 
@@ -185,12 +193,24 @@ def _resolve_currency(label: Any) -> Optional[Tuple[str, int]]:
     return None
 
 
-def _parse_rate_number(value: Any) -> Optional[float]:
+def _parse_rate_number(value: Any) -> Optional[Decimal]:
+    """Parses a CBE rate directly into Decimal without rounding or float round-trips.
+
+    Note: openpyxl may yield Python float objects for numeric Excel cells; in that
+    case Decimal(str(value)) avoids binary float representation noise.
+    """
     if value is None or isinstance(value, bool):
         return None
-    if isinstance(value, (int, float)):
-        num = float(value)
-        return num if num > 0 else None
+    if isinstance(value, Decimal):
+        return value if value.is_finite() and value > 0 else None
+    if isinstance(value, int):
+        dec = Decimal(value)
+        return dec if dec > 0 else None
+    if isinstance(value, float):
+        if not math.isfinite(value) or value <= 0:
+            return None
+        dec = Decimal(str(value))
+        return dec if dec.is_finite() and dec > 0 else None
 
     s = str(value).translate(_ARABIC_INDIC_TRANS).strip()
     if not s or s in {"-", "—", "N/A", "null"}:
@@ -199,9 +219,9 @@ def _parse_rate_number(value: Any) -> Optional[float]:
     if not s:
         return None
     try:
-        num = float(s)
-        return num if num > 0 else None
-    except ValueError:
+        dec = Decimal(s)
+        return dec if dec.is_finite() and dec > 0 else None
+    except InvalidOperation:
         return None
 
 
@@ -217,41 +237,49 @@ def _parse_cbe_date(value: Any) -> Optional[date]:
     if not s:
         return None
 
-    # Match YYYY-MM-DD or YYYY/MM/DD
-    iso_m = re.search(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})", s)
+    # Match YYYY-MM-DD or YYYY/MM/DD (strictly anchored — no partial digit matches)
+    iso_m = re.search(r"(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)", s)
     if iso_m:
         try:
             return date(int(iso_m.group(1)), int(iso_m.group(2)), int(iso_m.group(3)))
         except ValueError:
-            pass
+            return None
 
-    # CBE uses DD/MM/YYYY
-    dmy_m = re.search(r"(\d{1,2})[-/](\d{1,2})[-/](\d{4})", s)
+    # CBE strictly uses DD/MM/YYYY — never flip invalid DMY dates into MDY
+    dmy_m = re.search(r"(?<!\d)(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?!\d)", s)
     if dmy_m:
         day, month, year = int(dmy_m.group(1)), int(dmy_m.group(2)), int(dmy_m.group(3))
         try:
             return date(year, month, day)
         except ValueError:
-            try:
-                return date(year, day, month)
-            except ValueError:
-                return None
+            return None
 
     return None
 
 
 def _extract_page_date(text: str) -> Optional[date]:
+    """Extracts an explicit labeled page date.
+
+    If a labeled date pattern matches a date-shaped token that is invalid,
+    raise CbeMissingDateError immediately instead of falling through to a
+    different date elsewhere on the page (e.g. a footer).
+    """
+    normalized = text.translate(_ARABIC_INDIC_TRANS)
     patterns = [
-        r"Rates\s+for\s+Date\s*:\s*(\d{1,2}/\d{1,2}/\d{4})",
-        r"الأسعار\s+لتاريخ\s*:\s*(\d{1,2}/\d{1,2}/\d{4})",
-        r"Date\s*:\s*(\d{1,2}/\d{1,2}/\d{4})",
+        r"Rates\s+for\s+Date\s*:\s*([0-9]+[-/][0-9]+[-/][0-9]+)",
+        r"الأسعار\s+لتاريخ\s*:\s*([0-9]+[-/][0-9]+[-/][0-9]+)",
+        r"Date\s*:\s*([0-9]+[-/][0-9]+[-/][0-9]+)",
     ]
     for pat in patterns:
-        m = re.search(pat, text, re.IGNORECASE)
+        m = re.search(pat, normalized, re.IGNORECASE)
         if m:
-            parsed = _parse_cbe_date(m.group(1))
-            if parsed:
-                return parsed
+            raw = m.group(1)
+            parsed = _parse_cbe_date(raw)
+            if parsed is None:
+                raise CbeMissingDateError(
+                    f"تاريخ السريان المعلن في صفحة البنك المركزي غير صالح: '{raw}'."
+                )
+            return parsed
     return None
 
 
@@ -306,7 +334,7 @@ def _parse_table_rows(rows: List[List[Any]], fallback_date: Optional[date], sour
             "تعذر العثور على أعمدة جدول البنك المركزي (العملة / بيع). تأكد من أن الملف مصدر من البنك المركزي."
         )
 
-    eff_fallback = detected_date or cairo_today()
+    eff_fallback = detected_date
     deduped: Dict[Tuple[str, date], CbeRateEntry] = {}
 
     for row in rows[header_idx + 1:]:
@@ -329,22 +357,32 @@ def _parse_table_rows(rows: List[List[Any]], fallback_date: Optional[date], sour
 
         # Defensive guard: if CBE reports 100 JPY (e.g. 33.70) under a label without "100",
         # or already unit-normalized (0.3370), apply divisor cleanly.
-        if iso_code == "JPY" and divisor == 1 and raw_sell > 10.0:
+        if iso_code == "JPY" and divisor == 1 and raw_sell > Decimal("10"):
             divisor = 100
 
-        sell_rate = round(raw_sell / divisor, 4)
+        divisor_dec = Decimal(divisor)
+        sell_rate = raw_sell / divisor_dec
 
-        buy_rate: Optional[float] = None
+        buy_rate: Optional[Decimal] = None
         if "buy" in col_map and col_map["buy"] < len(row):
             raw_buy = _parse_rate_number(row[col_map["buy"]])
             if raw_buy is not None:
-                buy_rate = round(raw_buy / divisor, 4)
+                buy_rate = raw_buy / divisor_dec
 
-        row_date = eff_fallback
+        row_date: Optional[date] = eff_fallback
         if "date" in col_map and col_map["date"] < len(row):
-            parsed_row_date = _parse_cbe_date(row[col_map["date"]])
-            if parsed_row_date:
+            raw_date_cell = row[col_map["date"]]
+            if raw_date_cell is not None and str(raw_date_cell).strip() != "":
+                parsed_row_date = _parse_cbe_date(raw_date_cell)
+                if parsed_row_date is None:
+                    raise CbeMissingDateError(
+                        f"تاريخ السريان غير صالح في صف العملة {iso_code}: '{raw_date_cell}'."
+                    )
                 row_date = parsed_row_date
+        if row_date is None:
+            raise CbeMissingDateError(
+                "ملف البنك المركزي لا يحتوي على تاريخ سريان صالح. لا يمكن الاستيراد بدون تاريخ صريح."
+            )
 
         _, default_name, _, _, _ = get_currency_spec(iso_code)
         deduped[(iso_code, row_date)] = CbeRateEntry(
@@ -380,6 +418,7 @@ def parse_cbe_html(html_text: str, source: str = "CBE_LIVE") -> CbeFetchResult:
         )
 
     page_date = _extract_page_date(html_text)
+    missing_date_error: Optional[CbeMissingDateError] = None
     last_error: Optional[Exception] = None
 
     for table_html in tables:
@@ -393,10 +432,14 @@ def parse_cbe_html(html_text: str, source: str = "CBE_LIVE") -> CbeFetchResult:
             continue
         try:
             return _parse_table_rows(parsed_rows, fallback_date=page_date, source=source)
+        except CbeMissingDateError as exc:
+            if missing_date_error is None:
+                missing_date_error = exc
+            last_error = exc
         except CbeFetchError as exc:
             last_error = exc
 
-    raise last_error or CbeFetchError("تعذر قراءة جدول أسعار الصرف من صفحة البنك المركزي.")
+    raise missing_date_error or last_error or CbeFetchError("تعذر قراءة جدول أسعار الصرف من صفحة البنك المركزي.")
 
 
 def fetch_live_rates(timeout: float = 15.0) -> CbeFetchResult:
@@ -448,6 +491,8 @@ def parse_cbe_excel(file_bytes: bytes, filename: str = "") -> CbeFetchResult:
         except Exception as exc:
             raise CbeFetchError(f"تعذر فتح ملف الإكسل (.xlsx): {exc}") from exc
 
+        missing_date_error: Optional[CbeMissingDateError] = None
+        last_error: Optional[Exception] = None
         try:
             for ws in wb.worksheets:
                 rows = [list(r) for r in ws.iter_rows(values_only=True)]
@@ -455,12 +500,16 @@ def parse_cbe_excel(file_bytes: bytes, filename: str = "") -> CbeFetchResult:
                     continue
                 try:
                     return _parse_table_rows(rows, fallback_date=None, source="CBE_EXCEL")
-                except CbeFetchError:
-                    continue
+                except CbeMissingDateError as exc:
+                    if missing_date_error is None:
+                        missing_date_error = exc
+                    last_error = exc
+                except CbeFetchError as exc:
+                    last_error = exc
         finally:
             wb.close()
 
-        raise CbeFetchError(
+        raise missing_date_error or last_error or CbeFetchError(
             "ملف الإكسل لا يحتوي على جدول أسعار بنك مركزي صالح (الأعمدة المطلوبة: العملة / بيع)."
         )
 

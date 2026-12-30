@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 from datetime import date
+from decimal import Decimal
 from unittest.mock import patch
 
 import openpyxl
@@ -146,20 +147,20 @@ class TestCbeClientParsers:
         assert result.effective_date == date(2026, 11, 11)
 
         by_code = {e.currency_code: e for e in result.entries}
-        assert by_code["USD"].sell_rate == 53.6246
-        assert by_code["USD"].buy_rate == 53.4869
-        assert by_code["EUR"].sell_rate == 59.7217
-        assert by_code["CNY"].sell_rate == 8.0393
+        assert by_code["USD"].sell_rate == Decimal("53.6246")
+        assert by_code["USD"].buy_rate == Decimal("53.4869")
+        assert by_code["EUR"].sell_rate == Decimal("59.7217")
+        assert by_code["CNY"].sell_rate == Decimal("8.0393")
         assert by_code["JPY"].unit_divisor == 100
-        assert by_code["JPY"].sell_rate == round(33.7071 / 100, 4)
+        assert by_code["JPY"].sell_rate == Decimal("0.337071")
 
     def test_parse_cbe_html_ar_normalizes_tatweel_and_variants(self):
         result = parse_cbe_html(SAMPLE_CBE_HTML_AR)
         by_code = {e.currency_code: e for e in result.entries}
-        assert by_code["USD"].sell_rate == 53.6246
-        assert by_code["GBP"].sell_rate == 71.3797
-        assert by_code["JPY"].sell_rate == 0.3371
-        assert by_code["CNY"].sell_rate == 8.0393
+        assert by_code["USD"].sell_rate == Decimal("53.6246")
+        assert by_code["GBP"].sell_rate == Decimal("71.3797")
+        assert by_code["JPY"].sell_rate == Decimal("0.337071")
+        assert by_code["CNY"].sell_rate == Decimal("8.0393")
 
     def test_parse_cbe_html_waf_rejection_raises_cbe_fetch_error(self):
         waf_html = "<html><head><title>Request Rejected</title></head><body>The requested URL was rejected.</body></html>"
@@ -179,17 +180,17 @@ class TestCbeClientParsers:
         assert result.source == "CBE_EXCEL"
         assert result.effective_date == date(2026, 3, 12)
         by_code = {e.currency_code: e for e in result.entries}
-        assert by_code["USD"].sell_rate == 52.5214
-        assert by_code["USD"].buy_rate == 52.3831
+        assert by_code["USD"].sell_rate == Decimal("52.5214")
+        assert by_code["USD"].buy_rate == Decimal("52.3831")
         assert by_code["USD"].effective_date == date(2026, 3, 12)
-        assert by_code["JPY"].sell_rate == 0.3371
+        assert by_code["JPY"].sell_rate == Decimal("0.337071")
 
     def test_parse_cbe_excel_html_wrapped_xls(self):
         result = parse_cbe_excel(SAMPLE_CBE_HTML_AR.encode("utf-8"), filename="cbe_daily.xls")
         assert result.source == "CBE_EXCEL"
         assert result.effective_date == date(2026, 11, 11)
         by_code = {e.currency_code: e for e in result.entries}
-        assert by_code["USD"].sell_rate == 53.6246
+        assert by_code["USD"].sell_rate == Decimal("53.6246")
 
 
 class TestCbeCurrencyServiceSync:
@@ -223,7 +224,8 @@ class TestCbeCurrencyServiceSync:
         jpy_latest = svc.repo.get_latest_rate(jpy.currency_id, target_date=date(2026, 11, 11))
         assert float(jpy_latest.commercial_rate) == 0.3371
         assert float(jpy_latest.customs_rate) == 0.3371
-        assert resp2.synced_count == 2
+        assert resp2.synced_count == 0
+        assert active_usd_rates[0].version == 1
 
     def test_import_cbe_excel_saves_sell_rates_and_rejects_invalid_bytes(self, db_session):
         svc = _seed_currencies(db_session)
@@ -238,7 +240,7 @@ class TestCbeCurrencyServiceSync:
         assert resp.source == "CBE_EXCEL"
         assert resp.rate_basis == "SELL"
         assert resp.synced_count == 1
-        assert resp.rates[0].sell_rate == 52.5214
+        assert resp.rates[0].sell_rate == Decimal("52.5214")
 
         usd = svc.repo.get_currency_by_code("USD")
         usd_latest = svc.repo.get_latest_rate(usd.currency_id, target_date=date(2026, 3, 12))
@@ -307,6 +309,6 @@ class TestCbeCurrencyApiRoutes:
                 upload_body = upload_resp.json()
                 assert upload_body["source"] == "CBE_EXCEL"
                 assert upload_body["synced_count"] == 1
-                assert upload_body["rates"][0]["sell_rate"] == 52.5214
+                assert upload_body["rates"][0]["sell_rate"] == "52.5214"
         finally:
             app.dependency_overrides.clear()

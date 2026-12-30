@@ -1,5 +1,6 @@
 from datetime import date, datetime
-from typing import Optional, List
+from decimal import Decimal
+from typing import Literal, Optional, List
 
 from pydantic import BaseModel, Field, ConfigDict
 
@@ -127,23 +128,48 @@ class HistoricalRateResponse(BaseModel):
 
 # ─── Central Bank of Egypt (CBE) Sync & Excel Import Schemas ──────────────────
 
+CbeRateAction = Literal["insert", "update", "skip", "conflict"]
+
+
+class CbePreviewRateItem(BaseModel):
+    currency_code: str
+    currency_name: str
+    effective_date: date
+    old_commercial_rate: Optional[Decimal] = None
+    new_commercial_rate: Decimal
+    old_customs_rate: Optional[Decimal] = None
+    new_customs_rate: Optional[Decimal] = None
+    buy_rate: Optional[Decimal] = None
+    unit_divisor: int = 1
+    existing_created_by: Optional[str] = None
+    is_manual_override_required: bool = False
+    action: CbeRateAction
+
+
 class CbeSyncedRateItem(BaseModel):
     currency_code: str
     currency_name: str
-    sell_rate: float
-    buy_rate: Optional[float] = None
-    previous_commercial_rate: Optional[float] = None
-    previous_customs_rate: Optional[float] = None
+    sell_rate: Decimal
+    buy_rate: Optional[Decimal] = None
+    previous_commercial_rate: Optional[Decimal] = None
+    previous_customs_rate: Optional[Decimal] = None
     effective_date: date
     unit_divisor: int = 1
+    existing_created_by: Optional[str] = None
+    is_manual_override_required: bool = False
+    action: CbeRateAction = "update"
 
 
 class CbeSyncResponse(BaseModel):
-    status: str = "SUCCESS"
+    status: str = "SUCCESS"  # "PREVIEW" | "SUCCESS"
     source: str  # "CBE_LIVE" or "CBE_EXCEL"
     rate_basis: str = "SELL"
     effective_date: date
     synced_count: int
+    dry_run: bool = False
+    has_manual_conflicts: bool = False
     skipped_codes: List[str] = Field(default_factory=list)
+    manual_conflict_codes: List[str] = Field(default_factory=list)
     rates: List[CbeSyncedRateItem] = Field(default_factory=list)
+    preview: List[CbePreviewRateItem] = Field(default_factory=list)
     message: str

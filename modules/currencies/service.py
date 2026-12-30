@@ -1,6 +1,8 @@
+import math
 import time
 import threading
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import List, Optional, Dict, Tuple
 
 from fastapi import HTTPException, status
@@ -25,6 +27,56 @@ _CURRENCIES_CACHE: Dict[bool, Tuple[float, List[CurrencyResponse]]] = {}
 _RATE_CACHE: Dict[Tuple[str, str, date], Tuple[float, float, Optional[date], Optional[int]]] = {}
 _CURRENCY_CACHE_LOCK = threading.Lock()
 _CURRENCY_CACHE_TTL = 300.0  # 5 minutes
+
+# Uppercased ExchangeRate.created_by values produced by automated syncs or seeders.
+# Any other non-blank actor on an active same-day row is treated as a manual rate
+# that must not be overwritten by CBE sync/import without explicit confirmation.
+NON_MANUAL_RATE_ACTORS = frozenset({
+    "CBE_AUTO_SYNC",
+    "CBE_EXCEL_IMPORT",
+    "CBE_SYNC",
+    "NAFEZA_SYNC",
+    "SYSTEM",
+    "SEED",
+})
+
+
+def is_manual_exchange_rate(rate: Optional[ExchangeRate]) -> bool:
+    """Returns True if an active exchange rate row should be protected as manual.
+
+    Fails closed: unattributed rows (created_by is None, empty, or whitespace)
+    are treated as manual and protected unless explicitly attributed to a known
+    automated sync/seeder actor.
+    """
+    if rate is None:
+        return False
+    actor = (rate.created_by or "").strip().upper()
+    if not actor:
+        return True
+    return actor not in NON_MANUAL_RATE_ACTORS
+
+
+def _to_exact_decimal(value) -> Decimal:
+    """Converts a numeric input into Decimal without rounding or float noise."""
+    if isinstance(value, bool):
+        raise ValueError("Boolean is not a valid exchange rate value.")
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise ValueError(f"Non-finite exchange rate value: {value}")
+        return value
+    if isinstance(value, int):
+        return Decimal(value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"Non-finite exchange rate value: {value}")
+        return Decimal(str(value))
+    try:
+        dec = Decimal(str(value).strip())
+    except InvalidOperation as exc:
+        raise ValueError(f"Invalid decimal exchange rate value: {value!r}") from exc
+    if not dec.is_finite():
+        raise ValueError(f"Non-finite exchange rate value: {value}")
+    return dec
 
 
 def clear_currency_cache():
@@ -390,53 +442,228 @@ class CurrencyService:
 
     # ─── Central Bank of Egypt (CBE) Live Sync & Excel Import ──────────────────
 
-    def _apply_cbe_fetch_result(self, cbe_result, *, created_by: str, create_missing: bool = False):
-        from decimal import Decimal
-        from modules.currencies.schemas import CbeSyncedRateItem, CbeSyncResponse
+    def _apply_cbe_fetch_result(
+        self,
+        cbe_result,
+        *,
+        created_by: str,
+        create_missing: bool = False,
+        dry_run: bool = False,
+        confirm_overwrite_manual: bool = False,
+    ):
+        from modules.currencies.schemas import CbePreviewRateItem, CbeSyncedRateItem, CbeSyncResponse
         from modules.integrations.cbe_client import get_currency_spec
 
-        active_currencies = {
+        all_currencies = {
             c.currency_code.upper(): c
-            for c in self.repo.get_all_currencies(include_inactive=False)
-            if not c.is_base_currency
+            for c in self.repo.get_all_currencies(include_inactive=True)
+        }
+        active_currencies = {
+            code: c
+            for code, c in all_currencies.items()
+            if c.is_active and not c.is_base_currency
         }
 
+        currencies_to_create: Dict[str, Tuple[str, str, int]] = {}
         batch_items: List[dict] = []
         synced_items: List[CbeSyncedRateItem] = []
+        preview_items: List[CbePreviewRateItem] = []
         skipped_codes: List[str] = []
+        inactive_codes: List[str] = []
+        manual_conflict_codes: List[str] = []
+        conflict_details: List[dict] = []
 
         for entry in cbe_result.entries:
             code = entry.currency_code.upper()
+            sell_dec = _to_exact_decimal(entry.sell_rate)
+            buy_dec = _to_exact_decimal(entry.buy_rate) if entry.buy_rate is not None else None
             curr = active_currencies.get(code)
+
             if curr is None:
-                if create_missing:
-                    _, name, symbol, decimals, _ = get_currency_spec(code)
-                    curr = self.repo.create_currency(
-                        CurrencyCreate(
-                            currency_code=code,
-                            currency_name=name,
-                            currency_symbol=symbol,
-                            is_base_currency=False,
-                            decimal_places=decimals,
-                        )
-                    )
-                    active_currencies[code] = curr
-                else:
+                existing_any = all_currencies.get(code)
+                if existing_any is not None:
+                    # Base currency or soft-deleted currency: never attempt to re-create
+                    # (avoids IntegrityError and keeps preview/apply identical).
                     if code not in skipped_codes:
                         skipped_codes.append(code)
+                    if not existing_any.is_active and code not in inactive_codes:
+                        inactive_codes.append(code)
+                    preview_items.append(
+                        CbePreviewRateItem(
+                            currency_code=code,
+                            currency_name=existing_any.currency_name,
+                            effective_date=entry.effective_date,
+                            old_commercial_rate=None,
+                            new_commercial_rate=sell_dec,
+                            old_customs_rate=None,
+                            new_customs_rate=None,
+                            buy_rate=buy_dec,
+                            unit_divisor=entry.unit_divisor,
+                            existing_created_by=None,
+                            is_manual_override_required=False,
+                            action="skip",
+                        )
+                    )
                     continue
 
-            prev = self.repo.get_latest_rate(curr.currency_id, target_date=entry.effective_date)
-            sell_dec = Decimal(f"{entry.sell_rate:.4f}")
+                if create_missing:
+                    _, name, symbol, decimals, _ = get_currency_spec(code)
+                    currencies_to_create[code] = (name, symbol, decimals)
+                    preview_items.append(
+                        CbePreviewRateItem(
+                            currency_code=code,
+                            currency_name=name,
+                            effective_date=entry.effective_date,
+                            old_commercial_rate=None,
+                            new_commercial_rate=sell_dec,
+                            old_customs_rate=None,
+                            new_customs_rate=sell_dec,
+                            buy_rate=buy_dec,
+                            unit_divisor=entry.unit_divisor,
+                            existing_created_by=None,
+                            is_manual_override_required=False,
+                            action="insert",
+                        )
+                    )
+                    if not dry_run:
+                        batch_items.append(
+                            {
+                                "currency_code_new": code,
+                                "currency_id": None,
+                                "commercial_rate": sell_dec,
+                                "customs_rate": sell_dec,
+                                "effective_date": entry.effective_date,
+                                "created_by": created_by,
+                            }
+                        )
+                        synced_items.append(
+                            CbeSyncedRateItem(
+                                currency_code=code,
+                                currency_name=name,
+                                sell_rate=sell_dec,
+                                buy_rate=buy_dec,
+                                previous_commercial_rate=None,
+                                previous_customs_rate=None,
+                                effective_date=entry.effective_date,
+                                unit_divisor=entry.unit_divisor,
+                                existing_created_by=None,
+                                is_manual_override_required=False,
+                                action="insert",
+                            )
+                        )
+                    continue
 
-            # Preserve an existing official customs_rate; CBE sell sync updates commercial_rate only.
-            customs_dec = prev.customs_rate if prev is not None else sell_dec
+                if code not in skipped_codes:
+                    skipped_codes.append(code)
+                _, default_name, _, _, _ = get_currency_spec(code)
+                preview_items.append(
+                    CbePreviewRateItem(
+                        currency_code=code,
+                        currency_name=default_name,
+                        effective_date=entry.effective_date,
+                        old_commercial_rate=None,
+                        new_commercial_rate=sell_dec,
+                        old_customs_rate=None,
+                        new_customs_rate=None,
+                        buy_rate=buy_dec,
+                        unit_divisor=entry.unit_divisor,
+                        existing_created_by=None,
+                        is_manual_override_required=False,
+                        action="skip",
+                    )
+                )
+                continue
+
+            same_day_rows = self.repo.get_active_rates_on_date_exact(curr.currency_id, entry.effective_date)
+            primary_same_day = same_day_rows[0] if same_day_rows else None
+            prev = primary_same_day or self.repo.get_latest_rate_exact(curr.currency_id, target_date=entry.effective_date)
+
+            old_comm = prev.commercial_rate if prev is not None else None
+            old_cust = prev.customs_rate if prev is not None else None
+
+            # Preserve an existing official customs_rate; CBE sell sync updates commercial_rate only (M5).
+            new_cust = old_cust if old_cust is not None else sell_dec
+
+            # Check ALL active rows on (currency_id, effective_date), not just the newest row.
+            manual_rows = [r for r in same_day_rows if is_manual_exchange_rate(r.rate)]
+            conflicting_manual_rows = [r for r in manual_rows if r.commercial_rate != sell_dec]
+            has_manual_same_day = bool(manual_rows)
+            has_manual_conflict = bool(conflicting_manual_rows)
+
+            if conflicting_manual_rows:
+                existing_actor = conflicting_manual_rows[0].rate.created_by
+                report_old_comm = conflicting_manual_rows[0].commercial_rate
+            elif manual_rows:
+                existing_actor = manual_rows[0].rate.created_by
+                report_old_comm = manual_rows[0].commercial_rate
+            else:
+                existing_actor = primary_same_day.rate.created_by if primary_same_day is not None else None
+                report_old_comm = old_comm
+
+            rate_changed = (
+                primary_same_day is None
+                or primary_same_day.commercial_rate != sell_dec
+                or has_manual_conflict
+            )
+
+            if primary_same_day is None:
+                action = "insert"
+                override_required = False
+            elif (has_manual_conflict or (has_manual_same_day and rate_changed)) and not confirm_overwrite_manual:
+                action = "conflict"
+                override_required = True
+                if code not in manual_conflict_codes:
+                    manual_conflict_codes.append(code)
+                conflict_details.append(
+                    {
+                        "currency_code": curr.currency_code,
+                        "effective_date": entry.effective_date.isoformat(),
+                        "existing_created_by": existing_actor,
+                        "old_commercial_rate": str(report_old_comm) if report_old_comm is not None else None,
+                        "new_commercial_rate": str(sell_dec),
+                        "old_customs_rate": str(old_cust) if old_cust is not None else None,
+                        "new_customs_rate": str(new_cust),
+                    }
+                )
+            elif not rate_changed:
+                action = "skip"
+                override_required = False
+            else:
+                action = "update"
+                override_required = has_manual_same_day
+
+            preview_items.append(
+                CbePreviewRateItem(
+                    currency_code=curr.currency_code,
+                    currency_name=curr.currency_name,
+                    effective_date=entry.effective_date,
+                    old_commercial_rate=report_old_comm,
+                    new_commercial_rate=sell_dec,
+                    old_customs_rate=old_cust,
+                    new_customs_rate=new_cust,
+                    buy_rate=buy_dec,
+                    unit_divisor=entry.unit_divisor,
+                    existing_created_by=existing_actor,
+                    is_manual_override_required=override_required,
+                    action=action,
+                )
+            )
+
+            # Skip unchanged rows for BOTH manual and non-manual rates: no DB write,
+            # no version bump, no duplicate row, and do NOT count toward synced_count.
+            if action == "skip":
+                if curr.currency_code not in skipped_codes:
+                    skipped_codes.append(curr.currency_code)
+                continue
+
+            if action == "conflict":
+                continue
 
             batch_items.append(
                 {
                     "currency_id": curr.currency_id,
                     "commercial_rate": sell_dec,
-                    "customs_rate": customs_dec,
+                    "customs_rate": new_cust,
                     "effective_date": entry.effective_date,
                     "created_by": created_by,
                 }
@@ -445,25 +672,95 @@ class CurrencyService:
                 CbeSyncedRateItem(
                     currency_code=curr.currency_code,
                     currency_name=curr.currency_name,
-                    sell_rate=entry.sell_rate,
-                    buy_rate=entry.buy_rate,
-                    previous_commercial_rate=float(prev.commercial_rate) if prev else None,
-                    previous_customs_rate=float(prev.customs_rate) if prev else None,
+                    sell_rate=sell_dec,
+                    buy_rate=buy_dec,
+                    previous_commercial_rate=report_old_comm,
+                    previous_customs_rate=old_cust,
                     effective_date=entry.effective_date,
                     unit_divisor=entry.unit_divisor,
+                    existing_created_by=existing_actor,
+                    is_manual_override_required=override_required,
+                    action=action,
                 )
             )
 
+        if dry_run:
+            conflict_note = (
+                f" (يوجد {len(manual_conflict_codes)} سعر يدوي يتطلب تأكيد الاستبدال: {', '.join(manual_conflict_codes)})"
+                if manual_conflict_codes
+                else ""
+            )
+            return CbeSyncResponse(
+                status="PREVIEW",
+                source=cbe_result.source,
+                rate_basis="SELL",
+                effective_date=cbe_result.effective_date,
+                synced_count=0,
+                dry_run=True,
+                has_manual_conflicts=bool(manual_conflict_codes),
+                skipped_codes=skipped_codes,
+                manual_conflict_codes=manual_conflict_codes,
+                rates=[],
+                preview=preview_items,
+                message=f"معاينة استيراد أسعار البنك المركزي بدون حفظ في قاعدة البيانات{conflict_note}.",
+            )
+
+        if manual_conflict_codes and not confirm_overwrite_manual:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "CBE_MANUAL_RATE_CONFLICT",
+                    "message": (
+                        f"يوجد أسعار صرف مُدخلة يدوياً لنفس التاريخ للعملات: {', '.join(manual_conflict_codes)}. "
+                        "يرجى مراجعة المعاينة وتمرير confirm_overwrite_manual=true لتأكيد الاستبدال."
+                    ),
+                    "manual_conflict_codes": manual_conflict_codes,
+                    "conflicts": conflict_details,
+                },
+            )
+
+        # Create missing currencies and upsert rates in a SINGLE atomic transaction.
+        # On any failure, roll back so zero orphan currencies remain.
         if batch_items:
-            self.repo.upsert_exchange_rates_batch(batch_items)
+            try:
+                for item in batch_items:
+                    new_code = item.pop("currency_code_new", None)
+                    if new_code is not None:
+                        curr = active_currencies.get(new_code)
+                        if curr is None:
+                            name, symbol, decimals = currencies_to_create[new_code]
+                            curr = self.repo.create_currency(
+                                CurrencyCreate(
+                                    currency_code=new_code,
+                                    currency_name=name,
+                                    currency_symbol=symbol,
+                                    is_base_currency=False,
+                                    decimal_places=decimals,
+                                ),
+                                commit=False,
+                            )
+                            active_currencies[new_code] = curr
+                        item["currency_id"] = curr.currency_id
+
+                self.repo.upsert_exchange_rates_batch(batch_items, commit=False)
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
             clear_currency_cache()
 
         action_label = "مزامنة" if cbe_result.source == "CBE_LIVE" else "استيراد"
-        message = (
-            f"تم {action_label} {len(synced_items)} سعر صرف (سعر البيع) من البنك المركزي المصري بنجاح."
-            if synced_items
-            else "لم يتم العثور على عملات نشطة مطابقة في النظام لتحديثها."
+        inactive_note = (
+            f" (تم تخطي عملات غير نشطة: {', '.join(inactive_codes)})"
+            if inactive_codes
+            else ""
         )
+        if synced_items:
+            message = f"تم {action_label} {len(synced_items)} سعر صرف (سعر البيع) من البنك المركزي المصري بنجاح{inactive_note}."
+        elif skipped_codes:
+            message = f"لا توجد تغييرات لحفظها؛ تم تخطي {len(skipped_codes)} عملة{inactive_note}."
+        else:
+            message = "لم يتم العثور على عملات نشطة مطابقة في النظام لتحديثها."
 
         return CbeSyncResponse(
             status="SUCCESS",
@@ -471,41 +768,65 @@ class CurrencyService:
             rate_basis="SELL",
             effective_date=cbe_result.effective_date,
             synced_count=len(synced_items),
+            dry_run=False,
+            has_manual_conflicts=False,
             skipped_codes=skipped_codes,
+            manual_conflict_codes=[],
             rates=synced_items,
+            preview=preview_items,
             message=message,
         )
 
-    def sync_from_cbe(self, create_missing: bool = False):
+    def sync_from_cbe(
+        self,
+        create_missing: bool = False,
+        dry_run: bool = False,
+        confirm_overwrite_manual: bool = False,
+    ):
         from modules.integrations.cbe_client import CbeFetchError, fetch_live_rates
 
         try:
             cbe_result = fetch_live_rates()
         except CbeFetchError as exc:
+            err_code = getattr(exc, "code", None)
+            detail = {"code": err_code, "message": str(exc)} if err_code else str(exc)
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=str(exc),
+                detail=detail,
             ) from exc
 
         return self._apply_cbe_fetch_result(
             cbe_result,
             created_by="CBE_AUTO_SYNC",
             create_missing=create_missing,
+            dry_run=dry_run,
+            confirm_overwrite_manual=confirm_overwrite_manual,
         )
 
-    def import_cbe_excel(self, file_bytes: bytes, filename: str = "", create_missing: bool = False):
+    def import_cbe_excel(
+        self,
+        file_bytes: bytes,
+        filename: str = "",
+        create_missing: bool = False,
+        dry_run: bool = False,
+        confirm_overwrite_manual: bool = False,
+    ):
         from modules.integrations.cbe_client import CbeFetchError, parse_cbe_excel
 
         try:
             cbe_result = parse_cbe_excel(file_bytes, filename=filename)
         except CbeFetchError as exc:
+            err_code = getattr(exc, "code", None)
+            detail = {"code": err_code, "message": str(exc)} if err_code else str(exc)
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=str(exc),
+                detail=detail,
             ) from exc
 
         return self._apply_cbe_fetch_result(
             cbe_result,
             created_by="CBE_EXCEL_IMPORT",
             create_missing=create_missing,
+            dry_run=dry_run,
+            confirm_overwrite_manual=confirm_overwrite_manual,
         )
