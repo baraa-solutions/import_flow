@@ -48,6 +48,7 @@ from .validators import (
     FILE_CLOSED_STATUSES,
     FILE_STATUS_CLOSED,
     FILE_STATUS_CLOSED_PENDING,
+    NON_OVERRIDABLE_BLOCKING_KEYS,
     SETTLED_SETTLEMENT_STATUSES,
     already_closed_error,
     closed_record_locked_error,
@@ -142,8 +143,8 @@ def close_import_file_service(
         gate = evaluate_file_closure_gate(db, imp_file)
         d25_overridden = False
         if not gate.can_close:
-            # D01 hard Level-1 block: po_installments_open can NEVER be overridden by D25.
-            if "po_installments_open" in gate.blocking_keys:
+            # D01 & Policy #6 hard Level-1 blocks: po_installments_open / supplier_refunds_open can NEVER be overridden by D25.
+            if any(k in NON_OVERRIDABLE_BLOCKING_KEYS for k in gate.blocking_keys):
                 raise closure_blocked_error(gate)
             if getattr(schema, "manager_override", False):
                 from modules.common.action_blocking_policy import enforce_or_override_action_block

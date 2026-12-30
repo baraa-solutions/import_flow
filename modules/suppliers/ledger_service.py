@@ -12,11 +12,13 @@ sources of truth, so nothing is entered twice:
 * DEBIT  ``ADVANCE_PAID``    a paid payment request on the ADVANCE_PAYMENT pathway (or typed "Advance Payment").
 * DEBIT  ``PAYMENT_SETTLED`` any other paid payment request, and an LC / CAD instrument settled by the bank
   (status SETTLED) for the part of the file payable not already covered by paid requests (no double debit).
-* CREDIT ``PAYMENT_SETTLED`` (``source_key = REF:{refund_id}``) an actually received cash/bank ``SupplierRefund``
-  (status ``RECEIVED`` with ``settlement_type = 'REFUND'``, or legacy ``CLOSED`` with ``settlement_type`` ``'REFUND'``
-  or ``NULL``, and finite ``received_amount > 0``). Reduces an overpaid/negative balance back toward 0 without
-  inflating ``billed_fx`` or ``open_payable_fx``. Non-cash D02 settlements (``CREDIT_NOTE``, ``CARRY_FORWARD``) and
-  unclassified ``RECEIVED`` rows (``settlement_type = NULL``) are excluded to avoid double-counting or premature posting.
+* CREDIT ``PAYMENT_SETTLED`` (``source_key = REF:{refund_id}``) an actually received, finance-approved cash/bank
+  ``SupplierRefund`` (status ``RECEIVED`` or ``CLOSED`` with ``settlement_type = 'REFUND'`` and
+  ``finance_approved_at IS NOT NULL``, or legacy pre-D02 ``CLOSED`` with ``settlement_type = NULL``, and finite
+  ``received_amount > 0``). Reduces an overpaid/negative balance back toward 0 without inflating ``billed_fx`` or
+  ``open_payable_fx``. Non-cash D02 settlements (``CREDIT_NOTE``, ``CARRY_FORWARD``), unclassified ``RECEIVED`` rows
+  (``settlement_type = NULL``), and unapproved D02 ``REFUND`` rows (``finance_approved_at = NULL``) are excluded to
+  avoid double-counting or premature posting.
 * MEMO   ``LC_COMMITTED`` / ``CAD_ACCEPTED`` the bank commitment of an issued LC / accepted CAD. Memo entries are
   shown on the statement but never change the balance (the liability is the invoice; the commitment is how it
   will be paid).
@@ -705,11 +707,12 @@ def _refund_drafts(
     fx,
     warnings: List[dict],
 ) -> List[LedgerDraft]:
-    """Cash/bank supplier refunds actually received (status RECEIVED with settlement_type='REFUND', or legacy
-    CLOSED with settlement_type in ('REFUND', NULL), and finite received_amount > 0).
-    Under D02/FIX-05, RECEIVED with settlement_type=NULL is still open and may later close as CREDIT_NOTE or
-    CARRY_FORWARD, so it is excluded until classified. Non-cash D02 settlements are excluded to prevent
-    double-counting:
+    """Cash/bank supplier refunds actually received and finance-approved (status RECEIVED or CLOSED with
+    settlement_type='REFUND' and finance_approved_at IS NOT NULL, or legacy pre-D02 CLOSED with
+    settlement_type=NULL, and finite received_amount > 0).
+    Under Policy #6 & D02/FIX-05, unapproved D02 REFUND rows (finance_approved_at=NULL) and RECEIVED with
+    settlement_type=NULL are still open and must NOT post to the supplier ledger until approved/classified.
+    Non-cash D02 settlements are excluded to prevent double-counting:
     - CREDIT_NOTE adjusts the invoice side (supplier_invoices.invoice_role == 'CREDIT_NOTE').
     - CARRY_FORWARD preserves the buyer's advance credit on the supplier account for the target import file.
 
@@ -743,10 +746,12 @@ def _refund_drafts(
         status = (ref.status or "").strip().upper()
         stype = (ref.settlement_type or "").strip().upper()
         if status == "RECEIVED":
-            if stype != "REFUND":
+            if stype != "REFUND" or ref.finance_approved_at is None:
                 continue
         elif status == "CLOSED":
             if stype not in _REFUND_CASH_SETTLEMENT_TYPES:
+                continue
+            if stype == "REFUND" and ref.finance_approved_at is None:
                 continue
         else:
             continue

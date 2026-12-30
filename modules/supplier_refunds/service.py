@@ -995,8 +995,11 @@ def summary_for_file(db: Session, import_file_id: int) -> Dict[str, Any]:
     open_items = [
         i
         for i in items
-        if i.status in (REFUND_DUE, REFUND_REQUESTED)
-        or (i.status == REFUND_RECEIVED and (not i.settlement_type or i.finance_approved_at is None))
+        if (i.status or "").strip().upper() in (REFUND_DUE, REFUND_REQUESTED, "PENDING")
+        or (
+            (i.status or "").strip().upper() == REFUND_RECEIVED
+            and (not str(i.settlement_type or "").strip() or i.finance_approved_at is None)
+        )
     ]
     by_currency: Dict[str, float] = {}
     for i in open_items:

@@ -61,9 +61,9 @@ def _parse_date(value: Any) -> Optional[datetime]:
 # ==============================================================================
 
 def _is_open_supplier_refund(item: Dict[str, Any]) -> bool:
-    st = item.get("status")
+    st = (item.get("status") or "").strip().upper()
     return (
-        st in ("DUE", "REQUESTED")
+        st in ("DUE", "REQUESTED", "PENDING")
         or (
             st == "RECEIVED"
             and (

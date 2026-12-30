@@ -508,6 +508,8 @@ def test_m8_m3_cross_file_received_refund_keeps_balance_equal_open_payable_and_a
         received_amount=500.0,
         received_date=date(2026, 2, 12),
         settlement_type="REFUND",
+        finance_approved_at=datetime(2026, 2, 12, 10, 0, tzinfo=timezone.utc),
+        finance_approved_by="finance_approver",
         is_active=True,
     )
     db.add(ref)

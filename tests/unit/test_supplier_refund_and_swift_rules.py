@@ -506,9 +506,11 @@ def test_supplier_refund_lifecycle_rbac_and_settlement_closure_visibility(db, tm
     assert any(refunds[0].refund_code in w for w in agg.unsettled_warnings)
 
     precheck = get_closure_precheck_service(db, imp.import_file_id)
+    assert precheck.can_close is False
+    assert "supplier_refunds_open" in precheck.blocking_keys
     assert precheck.checklist_status["supplier_refunds_settled"] is False
     assert len(precheck.open_supplier_refunds) == 1
-    assert any(refunds[0].refund_code in w for w in precheck.warnings)
+    assert any(refunds[0].refund_code in r for r in precheck.blocking_reasons)
 
     # API & RBAC test via TestClient
     def override_get_db():
