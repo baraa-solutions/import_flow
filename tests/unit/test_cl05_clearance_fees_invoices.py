@@ -93,7 +93,7 @@ def test_record_clearance_invoice_success_and_aggregates(db_session, sample_clea
     inv1 = record_clearance_invoice_service(db_session, inv1_payload, current_user="Kamal")
     assert inv1.invoice_id is not None
     assert inv1.invoice_code.startswith("CLI-")
-    assert inv1.net_payable_egp == 9435.0 # 8500 + 1190 - 255
+    assert inv1.net_payable_egp == 8245.0  # vat_included=True: 8500 - 255 (VAT already included)
 
     # Invoice 2: Port Dues & Wharfage
     inv2_payload = ClearanceExpenseInvoiceCreate(
@@ -117,12 +117,12 @@ def test_record_clearance_invoice_success_and_aggregates(db_session, sample_clea
     # Verify clearance record aggregates
     db_session.refresh(clearance)
     assert clearance.clearance_invoices_count == 2
-    assert clearance.total_clearance_expenses_egp == 21835.0 # 9435 + 12400
+    assert clearance.total_clearance_expenses_egp == 20645.0  # 8245 + 12400
     assert clearance.total_port_expenses_egp == 12400.0
 
     # Verify import file sync
     db_session.refresh(imp_file)
-    assert imp_file.total_clearance_expenses_egp == 21835.0
+    assert imp_file.total_clearance_expenses_egp == 20645.0
     assert imp_file.clearance_invoices_status == "Invoices Logged & Verified"
     assert imp_file.progress_percent >= 96.0
 
@@ -160,14 +160,14 @@ def test_clearance_invoices_landed_cost_settlement_sync(db_session, sample_clear
         wht_amount=0.0,
     )
     inv = record_clearance_invoice_service(db_session, payload, current_user="Kamal")
-    assert inv.net_payable_egp == 4788.0
+    assert inv.net_payable_egp == 4200.0  # vat_included=True: VAT already included in 4200
 
     # Verify synchronization into LandedCostSettlementRecord
     db_session.refresh(settlement)
     assert len(settlement.expense_invoices) >= 1
     found_item = next((i for i in settlement.expense_invoices if i.get("invoice_no") == "INV-STEV-3321"), None)
     assert found_item is not None
-    assert found_item["net_payable_egp"] == 4788.0
+    assert found_item["net_payable_egp"] == 4200.0
     assert settlement.total_expenses_egp == 4200.0
     assert settlement.status == "Draft"
 
@@ -418,7 +418,7 @@ def test_cl05_rest_api_endpoints(sample_clearance_setup):
     assert res.status_code == 201, res.text
     data = res.json()
     assert data["invoice_code"].startswith("CLI-")
-    assert data["net_payable_egp"] == 6660.0
+    assert data["net_payable_egp"] == 5820.0  # vat_included=True: 6000 - 180
     invoice_id = data["invoice_id"]
 
     # GET summary
@@ -426,7 +426,7 @@ def test_cl05_rest_api_endpoints(sample_clearance_setup):
     assert res_get.status_code == 200
     summary = res_get.json()
     assert summary["invoices_count"] >= 1
-    assert summary["net_payable_egp"] >= 6660.0
+    assert summary["net_payable_egp"] >= 5820.0
 
     # DELETE invoice
     res_del = client.delete(f"/api/v1/customs-clearance/invoices/{invoice_id}")
