@@ -139,15 +139,15 @@ def require_finance_adjustment_approver(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> User:
-    """403-before-404 guard: requires FINANCE_OFFICER role or financial_approval.approve permission."""
+    """403-before-404 guard: requires explicit active FINANCE_MANAGER, ADMIN, or OPERATIONS_MANAGER role."""
     if adjustment_service.has_finance_approval_authority(db, current_user):
         return current_user
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail={
             "code": "CC_ADJUSTMENT_APPROVAL_REQUIRED",
-            "message": "Access denied. FINANCE_OFFICER role or 'financial_approval.approve' permission required.",
-            "required_role": "FINANCE_OFFICER / financial_approval.approve",
+            "message": "Access denied. FINANCE_MANAGER, ADMIN, or OPERATIONS_MANAGER role required.",
+            "required_role": adjustment_service.FIRST_APPROVER_LABEL,
         },
     )
 
@@ -156,15 +156,15 @@ def require_gm_adjustment_approver(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> User:
-    """403-before-404 guard: requires GENERAL_MANAGER or ADMIN role."""
+    """403-before-404 guard: requires explicit active GENERAL_MANAGER role only (no ADMIN bypass)."""
     if adjustment_service.has_gm_approval_authority(db, current_user):
         return current_user
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail={
             "code": "CC_ADJUSTMENT_APPROVAL_REQUIRED",
-            "message": "Access denied. GENERAL_MANAGER or ADMIN role required.",
-            "required_role": "GENERAL_MANAGER / ADMIN",
+            "message": "Access denied. GENERAL_MANAGER role required.",
+            "required_role": adjustment_service.SECOND_APPROVER_LABEL,
         },
     )
 
@@ -173,15 +173,15 @@ def require_any_adjustment_approver(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> User:
-    """403-before-404 guard: requires Finance or GM/Admin approval authority."""
+    """403-before-404 guard: requires step-1 (FINANCE_MANAGER/ADMIN/OPERATIONS_MANAGER) or GENERAL_MANAGER role."""
     if adjustment_service.has_any_approval_authority(db, current_user):
         return current_user
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail={
             "code": "CC_ADJUSTMENT_APPROVAL_REQUIRED",
-            "message": "Access denied. Finance or General Manager approval authority required.",
-            "required_role": "FINANCE_OFFICER / GENERAL_MANAGER / ADMIN",
+            "message": "Access denied. FINANCE_MANAGER, ADMIN, OPERATIONS_MANAGER, or GENERAL_MANAGER role required.",
+            "required_role": adjustment_service.ANY_APPROVER_LABEL,
         },
     )
 
@@ -480,14 +480,14 @@ def create_declaration_adjustment(
     current_user: User = Depends(can_update),
 ):
     return adjustment_service.create_adjustment(
-        db, customs_clearance_id, payload, user=current_user.username
+        db, customs_clearance_id, payload, actor_user=current_user
     )
 
 
 @router.post(
     "/adjustments/{adjustment_id}/approve-finance",
     response_model=CustomsDeclarationAdjustmentResponse,
-    summary="Finance Officer step-1 approval of a post-lock declaration adjustment",
+    summary="Step-1 approval (FINANCE_MANAGER / ADMIN / OPERATIONS_MANAGER) of a post-lock declaration adjustment",
 )
 def approve_declaration_adjustment_finance(
     adjustment_id: int,
@@ -500,7 +500,7 @@ def approve_declaration_adjustment_finance(
 @router.post(
     "/adjustments/{adjustment_id}/approve-gm",
     response_model=CustomsDeclarationAdjustmentResponse,
-    summary="General Manager / Admin step-2 final approval of a post-lock declaration adjustment",
+    summary="Step-2 final approval (GENERAL_MANAGER only) of a post-lock declaration adjustment",
 )
 def approve_declaration_adjustment_gm(
     adjustment_id: int,

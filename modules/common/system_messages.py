@@ -2859,6 +2859,25 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "CC_ADJUSTMENT_REASON_REQUIRED": {
         "note": "A non-empty reason is required to create a customs declaration adjustment.",
     },
+    "CC_ADJUSTMENT_CREATED_NOTIFY": {
+        "title": "New declaration adjustment pending review ({adjustment_code})",
+        "body": "Customs declaration adjustment {adjustment_code} ({adjustment_type}, {amount_delta_egp} EGP) was created by {created_by} and requires step-1 approval.",
+    },
+    "CC_ADJUSTMENT_FINANCE_APPROVED_NOTIFY": {
+        "title": "Declaration adjustment awaiting GM approval ({adjustment_code})",
+        "body": "Customs declaration adjustment {adjustment_code} passed step-1 approval by {finance_approved_by} and now requires GENERAL_MANAGER final approval.",
+    },
+    "CC_ADJUSTMENT_FINAL_APPROVED_NOTIFY": {
+        "title": "Declaration adjustment finally approved ({adjustment_code})",
+        "body": "Customs declaration adjustment {adjustment_code} received final approval from {gm_approved_by}.",
+    },
+    "CC_ADJUSTMENT_REJECTED_NOTIFY": {
+        "title": "Declaration adjustment rejected ({adjustment_code})",
+        "body": "Customs declaration adjustment {adjustment_code} was rejected by {rejected_by}. Reason: {reason}.",
+    },
+    "CC_ADJUSTMENT_LEGACY_IDENTITY_UNMAPPED": {
+        "note": "Customs declaration adjustment {adjustment_code} has an unmapped legacy user identity ({missing_field}) and cannot be approved until mapped.",
+    },
     "CC_ADJUSTMENT_REJECTION_REASON_REQUIRED": {
         "note": "A rejection reason (at least 3 characters) is required to reject a customs declaration adjustment.",
     },

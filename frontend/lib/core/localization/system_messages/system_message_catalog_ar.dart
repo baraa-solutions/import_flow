@@ -3013,6 +3013,25 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'CC_ADJUSTMENT_REJECTION_REASON_REQUIRED': {
     'note': 'يجب إدخال سبب رفض (3 أحرف على الأقل) لرفض قيد تعديل الإقرار الجمركي.',
   },
+  'CC_ADJUSTMENT_CREATED_NOTIFY': {
+    'title': 'قيد تعديل إقرار جمركي جديد بانتظار المراجعة ({adjustment_code})',
+    'body': 'تم إنشاء قيد تعديل الإقرار الجمركي {adjustment_code} ({adjustment_type}، {amount_delta_egp} ج.م) بواسطة {created_by} ويتطلب اعتماد المرحلة الأولى.',
+  },
+  'CC_ADJUSTMENT_FINANCE_APPROVED_NOTIFY': {
+    'title': 'قيد تعديل إقرار جمركي بانتظار اعتماد المدير العام ({adjustment_code})',
+    'body': 'تم اعتماد المرحلة الأولى لقيد تعديل الإقرار الجمركي {adjustment_code} بواسطة {finance_approved_by} ويتطلب الآن الاعتماد النهائي من المدير العام.',
+  },
+  'CC_ADJUSTMENT_FINAL_APPROVED_NOTIFY': {
+    'title': 'تم الاعتماد النهائي لقيد تعديل الإقرار الجمركي ({adjustment_code})',
+    'body': 'حصل قيد تعديل الإقرار الجمركي {adjustment_code} على الاعتماد النهائي من {gm_approved_by}.',
+  },
+  'CC_ADJUSTMENT_REJECTED_NOTIFY': {
+    'title': 'تم رفض قيد تعديل الإقرار الجمركي ({adjustment_code})',
+    'body': 'تم رفض قيد تعديل الإقرار الجمركي {adjustment_code} بواسطة {rejected_by}. السبب: {reason}.',
+  },
+  'CC_ADJUSTMENT_LEGACY_IDENTITY_UNMAPPED': {
+    'note': 'قيد تعديل الإقرار الجمركي {adjustment_code} يحتوي على هوية مستخدم قديمة غير مربوطة ({missing_field}) ولا يمكن اعتماده قبل ربطها.',
+  },
   'CC_CLEARANCE_NOT_FOUND': {
     'note': 'سجل التخليص الجمركي غير موجود.',
   },

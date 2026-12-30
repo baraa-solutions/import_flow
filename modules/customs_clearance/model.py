@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     CheckConstraint,
     Column,
+    Index,
     Integer,
     String,
     Boolean,
@@ -292,8 +293,9 @@ class ClearanceFollowupLog(Base):
 
 class CustomsDeclarationAdjustment(Base):
     """
-    Batch 4B: Post-lock immutable adjustment entries for locked customs declarations.
-    Requires dual approval (Finance Officer + General Manager/Admin) with strict DB-level SoD.
+    Batch 4B + FIX-03 (OWN-03): Post-lock immutable adjustment entries for locked customs declarations.
+    Requires dual approval (Step 1: FINANCE_MANAGER / ADMIN / OPERATIONS_MANAGER;
+    Step 2: GENERAL_MANAGER only) with strict DB-level triple SoD on users.user_id and legacy usernames.
     """
 
     __tablename__ = "customs_declaration_adjustments"
@@ -318,6 +320,30 @@ class CustomsDeclarationAdjustment(Base):
             "finance_approved_by IS NULL OR gm_approved_by IS NULL OR LOWER(finance_approved_by) <> LOWER(gm_approved_by)",
             name="ck_cda_sod_gm_not_finance",
         ),
+        CheckConstraint(
+            "finance_approved_by_user_id IS NULL OR created_by_user_id IS NULL OR finance_approved_by_user_id <> created_by_user_id",
+            name="ck_cda_sod_uid_finance_not_creator",
+        ),
+        CheckConstraint(
+            "gm_approved_by_user_id IS NULL OR created_by_user_id IS NULL OR gm_approved_by_user_id <> created_by_user_id",
+            name="ck_cda_sod_uid_gm_not_creator",
+        ),
+        CheckConstraint(
+            "finance_approved_by_user_id IS NULL OR gm_approved_by_user_id IS NULL OR gm_approved_by_user_id <> finance_approved_by_user_id",
+            name="ck_cda_sod_uid_gm_not_finance",
+        ),
+        CheckConstraint(
+            "finance_approved_by_role_code IS NULL OR finance_approved_by_role_code IN ('FINANCE_MANAGER', 'ADMIN', 'OPERATIONS_MANAGER')",
+            name="ck_cda_finance_role_allowed",
+        ),
+        CheckConstraint(
+            "gm_approved_by_role_code IS NULL OR gm_approved_by_role_code = 'GENERAL_MANAGER'",
+            name="ck_cda_gm_role_allowed",
+        ),
+        Index("ix_cda_created_by_user_id", "created_by_user_id"),
+        Index("ix_cda_finance_approved_by_user_id", "finance_approved_by_user_id"),
+        Index("ix_cda_gm_approved_by_user_id", "gm_approved_by_user_id"),
+        Index("ix_cda_rejected_by_user_id", "rejected_by_user_id"),
     )
 
     adjustment_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
@@ -340,11 +366,35 @@ class CustomsDeclarationAdjustment(Base):
     supporting_document_ref = Column(String(255), nullable=True)
 
     created_by = Column(String(100), nullable=False)
+    created_by_user_id = Column(
+        Integer,
+        ForeignKey("users.user_id", name="fk_cda_created_by_user_id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_by_role_code = Column(String(50), nullable=True)
     finance_approved_by = Column(String(100), nullable=True)
+    finance_approved_by_user_id = Column(
+        Integer,
+        ForeignKey("users.user_id", name="fk_cda_finance_approved_by_user_id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    finance_approved_by_role_code = Column(String(50), nullable=True)
     finance_approved_at = Column(DateTime, nullable=True)
     gm_approved_by = Column(String(100), nullable=True)
+    gm_approved_by_user_id = Column(
+        Integer,
+        ForeignKey("users.user_id", name="fk_cda_gm_approved_by_user_id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    gm_approved_by_role_code = Column(String(50), nullable=True)
     gm_approved_at = Column(DateTime, nullable=True)
     rejected_by = Column(String(100), nullable=True)
+    rejected_by_user_id = Column(
+        Integer,
+        ForeignKey("users.user_id", name="fk_cda_rejected_by_user_id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    rejected_by_role_code = Column(String(50), nullable=True)
     rejected_at = Column(DateTime, nullable=True)
     rejection_reason = Column(Text, nullable=True)
     status = Column(
@@ -364,6 +414,11 @@ class CustomsDeclarationAdjustment(Base):
         nullable=False,
     )
     updated_by = Column(String(100), nullable=True)
+    updated_by_user_id = Column(
+        Integer,
+        ForeignKey("users.user_id", name="fk_cda_updated_by_user_id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     # Relationships
     clearance_record = relationship("CustomsClearanceRecord", backref="declaration_adjustments")

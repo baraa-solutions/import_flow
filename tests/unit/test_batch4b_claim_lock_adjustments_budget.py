@@ -616,6 +616,7 @@ def test_post_lock_adjustments_dual_approval_sod_and_403_before_404(env):
     try:
         customs_h = _make_user(db, "creator_customs", "CUSTOMS_OFFICER")
         fin_h = _make_user(db, "fin_officer", "FINANCE_OFFICER")
+        fm_h = _make_user(db, "fin_manager", "FINANCE_MANAGER")
         gm_h = _make_user(db, "gm_user", "GENERAL_MANAGER")
         admin_h = _make_user(db, "admin_user", "ADMIN")
         viewer_h = _make_user(db, "auditor_user", "AUDITOR_VIEWER")
@@ -666,12 +667,14 @@ def test_post_lock_adjustments_dual_approval_sod_and_403_before_404(env):
     assert sod_fin.status_code == 403
     assert sod_fin.json()["detail"]["code"] == "CC_ADJUSTMENT_SOD_DENIED"
 
-    # Finance approves admin's adjustment -> admin (still creator!) CANNOT approve GM
-    fin_ok_admin = client.post(f"/api/v1/customs-clearance/adjustments/{admin_adj_id}/approve-finance", headers=fin_h)
+    # FINANCE_OFFICER is explicitly forbidden on step 1, step 2, and reject (OWN-03)
+    assert client.post(f"/api/v1/customs-clearance/adjustments/{admin_adj_id}/approve-finance", headers=fin_h).status_code == 403
+    # FINANCE_MANAGER approves admin's adjustment -> admin CANNOT approve step 2 (GENERAL_MANAGER only!)
+    fin_ok_admin = client.post(f"/api/v1/customs-clearance/adjustments/{admin_adj_id}/approve-finance", headers=fm_h)
     assert fin_ok_admin.status_code == 200
     sod_gm_creator = client.post(f"/api/v1/customs-clearance/adjustments/{admin_adj_id}/approve-gm", headers=admin_h)
     assert sod_gm_creator.status_code == 403
-    assert sod_gm_creator.json()["detail"]["code"] == "CC_ADJUSTMENT_SOD_DENIED"
+    assert sod_gm_creator.json()["detail"]["code"] == "CC_ADJUSTMENT_APPROVAL_REQUIRED"
 
     # Reject works on FINANCE_APPROVED
     rej_ok = client.post(
@@ -682,14 +685,14 @@ def test_post_lock_adjustments_dual_approval_sod_and_403_before_404(env):
     assert rej_ok.status_code == 200
     assert rej_ok.json()["status"] == "REJECTED"
 
-    # Admin does finance approval on customs's adjustment -> Admin CANNOT also do GM approval!
+    # Admin does finance approval on customs's adjustment -> Admin CANNOT also do GM approval (GENERAL_MANAGER only!)
     fin_by_admin = client.post(f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-finance", headers=admin_h)
     assert fin_by_admin.status_code == 200
     assert fin_by_admin.json()["status"] == "FINANCE_APPROVED"
 
     sod_same = client.post(f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-gm", headers=admin_h)
     assert sod_same.status_code == 403
-    assert sod_same.json()["detail"]["code"] == "CC_ADJUSTMENT_SOD_DENIED"
+    assert sod_same.json()["detail"]["code"] == "CC_ADJUSTMENT_APPROVAL_REQUIRED"
 
     # Independent GM completes step 2 -> APPROVED
     gm_ok = client.post(f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-gm", headers=gm_h)
@@ -1115,7 +1118,7 @@ def test_adjustment_zero_delta_rejected_and_closed_or_deleted_parent_blocked(env
     db = SessionLocal()
     try:
         customs_h = _make_user(db, "adj_creator2", "CUSTOMS_OFFICER")
-        fin_h = _make_user(db, "adj_fin2", "FINANCE_OFFICER")
+        fin_h = _make_user(db, "adj_fin2", "FINANCE_MANAGER")
         gm_h = _make_user(db, "adj_gm2", "GENERAL_MANAGER")
         rec = _seed_clearance(db, is_declaration_locked=True)
         rid = rec.customs_clearance_id

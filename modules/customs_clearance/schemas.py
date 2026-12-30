@@ -351,11 +351,19 @@ class CustomsDeclarationAdjustmentResponse(LegacyRowTolerantModel):
     reason: str
     supporting_document_ref: Optional[str] = None
     created_by: str
+    created_by_user_id: Optional[int] = None
+    created_by_role_code: Optional[str] = None
     finance_approved_by: Optional[str] = None
+    finance_approved_by_user_id: Optional[int] = None
+    finance_approved_by_role_code: Optional[str] = None
     finance_approved_at: Optional[datetime] = None
     gm_approved_by: Optional[str] = None
+    gm_approved_by_user_id: Optional[int] = None
+    gm_approved_by_role_code: Optional[str] = None
     gm_approved_at: Optional[datetime] = None
     rejected_by: Optional[str] = None
+    rejected_by_user_id: Optional[int] = None
+    rejected_by_role_code: Optional[str] = None
     rejected_at: Optional[datetime] = None
     rejection_reason: Optional[str] = None
     status: str
@@ -363,6 +371,7 @@ class CustomsDeclarationAdjustmentResponse(LegacyRowTolerantModel):
     created_at: datetime
     updated_at: datetime
     updated_by: Optional[str] = None
+    updated_by_user_id: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
 
