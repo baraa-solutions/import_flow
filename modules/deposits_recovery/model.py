@@ -3,6 +3,7 @@ SQLAlchemy Model for Refundable Deposits Ledger & Guarantee Releases
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -11,9 +12,9 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
-    Float,
     ForeignKey,
     Index,
+    Numeric,
     func,
     text,
 )
@@ -50,7 +51,7 @@ class RefundableDeposit(Base):
     eir_number = Column(String(100), nullable=True)
     eir_return_date = Column(Date, nullable=True)
 
-    deposit_amount = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
+    deposit_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"), server_default=text("0.0"))
     currency = Column(String(10), nullable=False, default="EGP", server_default=text("'EGP'"))
 
     paid_date = Column(Date, nullable=True)
@@ -64,11 +65,11 @@ class RefundableDeposit(Base):
         String(30), nullable=False, default="PENDING", server_default=text("'PENDING'")
     )  # PENDING, SUBMITTED, CLAIM_APPROVED, REFUNDED, FORFEITED, LG_RELEASED
 
-    refunded_amount = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
+    refunded_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"), server_default=text("0.0"))
     refund_date = Column(Date, nullable=True)
     refund_reference = Column(String(100), nullable=True)
 
-    deduction_amount = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
+    deduction_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"), server_default=text("0.0"))
     deduction_reason = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
 

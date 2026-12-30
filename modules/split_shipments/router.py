@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from database.database import get_db
 from modules.auth.permissions import require_permission
+from modules.common.decimal_money import MONEY_QUANTUM, ZERO, q_money, to_decimal
 from modules.split_shipments.schemas import (
     SplitShipmentAllocationCreate,
     SplitShipmentAllocationUpdate,
@@ -58,16 +59,16 @@ def list_allocations(
     unique_bls = repo.get_unique_split_bls(shipment_id)
 
     total_qty = sum(item.allocated_quantity for item in items)
-    total_customs = sum(item.prorated_customs_cost for item in items)
-    total_freight = sum(item.prorated_freight_cost for item in items)
+    total_customs = sum((to_decimal(item.prorated_customs_cost) for item in items), ZERO)
+    total_freight = sum((to_decimal(item.prorated_freight_cost) for item in items), ZERO)
 
     return SplitShipmentAllocationListOut(
         items=items,
         total=total,
         unique_split_bl_count=len(unique_bls),
         total_allocated_quantity=round(total_qty, 2),
-        total_prorated_customs=round(total_customs, 2),
-        total_prorated_freight=round(total_freight, 2),
+        total_prorated_customs=float(q_money(total_customs, MONEY_QUANTUM)),
+        total_prorated_freight=float(q_money(total_freight, MONEY_QUANTUM)),
     )
 
 

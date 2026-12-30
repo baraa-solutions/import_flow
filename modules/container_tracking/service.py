@@ -7,6 +7,7 @@ from typing import Dict, Any, List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.decimal_money import MONEY_QUANTUM, q_money, to_decimal
 from modules.common.errors import CodedHTTPException
 from modules.common.secrets_config import sanitize_log_message
 from modules.integrations.nafeza_client import (
@@ -369,8 +370,9 @@ class ContainerTrackingService:
         else:
             demurrage.days_overdue = 0
 
-        demurrage.total_demurrage_amount = round(
-            demurrage.days_overdue * demurrage.daily_demurrage_rate, 2
+        demurrage.total_demurrage_amount = q_money(
+            to_decimal(demurrage.days_overdue) * to_decimal(demurrage.daily_demurrage_rate),
+            MONEY_QUANTUM,
         )
 
     def sync_container_from_external_source(

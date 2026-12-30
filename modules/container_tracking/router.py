@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from database.database import get_db
 from modules.auth.permissions import require_permission
+from modules.common.decimal_money import MONEY_QUANTUM, ZERO, q_money, to_decimal
 from modules.container_tracking.schemas import (
     ContainerLifecycleUnitCreate,
     ContainerLifecycleUnitUpdate,
@@ -48,8 +49,13 @@ def list_containers(
     counts = repo.count_statuses(shipment_id)
 
     total_demurrage = sum(
-        sum(d.total_demurrage_amount for d in item.demurrage_charges if not d.is_deleted)
-        for item in items
+        (
+            to_decimal(d.total_demurrage_amount)
+            for item in items
+            for d in item.demurrage_charges
+            if not d.is_deleted
+        ),
+        ZERO,
     )
 
     return ContainerLifecycleUnitListOut(
@@ -60,7 +66,7 @@ def list_containers(
         gate_out_held_count=counts.get("GATE_OUT_HELD", 0),
         returned_empty_count=counts.get("RETURNED_EMPTY", 0),
         damaged_count=counts.get("DAMAGED", 0),
-        total_demurrage_accrued=round(total_demurrage, 2),
+        total_demurrage_accrued=float(q_money(total_demurrage, MONEY_QUANTUM)),
     )
 
 

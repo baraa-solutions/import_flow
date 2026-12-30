@@ -1,4 +1,5 @@
 from datetime import datetime, timezone, date
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -7,8 +8,8 @@ from sqlalchemy import (
     DateTime,
     Date,
     ForeignKey,
-    Float,
     JSON,
+    Numeric,
     Text,
 )
 from sqlalchemy.orm import relationship
@@ -37,7 +38,7 @@ class ContainerDepositLedger(Base):
     container_type = Column(String(50), nullable=False)  # 20ft DRY, 40ft DRY, 40ft HC, 20ft Reefer, etc.
 
     # Deposit Payment
-    deposit_amount_egp = Column(Float, nullable=False)
+    deposit_amount_egp = Column(Numeric(20, 6), nullable=False)
     payment_reference = Column(String(100), nullable=True)  # Check number, bank voucher or carrier receipt no
     payment_date = Column(Date, nullable=False)
 
@@ -45,7 +46,7 @@ class ContainerDepositLedger(Base):
     eir_return_number = Column(String(100), nullable=True)  # رقم إيصال استرجاع الفارغ
     eir_return_date = Column(Date, nullable=True)
     container_condition = Column(String(50), default="SOUND_CLEAN", nullable=False)  # SOUND_CLEAN, DAMAGE_CLAIMED, CLEANING_FEE_DEDUCTED
-    deduction_amount_egp = Column(Float, default=0.0, nullable=False)
+    deduction_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     # Refund Reconciliation & Status
     refund_status = Column(String(50), default="PENDING_RETURN", nullable=False)  # PENDING_RETURN, CLAIM_SUBMITTED, OVERDUE_30_DAYS, REFUNDED_FULL, REFUNDED_PARTIAL

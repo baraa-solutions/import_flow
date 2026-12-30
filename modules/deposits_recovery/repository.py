@@ -6,6 +6,7 @@ from typing import List, Optional, Tuple
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from modules.common.decimal_money import MONEY_QUANTUM, q_money
 from modules.deposits_recovery.model import RefundableDeposit
 
 
@@ -143,9 +144,9 @@ class RefundableDepositsRepository:
         return {
             "total_deposits_count": total_count,
             "pending_recovery_count": pending_count,
-            "pending_recovery_amount_egp": float(pending_amt or 0.0),
-            "recovered_amount_egp": float(recovered_amt or 0.0),
-            "total_deductions_egp": float(deductions_amt or 0.0),
+            "pending_recovery_amount_egp": float(q_money(pending_amt or 0, MONEY_QUANTUM)),
+            "recovered_amount_egp": float(q_money(recovered_amt or 0, MONEY_QUANTUM)),
+            "total_deductions_egp": float(q_money(deductions_amt or 0, MONEY_QUANTUM)),
             "active_bank_lg_count": active_lg,
             "carrier_deposits_count": carrier_deposits,
         }

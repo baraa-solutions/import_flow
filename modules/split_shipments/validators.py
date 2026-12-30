@@ -2,8 +2,10 @@
 Validators for Split Shipments & Multi-PO Allocations
 """
 
+from decimal import Decimal
 from typing import List
 from fastapi import HTTPException, status
+from modules.common.decimal_money import q_money, to_decimal
 from modules.split_shipments.schemas import (
     SplitShipmentAllocationCreate,
     SplitShipmentAllocationUpdate,
@@ -43,7 +45,7 @@ def validate_quantities(allocated_qty: float, total_qty: float) -> float:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Allocated quantity ({allocated_qty}) cannot exceed total item quantity ({total_qty}).",
         )
-    return round(allocated_qty / total_qty, 6)
+    return float(q_money(to_decimal(allocated_qty) / to_decimal(total_qty), Decimal("0.000001")))
 
 
 def validate_batch_allocations(payload: BatchAllocationCreate) -> None:

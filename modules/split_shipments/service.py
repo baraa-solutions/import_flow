@@ -7,6 +7,7 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.decimal_money import MONEY_QUANTUM, q_money, to_decimal
 from modules.purchase_orders.display import display_description
 
 from modules.split_shipments.model import SplitShipmentAllocation
@@ -100,8 +101,8 @@ class SplitShipmentService:
                 ),
             )
 
-        customs_cost = round((payload.customs_cost_pool or 0.0) * ratio, 2)
-        freight_cost = round((payload.freight_cost_pool or 0.0) * ratio, 2)
+        customs_cost = q_money(to_decimal(payload.customs_cost_pool) * to_decimal(ratio), MONEY_QUANTUM)
+        freight_cost = q_money(to_decimal(payload.freight_cost_pool) * to_decimal(ratio), MONEY_QUANTUM)
 
         allocation = SplitShipmentAllocation(
             shipment_id=payload.shipment_id,
@@ -151,8 +152,8 @@ class SplitShipmentService:
                     ),
                 )
 
-            customs_prorated = round(payload.customs_cost_pool * ratio, 2)
-            freight_prorated = round(payload.freight_cost_pool * ratio, 2)
+            customs_prorated = q_money(to_decimal(payload.customs_cost_pool) * to_decimal(ratio), MONEY_QUANTUM)
+            freight_prorated = q_money(to_decimal(payload.freight_cost_pool) * to_decimal(ratio), MONEY_QUANTUM)
 
             alloc = SplitShipmentAllocation(
                 shipment_id=payload.shipment_id,
@@ -264,8 +265,8 @@ class SplitShipmentService:
 
         results = []
         for alloc in allocations:
-            customs_share = round(req.customs_cost_pool * alloc.allocation_ratio, 2)
-            freight_share = round(req.freight_cost_pool * alloc.allocation_ratio, 2)
+            customs_share = q_money(to_decimal(req.customs_cost_pool) * to_decimal(alloc.allocation_ratio), MONEY_QUANTUM)
+            freight_share = q_money(to_decimal(req.freight_cost_pool) * to_decimal(alloc.allocation_ratio), MONEY_QUANTUM)
 
             alloc.prorated_customs_cost = customs_share
             alloc.prorated_freight_cost = freight_share

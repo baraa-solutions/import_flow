@@ -3,6 +3,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from decimal import Decimal
+
+from modules.common.decimal_money import MONEY_QUANTUM, q_money, to_decimal
 from modules.bank_form4.model import BankForm4Record
 from modules.bank_form4.repository import BankForm4Repository
 from modules.bank_form4.schemas import (
@@ -96,9 +99,11 @@ class BankForm4Service:
         )
 
         # Calculate initial total financing delay cost if provided or computable
-        total_delay_cost = data.total_financing_delay_cost
-        if total_delay_cost is None:
-            total_delay_cost = round(data.bank_delay_days * data.daily_financing_cost, 2)
+        total_delay_cost = (
+            q_money(to_decimal(data.total_financing_delay_cost), MONEY_QUANTUM)
+            if data.total_financing_delay_cost is not None
+            else q_money(to_decimal(data.bank_delay_days) * to_decimal(data.daily_financing_cost), MONEY_QUANTUM)
+        )
 
         record = BankForm4Record(
             import_file_id=data.import_file_id,
@@ -232,7 +237,10 @@ class BankForm4Service:
         # Automatically recalculate total delay cost if days or daily cost were updated
         if "bank_delay_days" in updates or "daily_financing_cost" in updates:
             if "total_financing_delay_cost" not in updates:
-                record.total_financing_delay_cost = round(record.bank_delay_days * record.daily_financing_cost, 2)
+                record.total_financing_delay_cost = q_money(
+                    to_decimal(record.bank_delay_days) * to_decimal(record.daily_financing_cost),
+                    MONEY_QUANTUM,
+                )
 
         record.updated_by = current_user
         record.updated_at = datetime.now(timezone.utc)
@@ -257,17 +265,21 @@ class BankForm4Service:
 
         # 1. Determine daily cost
         if calc_input.annual_interest_rate is not None and calc_input.annual_interest_rate > 0:
-            daily_cost = round((record.fx_amount * (calc_input.annual_interest_rate / 100.0)) / 365.0, 2)
+            daily_cost = q_money(
+                (to_decimal(record.fx_amount) * (to_decimal(calc_input.annual_interest_rate) / Decimal("100")))
+                / Decimal("365"),
+                MONEY_QUANTUM,
+            )
         elif calc_input.daily_financing_cost is not None:
-            daily_cost = calc_input.daily_financing_cost
+            daily_cost = q_money(to_decimal(calc_input.daily_financing_cost), MONEY_QUANTUM)
         else:
-            daily_cost = record.daily_financing_cost
+            daily_cost = to_decimal(record.daily_financing_cost)
 
         # 2. Determine delay days
         delay_days = calc_input.bank_delay_days if calc_input.bank_delay_days is not None else record.bank_delay_days
 
         # 3. Calculate total delay cost
-        total_delay_cost = round(delay_days * daily_cost, 2)
+        total_delay_cost = q_money(to_decimal(delay_days) * daily_cost, MONEY_QUANTUM)
 
         # Update record
         record.bank_delay_days = delay_days

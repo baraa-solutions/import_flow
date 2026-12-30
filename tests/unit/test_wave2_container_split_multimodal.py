@@ -3,6 +3,7 @@ Unit Tests for Wave 2: Container Tracking & Demurrage, Split Shipments, and Mult
 """
 
 from datetime import date, timedelta
+from decimal import Decimal
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import create_engine
@@ -228,7 +229,7 @@ def test_split_shipment_allocation_and_prorating(db_session):
     )
     alloc = service.create_allocation(payload, user_id=1)
     assert alloc.id is not None
-    assert alloc.allocation_ratio == 0.4
+    assert alloc.allocation_ratio == Decimal("0.4")
     assert alloc.prorated_customs_cost == 20000.0  # 50,000 * 0.4
     assert alloc.prorated_freight_cost == 8000.0   # 20,000 * 0.4
 
@@ -269,9 +270,9 @@ def test_split_shipment_allocation_and_prorating(db_session):
     )
     results = service.create_batch_allocations(batch, user_id=1)
     assert len(results) == 2
-    assert results[0].allocation_ratio == 0.3
+    assert results[0].allocation_ratio == Decimal("0.3")
     assert results[0].prorated_customs_cost == 30000.0
-    assert results[1].allocation_ratio == 0.7
+    assert results[1].allocation_ratio == Decimal("0.7")
     assert results[1].prorated_customs_cost == 70000.0
 
     # 4. Prorated cost recalculation

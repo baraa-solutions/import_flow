@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from modules.common.decimal_money import MONEY_QUANTUM, ZERO, q_money, to_decimal
 from modules.common.validators import not_found
 from modules.import_files.model import ImportFile
 from modules.freight_booking.model import ShipmentBooking
@@ -329,12 +330,12 @@ def empty_return_eir_service(
                         container.demurrage_days = int(c.get("demurrage_days") or 0)
                         container.detention_days = int(c.get("detention_days") or 0)
                         container.storage_days = int(c.get("storage_days") or 0)
-                        container.demurrage_cost_fx = float(c.get("demurrage_fx") or 0.0)
-                        container.detention_cost_fx = float(c.get("detention_fx") or 0.0)
-                        container.storage_cost_egp = float(c.get("storage_egp") or 0.0)
-                        container.total_cost_egp = float(c.get("total_egp") or 0.0)
-                        container.individual_demurrage_cost = round(
-                            container.demurrage_cost_fx + container.detention_cost_fx, 2
+                        container.demurrage_cost_fx = q_money(to_decimal(c.get("demurrage_fx")), MONEY_QUANTUM)
+                        container.detention_cost_fx = q_money(to_decimal(c.get("detention_fx")), MONEY_QUANTUM)
+                        container.storage_cost_egp = q_money(to_decimal(c.get("storage_egp")), MONEY_QUANTUM)
+                        container.total_cost_egp = q_money(to_decimal(c.get("total_egp")), MONEY_QUANTUM)
+                        container.individual_demurrage_cost = q_money(
+                            container.demurrage_cost_fx + container.detention_cost_fx, MONEY_QUANTUM
                         )
             except Exception as exc:
                 logger.exception("Failed to recalculate demurrage tracking %s on container EIR return: %s", tracking.tracking_id, exc)
@@ -384,10 +385,10 @@ def get_container_ledger_service(db: Session, import_file_id: int) -> ContainerL
             containers = []
 
     items = []
-    total_demurrage_fx = 0.0
-    total_cost_egp = 0.0
+    total_demurrage_fx = ZERO
+    total_cost_egp = ZERO
     currency = "USD"
-    totals_by_currency = {}
+    totals_by_currency_dec = {}
 
     for c in containers:
         c_curr = (c.currency or "USD").upper().strip()
@@ -400,12 +401,16 @@ def get_container_ledger_service(db: Session, import_file_id: int) -> ContainerL
             else:
                 stop_reason = "تم تسليم الحاوية الفارغة"
 
-        ind_cost = c.individual_demurrage_cost
-        if ind_cost <= 0.0 and (c.demurrage_cost_fx > 0 or c.detention_cost_fx > 0):
-            ind_cost = round(c.demurrage_cost_fx + c.detention_cost_fx, 2)
+        dem_fx_d = to_decimal(c.demurrage_cost_fx)
+        det_fx_d = to_decimal(c.detention_cost_fx)
+        stor_egp_d = to_decimal(c.storage_cost_egp)
+        tot_egp_d = to_decimal(c.total_cost_egp)
+        ind_cost_d = to_decimal(c.individual_demurrage_cost)
+        if ind_cost_d <= ZERO and (dem_fx_d > ZERO or det_fx_d > ZERO):
+            ind_cost_d = q_money(dem_fx_d + det_fx_d, MONEY_QUANTUM)
 
-        totals_by_currency[c_curr] = round(totals_by_currency.get(c_curr, 0.0) + ind_cost, 2)
-        total_cost_egp += (c.total_cost_egp or 0.0)
+        totals_by_currency_dec[c_curr] = q_money(totals_by_currency_dec.get(c_curr, ZERO) + ind_cost_d, MONEY_QUANTUM)
+        total_cost_egp += tot_egp_d
 
         items.append(
             ContainerLedgerItemResponse(
@@ -429,11 +434,11 @@ def get_container_ledger_service(db: Session, import_file_id: int) -> ContainerL
                 demurrage_days=c.demurrage_days or 0,
                 detention_days=c.detention_days or 0,
                 storage_days=c.storage_days or 0,
-                demurrage_cost_fx=c.demurrage_cost_fx or 0.0,
-                detention_cost_fx=c.detention_cost_fx or 0.0,
-                storage_cost_egp=c.storage_cost_egp or 0.0,
-                total_cost_egp=c.total_cost_egp or 0.0,
-                individual_demurrage_cost=ind_cost,
+                demurrage_cost_fx=float(q_money(dem_fx_d, MONEY_QUANTUM)),
+                detention_cost_fx=float(q_money(det_fx_d, MONEY_QUANTUM)),
+                storage_cost_egp=float(q_money(stor_egp_d, MONEY_QUANTUM)),
+                total_cost_egp=float(q_money(tot_egp_d, MONEY_QUANTUM)),
+                individual_demurrage_cost=float(q_money(ind_cost_d, MONEY_QUANTUM)),
                 currency=c.currency or "USD",
                 is_demurrage_stopped=is_stopped,
                 stop_reason=stop_reason,
@@ -441,14 +446,15 @@ def get_container_ledger_service(db: Session, import_file_id: int) -> ContainerL
             )
         )
 
+    totals_by_currency = {k: float(v) for k, v in totals_by_currency_dec.items()}
     # If all containers share one currency, total_demurrage_fx is that total
-    if len(totals_by_currency) == 1:
-        single_curr, single_tot = next(iter(totals_by_currency.items()))
+    if len(totals_by_currency_dec) == 1:
+        single_curr, single_tot = next(iter(totals_by_currency_dec.items()))
         total_demurrage_fx = single_tot
         currency = single_curr
-    elif len(totals_by_currency) > 1:
+    elif len(totals_by_currency_dec) > 1:
         currency = "MIXED"
-        total_demurrage_fx = sum(totals_by_currency.values())
+        total_demurrage_fx = sum(totals_by_currency_dec.values(), ZERO)
 
     returned_cnt = sum(1 for it in items if it.is_demurrage_stopped)
     active_cnt = len(items) - returned_cnt
@@ -458,8 +464,8 @@ def get_container_ledger_service(db: Session, import_file_id: int) -> ContainerL
         total_containers=len(items),
         returned_containers=returned_cnt,
         active_containers=active_cnt,
-        total_demurrage_cost_fx=round(total_demurrage_fx, 2),
-        total_cost_egp=round(total_cost_egp, 2),
+        total_demurrage_cost_fx=float(q_money(total_demurrage_fx, MONEY_QUANTUM)),
+        total_cost_egp=float(q_money(total_cost_egp, MONEY_QUANTUM)),
         currency=currency,
         totals_by_currency=totals_by_currency,
         items=items,
@@ -569,10 +575,10 @@ def sync_containers_from_file_service(
                 existing["demurrage_days"] = int(item.get("demurrage_days") or 0)
                 existing["detention_days"] = int(item.get("detention_days") or 0)
                 existing["storage_days"] = int(item.get("storage_days") or 0)
-                existing["demurrage_cost_fx"] = float(item.get("demurrage_fx") or 0.0)
-                existing["detention_cost_fx"] = float(item.get("detention_fx") or 0.0)
-                existing["storage_cost_egp"] = float(item.get("storage_egp") or 0.0)
-                existing["total_cost_egp"] = float(item.get("total_egp") or 0.0)
+                existing["demurrage_cost_fx"] = q_money(to_decimal(item.get("demurrage_fx")), MONEY_QUANTUM)
+                existing["detention_cost_fx"] = q_money(to_decimal(item.get("detention_fx")), MONEY_QUANTUM)
+                existing["storage_cost_egp"] = q_money(to_decimal(item.get("storage_egp")), MONEY_QUANTUM)
+                existing["total_cost_egp"] = q_money(to_decimal(item.get("total_egp")), MONEY_QUANTUM)
                 if item.get("eir_number"):
                     existing["eir_number"] = item.get("eir_number")
                 if item.get("status"):

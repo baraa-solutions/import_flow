@@ -10,6 +10,7 @@ Covers:
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -18,9 +19,9 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
-    Float,
     ForeignKey,
     Index,
+    Numeric,
     func,
     text,
 )
@@ -73,7 +74,7 @@ class PreferentialOriginVerification(Base):
 
     # Provisional Escrow Tracking (الأمانات الجمركية المؤقتة عند تأخر الأصل)
     provisional_escrow_required = Column(Boolean, nullable=False, default=False, server_default=text("0"))
-    provisional_escrow_amount = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
+    provisional_escrow_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"), server_default=text("0.0"))
     provisional_escrow_receipt = Column(String(100), nullable=True)
     provisional_escrow_deadline = Column(Date, nullable=True)
     provisional_escrow_refunded = Column(Boolean, nullable=False, default=False, server_default=text("0"))

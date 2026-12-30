@@ -1,4 +1,5 @@
 from datetime import datetime, timezone, date
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -8,6 +9,7 @@ from sqlalchemy import (
     Date,
     ForeignKey,
     Float,
+    Numeric,
     Text,
 )
 from sqlalchemy.orm import relationship
@@ -69,11 +71,11 @@ class ShipmentContainer(Base):
     demurrage_days = Column(Integer, nullable=False, default=0)
     detention_days = Column(Integer, nullable=False, default=0)
     storage_days = Column(Integer, nullable=False, default=0)
-    demurrage_cost_fx = Column(Float, nullable=False, default=0.0)
-    detention_cost_fx = Column(Float, nullable=False, default=0.0)
-    storage_cost_egp = Column(Float, nullable=False, default=0.0)
-    total_cost_egp = Column(Float, nullable=False, default=0.0)
-    individual_demurrage_cost = Column(Float, nullable=False, default=0.0)
+    demurrage_cost_fx = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    detention_cost_fx = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    storage_cost_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    total_cost_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    individual_demurrage_cost = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     currency = Column(String(10), nullable=False, default="USD")
 
     # Lifecycle Status & Return Info

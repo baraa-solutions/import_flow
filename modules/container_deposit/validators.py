@@ -1,6 +1,9 @@
 from datetime import date
+from decimal import Decimal
 from typing import Optional
 from fastapi import HTTPException, status
+
+from modules.common.decimal_money import ZERO, to_decimal
 
 
 def clean_container_number(container_number: str) -> str:
@@ -13,7 +16,7 @@ def clean_container_number(container_number: str) -> str:
 
 
 def validate_deposit_amount(amount: float) -> None:
-    if amount <= 0.0:
+    if to_decimal(amount) <= ZERO:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Deposit amount in EGP must be greater than zero.",
@@ -40,13 +43,15 @@ def validate_eir_submission(
             detail="EIR empty return date cannot be earlier than deposit payment date.",
         )
 
-    if condition == "SOUND_CLEAN" and deduction_amount > 0.0:
+    ded_d = to_decimal(deduction_amount)
+    dep_d = to_decimal(deposit_amount)
+    if condition == "SOUND_CLEAN" and ded_d > ZERO:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Deduction amount cannot be applied when container condition is SOUND_CLEAN.",
         )
 
-    if deduction_amount > deposit_amount:
+    if ded_d > dep_d:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Deduction amount cannot exceed the original deposit amount.",
@@ -60,7 +65,9 @@ def validate_refund_submission(
     refund_date: date,
     eir_date: Optional[date],
 ) -> None:
-    if refund_amount <= 0.0:
+    ref_d = to_decimal(refund_amount)
+    dep_d = to_decimal(deposit_amount)
+    if ref_d <= ZERO:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Refund amount received in EGP must be greater than zero.",
@@ -72,8 +79,7 @@ def validate_refund_submission(
             detail="Refund received date cannot be earlier than EIR empty container return date.",
         )
 
-    max_possible = deposit_amount - deduction_amount
-    if refund_amount > deposit_amount + 0.01:
+    if ref_d > dep_d + Decimal("0.01"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Refund amount ({refund_amount} EGP) cannot exceed original deposit ({deposit_amount} EGP).",
