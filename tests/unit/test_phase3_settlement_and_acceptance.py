@@ -483,9 +483,9 @@ def test_closed_audit_paths_match_reference_611546_07(db_session):
     clr = db_session.query(CustomsClearanceRecord).filter(
         CustomsClearanceRecord.declaration_46_no == "46-REF-2026-01"
     ).one()
-    assert clr.total_duty_payable == REF_EXPECTED_TOTAL
-    assert clr.vat_amount == 426599.15
-    assert clr.import_duty_amount == 145101.75
+    assert clr.total_duty_payable == Decimal("611546.07")
+    assert clr.vat_amount == Decimal("426599.15")
+    assert clr.import_duty_amount == Decimal("145101.75")
     assert clr.actual_duty_source == "ENGINE_ESTIMATE"
 
 

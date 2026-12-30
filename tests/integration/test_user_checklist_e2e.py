@@ -16,6 +16,7 @@ from ImportFlow_User_Testing_Checklist.xlsx:
 
 import pytest
 from datetime import datetime, date, timedelta, timezone
+from decimal import Decimal
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -680,8 +681,9 @@ def test_complete_user_testing_checklist_flow(e2e_context):
     assert settlement_rec.settlement_id is not None
     checklist_results["CLO-01"] = "Passed ✅: All partner invoices reconciled and aggregated."
 
-    actual_landed = settlement_rec.total_landed_cost_egp
-    variance_pct = ((actual_landed - est_total_landed_egp) / est_total_landed_egp) * 100.0
+    actual_landed = Decimal(str(settlement_rec.total_landed_cost_egp))
+    est_landed_dec = Decimal(str(est_total_landed_egp))
+    variance_pct = ((actual_landed - est_landed_dec) / est_landed_dec) * Decimal("100")
     checklist_results["CLO-02"] = f"Passed ✅: Actual Landed Cost engine calculated ({actual_landed:,.2f} EGP, Variance: {variance_pct:+.2f}%)."
 
     # CLO-03: إصدار وتصدير التقرير الشامل للملف

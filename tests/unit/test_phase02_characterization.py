@@ -3,6 +3,7 @@ Phase 2 (financial approval) characterization tests: behaviour that docs/plans/p
 section 2 says must stay identical through the quality fixes. Written green on the code before the fixes.
 """
 from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 
 import pytest
 from fastapi import HTTPException
@@ -62,10 +63,10 @@ def _payment(db, amount=10000.0, rate=50.0, **extra):
 def test_payment_egp_is_amount_times_rate_unrounded(db):
     p = _payment(db, amount=1234.56, rate=48.37)
     # Money is stored rounded to 2 decimals since ACC2 (was the raw product).
-    assert p.requested_amount_egp == round(1234.56 * 48.37, 2)
+    assert p.requested_amount_egp == (Decimal("1234.56") * Decimal("48.37")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     updated = service.update_payment_request_service(db, p.payment_id, PaymentRequestUpdate(exchange_rate=51.13))
-    assert updated.requested_amount_egp == round(1234.56 * 51.13, 2)
+    assert updated.requested_amount_egp == (Decimal("1234.56") * Decimal("51.13")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 # 2. SWIFT variance golden values
@@ -122,9 +123,9 @@ def test_variance_engine_thresholds(db, old, new, logged, pct, hard):
     assert len(logs) == 1
     assert logs[0].field_name == "clearance_inland_egp"
     assert logs[0].budget_id == budget.budget_id
-    assert logs[0].variance_percentage == pct
+    assert logs[0].variance_percentage == Decimal(str(pct))
     assert logs[0].is_hard_block is hard
-    assert logs[0].threshold_percentage == 5.0
+    assert logs[0].threshold_percentage == Decimal("5.0")
 
 
 # 4. Status machine on an upstream change

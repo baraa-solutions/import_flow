@@ -2926,6 +2926,12 @@ CATALOG: Dict[str, Dict[str, str]] = {
         "body": "Manager {approved_by} overrode a policy block for {action_type} on {import_file_code}. Reason: {reason}. Pending items: {blocking_reasons}.",
         "note": "Auto-generated completion task for D25 override on {action_type}.",
     },
+    "CBE_MANUAL_RATE_CONFLICT": {
+        "note": (
+            "Manual exchange rates already exist for the same date ({manual_conflict_codes}). "
+            "Review the preview and pass confirm_overwrite_manual=true to overwrite them."
+        ),
+    },
 }
 
 

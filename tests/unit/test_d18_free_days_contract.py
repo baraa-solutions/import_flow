@@ -5,6 +5,7 @@ plus Alembic roundtrip f2a4b6c8d0e3 <-> a3b5c7d9e1f4.
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -364,8 +365,8 @@ def test_anti_double_count_manual_vs_tracked_returns_409_and_settlement_dedups(d
     fx = SettlementFx(db_session)
     invoices = aggregate_demurrage_invoices(db_session, imp.import_file_id, fx)
     assert len(invoices) == 1
-    expected_carrier_egp = round((trk.total_demurrage_fx + trk.total_detention_fx) * 50.0, 2)
-    assert invoices[0].amount_egp == expected_carrier_egp
+    expected_carrier_egp = round((trk.total_demurrage_fx + trk.total_detention_fx) * Decimal("50.0"), 2)
+    assert invoices[0].amount_egp == float(expected_carrier_egp)
     # Storage was NOT double-counted on top of carrier FX!
     assert invoices[0].amount_egp < trk.total_cost_egp
 

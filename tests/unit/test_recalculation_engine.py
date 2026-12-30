@@ -12,6 +12,7 @@ Tests cover:
   - upsert_dependency() is idempotent
 """
 
+from decimal import Decimal
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
@@ -599,7 +600,7 @@ def test_financial_settlement_apply_recalculates_engine(db: Session):
     # Actual expenses remain untouched: 20,000 + 15,000 + 5,000 = 40,000
     assert settlement.total_expenses_egp == pytest.approx(40_000.0, abs=1.0)
     assert settlement.total_landed_cost_egp == pytest.approx(143_000.0, abs=1.0)
-    assert settlement.average_markup_factor == pytest.approx(143_000.0 / 103_000.0, abs=0.01)
+    assert settlement.average_markup_factor == pytest.approx(Decimal("143000") / Decimal("103000"), abs=Decimal("0.01"))
 
 
 # ── 12. Financial Settlement: Hard Block on Approved status ───────────────────

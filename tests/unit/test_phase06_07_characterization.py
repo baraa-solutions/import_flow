@@ -7,6 +7,7 @@ keeps the development fee and the customs service fees in `total_duty_payable` (
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 
 import pytest
 from fastapi import HTTPException
@@ -133,8 +134,8 @@ def test_t1_cl02_total_sums_all_seven_components(db):
     imp = _import_file(db)
     _clearance(db, imp)
     rec = _assess(db, imp)
-    assert rec.total_duty_payable == COMPONENT_SUM
-    assert rec.actual_duty_total == COMPONENT_SUM
+    assert rec.total_duty_payable == Decimal("149000.68")
+    assert rec.actual_duty_total == Decimal("149000.68")
 
 
 def test_t1_cl02_override_wins_rounded(db):
@@ -143,8 +144,8 @@ def test_t1_cl02_override_wins_rounded(db):
     rec = _assess(db, imp, actual_duty_total=149000.004)
     assert rec.total_duty_payable == 149000.0
     assert rec.actual_duty_total == 149000.0
-    assert rec.duty_variance_amount == round(149000.0 - 140000.0, 2)
-    assert rec.duty_variance_percentage == round(9000.0 / 140000.0 * 100, 2)
+    assert rec.duty_variance_amount == Decimal("9000.00")
+    assert rec.duty_variance_percentage == Decimal("6.43")
 
 
 def test_t2_override_differs_from_components_both_kept(db):
@@ -152,9 +153,9 @@ def test_t2_override_differs_from_components_both_kept(db):
     _clearance(db, imp)
     rec = _assess(db, imp, actual_duty_total=100.0)
     # Each component is stored as sent; the totals carry the override (CL-19: accepted, pinned).
-    assert rec.import_duty_amount == ALL_COMPONENTS["import_duty_amount"]
-    assert rec.development_fee_amount == ALL_COMPONENTS["development_fee_amount"]
-    assert rec.customs_service_fees == ALL_COMPONENTS["customs_service_fees"]
+    assert rec.import_duty_amount == Decimal(str(ALL_COMPONENTS["import_duty_amount"]))
+    assert rec.development_fee_amount == Decimal(str(ALL_COMPONENTS["development_fee_amount"]))
+    assert rec.customs_service_fees == Decimal(str(ALL_COMPONENTS["customs_service_fees"]))
     assert rec.total_duty_payable == 100.0
     assert rec.actual_duty_total == 100.0
 
@@ -168,8 +169,8 @@ def test_t3_put_after_cl02_keeps_dev_fee_and_service_fees(db):
     updated = update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(notes="x"))
     # CL-03: one duty-total function for create / PUT / CL-02 -> all seven components.
     # (Before the fix the PUT summed five and dropped development_fee_amount + customs_service_fees.)
-    assert updated.total_duty_payable == COMPONENT_SUM
-    assert updated.actual_duty_total == COMPONENT_SUM
+    assert updated.total_duty_payable == Decimal("149000.68")
+    assert updated.actual_duty_total == Decimal("149000.68")
 
 
 def test_t3b_notes_only_put_keeps_the_cl02_override(db):
@@ -230,9 +231,9 @@ def test_t4_cl03_variance_unrounded_amount_pct_rounded(db):
         ),
         user="tester",
     )
-    assert rec.duty_variance_amount == 1000.1 - 999.9  # not rounded
-    assert rec.duty_variance_amount != 0.2
-    assert rec.duty_variance_percentage == round((1000.1 - 999.9) / 999.9 * 100, 2)
+    # M4 stores Numeric(18, 6) Decimal, eliminating IEEE-754 float drift (0.20000000000004547 -> Decimal('0.200000')).
+    assert rec.duty_variance_amount == Decimal("0.20")
+    assert rec.duty_variance_percentage == Decimal("0.02")
 
 
 # ─── T-5: invoice FX path and net formula ────────────────────────────────────
@@ -257,9 +258,9 @@ def test_t5_invoice_fx_and_net_formula_vat_included_does_not_add(db):
         ),
         current_user="tester",
     )
-    expected_egp = round(100.55 * 48.37, 2)
+    expected_egp = (Decimal("100.55") * Decimal("48.37")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     assert inv.amount_egp == expected_egp
-    assert inv.net_payable_egp == round(expected_egp - 97.27, 2)
+    assert inv.net_payable_egp == (expected_egp - Decimal("97.27")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 # ─── T-6: category split ─────────────────────────────────────────────────────

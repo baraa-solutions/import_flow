@@ -63,7 +63,8 @@ def _r2(val: Decimal) -> Decimal:
     return val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def _allocate_largest_remainder(total: Decimal, weights: List[Decimal]) -> List[Decimal]:
+def _allocate_remainder_to_last(total: Decimal, weights: List[Decimal]) -> List[Decimal]:
+    """Pure-Decimal remainder-to-last-eligible-positive-item allocator (matches M4 policy, zero modules/ imports)."""
     target = _r2(total)
     total_w = sum(weights)
     if total_w <= Decimal("0.00"):
@@ -73,13 +74,19 @@ def _allocate_largest_remainder(total: Decimal, weights: List[Decimal]) -> List[
     diff = target - sum(bases)
     cents = int((diff * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     if cents > 0:
-        remainders = sorted(
-            [(i, s - b) for i, (s, b) in enumerate(zip(shares, bases))],
-            key=lambda x: (x[1], x[0]),
-            reverse=True,
-        )
-        for i in range(min(cents, len(weights))):
-            bases[remainders[i][0]] += Decimal("0.01")
+        pos_indices = [i for i, w in enumerate(weights) if w > Decimal("0.00")]
+        sink_idx = pos_indices[-1] if pos_indices else (len(weights) - 1)
+        bases[sink_idx] += Decimal(cents) * Decimal("0.01")
+    elif cents < 0:
+        remaining = -cents
+        for i in range(len(weights) - 1, -1, -1):
+            if remaining == 0:
+                break
+            avail = int((bases[i] * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            if weights[i] >= Decimal("0.00") and avail > 0:
+                take = min(remaining, avail)
+                bases[i] -= Decimal(take) * Decimal("0.01")
+                remaining -= take
     return [_r2(b) for b in bases]
 
 
@@ -134,7 +141,7 @@ def compute_cif_oracle(
 
     cif_total_egp = goods_value_egp + freight_egp + insurance_egp
     weights = [l["value_fc"] for l in lines]
-    alloc_if = _allocate_largest_remainder(insurance_egp + freight_egp, weights)
+    alloc_if = _allocate_remainder_to_last(insurance_egp + freight_egp, weights)
 
     line_results = []
     total_duty = Decimal("0.00")
