@@ -441,8 +441,10 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> c5d7e9f1a3b6 (batch 6 stage 2 D19 7-doc readiness clearance & D25 action block overrides)
     # -> d6e8f0a2b4c7 (F32:13 partial unique index uq_acid_sessions_active_number on acid_registration_sessions)
     # -> e7f9a1b3c5d8 (FIX-03 stable user_id FKs, role_code snapshots, and SoD/role CHECKs on customs_declaration_adjustments)
-    assert HEAD_REVISION == "e7f9a1b3c5d8"
-    assert script.get_revision(HEAD_REVISION).down_revision == "d6e8f0a2b4c7"
+    # -> f8a0b2c4d6e9 (M4 Phase 1 migrate 126 core financial Float columns to Numeric(20,6) / Numeric(20,8))
+    assert HEAD_REVISION == "f8a0b2c4d6e9"
+    assert script.get_revision(HEAD_REVISION).down_revision == "e7f9a1b3c5d8"
+    assert script.get_revision("e7f9a1b3c5d8").down_revision == "d6e8f0a2b4c7"
     assert script.get_revision("d6e8f0a2b4c7").down_revision == "c5d7e9f1a3b6"
     assert script.get_revision("c5d7e9f1a3b6").down_revision == "b4c6d8e0f2a5"
     assert script.get_revision("b4c6d8e0f2a5").down_revision == "a3b5c7d9e1f4"
