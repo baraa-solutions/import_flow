@@ -232,10 +232,19 @@ def add_exchange_rate(
 )
 def sync_rates_from_cbe(
     create_missing: bool = Query(False, description="Create active currency master rows if missing"),
+    dry_run: bool = Query(False, description="Preview old vs new rates without writing to the database"),
+    confirm_overwrite_manual: bool = Query(
+        False,
+        description="Explicitly allow overwriting manually entered rates for the same effective date",
+    ),
     db: Session = Depends(get_db),
 ):
     service = CurrencyService(db)
-    return service.sync_from_cbe(create_missing=create_missing)
+    return service.sync_from_cbe(
+        create_missing=create_missing,
+        dry_run=dry_run,
+        confirm_overwrite_manual=confirm_overwrite_manual,
+    )
 
 
 @router.post(
@@ -247,6 +256,11 @@ def sync_rates_from_cbe(
 def import_rates_from_cbe_excel(
     file: UploadFile = File(...),
     create_missing: bool = Query(False, description="Create active currency master rows if missing"),
+    dry_run: bool = Query(False, description="Preview old vs new rates without writing to the database"),
+    confirm_overwrite_manual: bool = Query(
+        False,
+        description="Explicitly allow overwriting manually entered rates for the same effective date",
+    ),
     db: Session = Depends(get_db),
 ):
     max_bytes = 10 * 1024 * 1024
@@ -261,4 +275,6 @@ def import_rates_from_cbe_excel(
         file_bytes=file_bytes,
         filename=file.filename or "",
         create_missing=create_missing,
+        dry_run=dry_run,
+        confirm_overwrite_manual=confirm_overwrite_manual,
     )

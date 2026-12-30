@@ -117,6 +117,18 @@ class CurrencyRepository:
     def get_rate_by_id(self, rate_id: int) -> Optional[ExchangeRate]:
         return self.db.query(ExchangeRate).filter(ExchangeRate.rate_id == rate_id).first()
 
+    def get_active_rate_on_date(self, currency_id: int, effective_date: date) -> Optional[ExchangeRate]:
+        return (
+            self.db.query(ExchangeRate)
+            .filter(
+                ExchangeRate.currency_id == currency_id,
+                ExchangeRate.effective_date == effective_date,
+                ExchangeRate.is_active.is_(True),
+            )
+            .order_by(ExchangeRate.created_at.desc(), ExchangeRate.rate_id.desc())
+            .first()
+        )
+
     def get_latest_rate(self, currency_id: int, target_date: Optional[date] = None) -> Optional[ExchangeRate]:
         query = self.db.query(ExchangeRate).filter(
             ExchangeRate.currency_id == currency_id,
@@ -140,6 +152,11 @@ class CurrencyRepository:
         Atomically inserts exchange rates, replacing any active rows for the same
         (currency_id, effective_date). Each item dict contains:
         currency_id, commercial_rate, customs_rate, effective_date, created_by.
+
+        Precision note: rates are passed straight through without Python rounding
+        or truncation. ExchangeRate.commercial_rate / customs_rate are declared as
+        Numeric(12, 4); SQLite stores the unrounded value as REAL while SQLAlchemy's
+        SQLite Numeric processor rounds ORM reads to 4 decimal places.
         """
         if not items:
             return []
