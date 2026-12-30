@@ -566,11 +566,13 @@ def update_customs_clearance_service(
         for name, value in data.items():
             setattr(target, name, value)
         if "customs_assessed_cif_egp" in data and data["customs_assessed_cif_egp"] is not None:
-            target.cif_base_amount = float(data["customs_assessed_cif_egp"])
-        if (target.customs_assessed_cif_egp or 0.0) > (target.commercial_cif_base_amount or 0.0) > 0.0:
+            target.cif_base_amount = q_money(data["customs_assessed_cif_egp"])
+        if to_decimal(target.customs_assessed_cif_egp) > to_decimal(target.commercial_cif_base_amount) > 0:
             target.is_valuation_uplifted = True
             if not target.valuation_uplift_amount_egp:
-                target.valuation_uplift_amount_egp = round((target.customs_assessed_cif_egp or 0.0) - (target.commercial_cif_base_amount or 0.0), 2)
+                target.valuation_uplift_amount_egp = q_money(
+                    to_decimal(target.customs_assessed_cif_egp) - to_decimal(target.commercial_cif_base_amount)
+                )
         if not is_assessed(target) and getattr(target, "actual_duty_source", None) != DUTY_SOURCE_LOCAL_ESTIMATE:
             # Not assessed yet: the CL-03 component sum; the assessed totals are never written by a PUT.
             target.total_duty_payable = duty_components_total(target)
@@ -2069,18 +2071,20 @@ def register_customs_declaration_46_service(
         record.customs_tariff_items_count = tariff_count
         # EPIC-CUST-VAL: Customs Valuation Uplift & Commercial vs Assessed CIF
         if payload.commercial_cif_base_amount is not None:
-            record.commercial_cif_base_amount = float(payload.commercial_cif_base_amount)
+            record.commercial_cif_base_amount = q_money(payload.commercial_cif_base_amount)
         if payload.customs_assessed_cif_egp is not None:
-            record.customs_assessed_cif_egp = float(payload.customs_assessed_cif_egp)
-            record.cif_base_amount = float(payload.customs_assessed_cif_egp)
+            record.customs_assessed_cif_egp = q_money(payload.customs_assessed_cif_egp)
+            record.cif_base_amount = q_money(payload.customs_assessed_cif_egp)
         if payload.customs_assessed_cif_usd is not None:
-            record.customs_assessed_cif_usd = float(payload.customs_assessed_cif_usd)
+            record.customs_assessed_cif_usd = q_money(payload.customs_assessed_cif_usd)
         if payload.is_valuation_uplifted is not None:
             record.is_valuation_uplifted = bool(payload.is_valuation_uplifted)
         if payload.valuation_uplift_amount_egp is not None:
-            record.valuation_uplift_amount_egp = float(payload.valuation_uplift_amount_egp)
-        elif (record.customs_assessed_cif_egp or 0.0) > (record.commercial_cif_base_amount or 0.0) > 0.0:
-            record.valuation_uplift_amount_egp = round((record.customs_assessed_cif_egp or 0.0) - (record.commercial_cif_base_amount or 0.0), 2)
+            record.valuation_uplift_amount_egp = q_money(payload.valuation_uplift_amount_egp)
+        elif to_decimal(record.customs_assessed_cif_egp) > to_decimal(record.commercial_cif_base_amount) > 0:
+            record.valuation_uplift_amount_egp = q_money(
+                to_decimal(record.customs_assessed_cif_egp) - to_decimal(record.commercial_cif_base_amount)
+            )
             record.is_valuation_uplifted = True
         if payload.valuation_uplift_reason is not None:
             record.valuation_uplift_reason = payload.valuation_uplift_reason

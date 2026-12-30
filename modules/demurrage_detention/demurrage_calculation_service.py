@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.orm.attributes import flag_modified
 from fastapi import HTTPException, status
 
+from modules.common.decimal_money import q_money, to_decimal
 from modules.common.errors import best_effort
 from modules.common.system_parameters import get_float_parameter, get_parameter
 from modules.common.validators import not_found, require_active
@@ -351,9 +352,11 @@ def _settlement_rows(tracking: DemurrageTracking) -> List[Dict[str, Any]]:
     3. Terminal ancillary fees (inspection, weighing, etc., in USD or EGP)
     """
     carrier_no, storage_no, anc_no = _settlement_invoice_nos(tracking)
-    rate = float(tracking.exchange_rate)
-    carrier_fx = round((tracking.total_demurrage_fx or 0.0) + (tracking.total_detention_fx or 0.0), 2)
-    storage_egp = round(tracking.total_storage_egp or 0.0, 2)
+    rate_d = to_decimal(tracking.exchange_rate)
+    rate = float(rate_d)
+    carrier_fx_d = q_money(to_decimal(tracking.total_demurrage_fx) + to_decimal(tracking.total_detention_fx))
+    carrier_fx = float(carrier_fx_d)
+    storage_egp = float(q_money(tracking.total_storage_egp))
     rows = [{
         "invoice_no": carrier_no,
         "category": "Demurrage & Storage",
@@ -361,7 +364,7 @@ def _settlement_rows(tracking: DemurrageTracking) -> List[Dict[str, Any]]:
         "currency": tracking.currency,
         "amount_fx": carrier_fx,
         "exchange_rate": rate,
-        "amount_egp": round(carrier_fx * rate, 2),
+        "amount_egp": float(q_money(carrier_fx_d * rate_d)),
         "allocation_rule": "Volume-Based",
         "notes": f"Automated Demurrage & Detention fee for B/L: {tracking.bill_of_lading_no} (Tracking: {tracking.tracking_code})",
     }]

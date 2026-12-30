@@ -18,6 +18,7 @@ from modules.freight_booking.model import ShipmentBooking
 from modules.cargo_shipping.model import CargoShippingRecord
 from modules.customs_clearance.model import CustomsClearanceRecord
 from modules.lifecycle_board.sync_engine import LifecycleAutoSyncEngine, ORDERED_STAGES
+from modules.common.decimal_money import to_decimal
 from modules.common.system_messages import render_en
 from modules.lifecycle_board.schemas import (
     LiveLogisticsSummaryResponse,
@@ -271,8 +272,8 @@ def get_live_logistics_tracking_service(db: Session) -> LiveLogisticsSummaryResp
         if dem:
             dem_code = dem.tracking_code
             dem_status = dem.status or "Free Time Active"
-            acc_fx = (dem.total_demurrage_fx or 0.0) + (dem.total_detention_fx or 0.0)
-            acc_egp = dem.total_cost_egp or 0.0
+            acc_fx = float(to_decimal(dem.total_demurrage_fx) + to_decimal(dem.total_detention_fx))
+            acc_egp = float(to_decimal(dem.total_cost_egp))
 
             if free_days_total is not None:
                 if dem.discharge_date:

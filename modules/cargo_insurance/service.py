@@ -32,7 +32,7 @@ from modules.cargo_insurance.validators import (
     validate_no_active_certificate_for_file,
     validate_transport_mode,
 )
-from modules.common.decimal_money import to_decimal
+from modules.common.decimal_money import q_money, to_decimal
 from modules.common.system_parameters import get_float_parameter, get_parameter
 from modules.common.validators import not_found, not_null_columns
 
@@ -1030,7 +1030,7 @@ class CargoInsuranceService:
         if ccy != orig_ccy and effective_fx_input is None and ccy != "EGP":
             resolve_insurance_fx_rate(self.db, ccy, "EGP", date.today())
 
-        cif_egp = cert.cif_value_egp or 0.0
+        cif_egp = float(to_decimal(cert.cif_value_egp))
         if cif_egp <= 0.0 and cert.import_file_id:
             cif_summary = self.compute_shipment_cif(
                 cert.import_file_id,
@@ -1232,7 +1232,11 @@ class CargoInsuranceService:
                 rejection_reason=f"⚠️ وثيقة التأمين {cert.certificate_code} في حالة {cert.status} ولم تصدر رسمياً بعد (لا يمكن رفع مطالبة على وثيقة مسودة أو ملغاة).",
             )
 
-        max_limit = cert.insured_value_egp if (cert.insured_value_egp and cert.insured_value_egp > 0) else round(cert.insured_value * (cert.exchange_rate or 1.0), 2)
+        max_limit = (
+            float(q_money(cert.insured_value_egp))
+            if (cert.insured_value_egp and to_decimal(cert.insured_value_egp) > 0)
+            else float(q_money(to_decimal(cert.insured_value) * (to_decimal(cert.exchange_rate) or Decimal("1"))))
+        )
         return DamageClaimEligibilityResponse(
             eligible=True,
             is_uninsured=False,

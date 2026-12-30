@@ -91,7 +91,11 @@ def allocate_remainder_to_last(
 
     if deficit > 0:
         pos_indices = [i for i in range(n) if raw[i] > ZERO]
-        sink_idx = pos_indices[-1] if pos_indices else (n - 1)
+        if pos_indices:
+            sink_idx = pos_indices[-1]
+        else:
+            nonzero_indices = [i for i in range(n) if raw[i] != ZERO]
+            sink_idx = nonzero_indices[-1] if nonzero_indices else (n - 1)
         base_units[sink_idx] += deficit
     elif deficit < 0:
         remaining = -deficit

@@ -317,3 +317,236 @@ def test_all_126_core_financial_columns_are_numeric():
         assert isinstance(col.type, Numeric), f"{fqname} is {type(col.type)}, expected Numeric"
         assert col.type.precision == prec, f"{fqname} precision={col.type.precision}, expected {prec}"
         assert col.type.scale == scale, f"{fqname} scale={col.type.scale}, expected {scale}"
+
+
+# ---------------------------------------------------------------------------
+# 4. Review regression tests (6 HIGH Decimal/float crashes + 2 MEDIUM fixes)
+# ---------------------------------------------------------------------------
+
+
+def test_review_high1_clearance_invoice_aggregator_decimal_fx():
+    from types import SimpleNamespace
+    from modules.financial_settlement.settlement_invoice_aggregators import aggregate_clearance_invoices
+
+    class _FakeFx:
+        def rate(self, currency, ref_date=None, item_ref=None):
+            return 50.0
+
+    def _make_inv(currency, amount_fx, exchange_rate, amount_egp=None):
+        return SimpleNamespace(
+            invoice_id=1,
+            invoice_number="INV-CL-1",
+            invoice_code="CLI-2026-0001",
+            expense_category="BROKER_FEE",
+            provider_name="Broker Co",
+            currency=currency,
+            amount_fx=amount_fx,
+            exchange_rate=exchange_rate,
+            amount_egp=amount_egp,
+            vat_amount=Decimal("0.000000"),
+            wht_amount=Decimal("0.000000"),
+            wht_deducted=False,
+            net_payable_egp=Decimal("0.000000"),
+            payment_status="Unpaid",
+            payment_ref=None,
+            invoice_date=None,
+            notes=None,
+            is_active=True,
+        )
+
+    class _FakeQuery:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def filter(self, *args, **kwargs):
+            return self
+
+        def all(self):
+            return self._rows
+
+    class _FakeDB:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def query(self, *args, **kwargs):
+            return _FakeQuery(self._rows)
+
+    inv_egp = _make_inv("EGP", Decimal("123.450000"), Decimal("1.00000000"), None)
+    inv_stored = _make_inv("USD", Decimal("10.000000"), Decimal("48.50000000"), None)
+    inv_resolved = _make_inv("EUR", Decimal("20.000000"), Decimal("0.00000000"), None)
+    messages = []
+    warnings = []
+    items = aggregate_clearance_invoices(
+        _FakeDB([inv_egp, inv_stored, inv_resolved]),
+        1,
+        _FakeFx(),
+        SimpleNamespace(import_file_code="IMP-1"),
+        messages,
+        warnings,
+        preview=True,
+    )
+    assert [i.amount_egp for i in items] == [123.45, 485.0, 1000.0]
+
+
+def test_review_high2_demurrage_settlement_rows_decimal():
+    from types import SimpleNamespace
+    from modules.demurrage_detention.demurrage_calculation_service import _settlement_rows
+
+    tracking = SimpleNamespace(
+        tracking_code="DEM-2026-0001",
+        carrier_name="Maersk",
+        port_name="Alexandria",
+        bill_of_lading_no="BL-123",
+        currency="USD",
+        exchange_rate=Decimal("50.00000000"),
+        total_demurrage_fx=Decimal("100.250000"),
+        total_detention_fx=Decimal("50.750000"),
+        total_storage_egp=Decimal("1200.000000"),
+        ancillary_fees=[],
+    )
+    rows = _settlement_rows(tracking)
+    assert rows[0]["amount_fx"] == 151.0
+    assert rows[0]["amount_egp"] == 7550.0
+    assert rows[1]["amount_egp"] == 1200.0
+
+
+def test_review_high3_lifecycle_tracking_demurrage_decimal():
+    from types import SimpleNamespace
+    from modules.common.decimal_money import to_decimal
+
+    dem = SimpleNamespace(
+        total_demurrage_fx=Decimal("100.500000"),
+        total_detention_fx=Decimal("25.250000"),
+        total_cost_egp=Decimal("6287.500000"),
+    )
+    # Also ensure the module source uses to_decimal for both fields (no Decimal + 0.0 crash).
+    from modules.lifecycle_board import lifecycle_tracking_service
+    src = inspect.getsource(lifecycle_tracking_service.get_live_logistics_tracking_service)
+    assert "to_decimal(dem.total_demurrage_fx) + to_decimal(dem.total_detention_fx)" in src
+    assert "to_decimal(dem.total_cost_egp)" in src
+    assert float(to_decimal(dem.total_demurrage_fx) + to_decimal(dem.total_detention_fx)) == 125.75
+
+
+def test_review_high4_cargo_insurance_damage_claim_eligibility_decimal():
+    from types import SimpleNamespace
+    from modules.cargo_insurance.service import CargoInsuranceService
+
+    cert = SimpleNamespace(
+        is_uninsured=False,
+        status="ISSUED",
+        policy_number="POL-1",
+        certificate_code="INS-1",
+        insurance_company_name="Misr Insurance",
+        insured_value_egp=Decimal("0.000000"),
+        insured_value=Decimal("1100.000000"),
+        exchange_rate=Decimal("49.50000000"),
+    )
+    imp = SimpleNamespace(import_file_id=1, is_uninsured=False)
+
+    class _FakeQuery:
+        def filter(self, *args, **kwargs):
+            return self
+
+        def first(self):
+            return imp
+
+    class _FakeDB:
+        def query(self, *args, **kwargs):
+            return _FakeQuery()
+
+    svc = CargoInsuranceService(_FakeDB())
+    svc.repo = SimpleNamespace(get_active_for_file=lambda _fid: cert)
+    res = svc.validate_damage_claim_eligibility(1)
+    assert res.eligible is True
+    assert res.max_claim_limit_egp == 54450.0
+
+
+def test_review_high5_declaration_46_valuation_fields_decimal():
+    from types import SimpleNamespace
+    from modules.customs_clearance.declaration_46_service import apply_declaration_46_valuation_fields
+
+    record = SimpleNamespace(
+        commercial_cif_base_amount=Decimal("100000.000000"),
+        customs_assessed_cif_egp=Decimal("125500.550000"),
+        cif_base_amount=Decimal("100000.000000"),
+        customs_assessed_cif_usd=None,
+        is_valuation_uplifted=False,
+        valuation_uplift_amount_egp=None,
+        valuation_uplift_reason=None,
+    )
+    payload = SimpleNamespace(
+        commercial_cif_base_amount=None,
+        customs_assessed_cif_egp=130000.25,
+        customs_assessed_cif_usd=None,
+        is_valuation_uplifted=None,
+        valuation_uplift_amount_egp=None,
+        valuation_uplift_reason="Ref pricing",
+    )
+    apply_declaration_46_valuation_fields(record, payload)
+    assert record.is_valuation_uplifted is True
+    assert record.valuation_uplift_amount_egp == Decimal("30000.25")
+    assert record.cif_base_amount == Decimal("130000.25")
+
+
+def test_review_high6_customs_clearance_service_uplift_uses_to_decimal():
+    from modules.customs_clearance import service as cc_service
+
+    upd_src = inspect.getsource(cc_service.update_customs_clearance_service)
+    assert "to_decimal(target.customs_assessed_cif_egp) - to_decimal(target.commercial_cif_base_amount)" in upd_src
+    reg_src = inspect.getsource(cc_service.register_customs_declaration_46_service)
+    assert "to_decimal(record.customs_assessed_cif_egp) - to_decimal(record.commercial_cif_base_amount)" in reg_src
+
+
+def test_review_medium7_migration_restores_sqlite_pragma_foreign_keys():
+    import importlib.util
+    import pathlib
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    mig_path = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "alembic"
+        / "versions"
+        / "f8a0b2c4d6e9_m4_core_financial_float_to_numeric.py"
+    )
+    spec = importlib.util.spec_from_file_location("m4_mig_mod", mig_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    eng = sa.create_engine("sqlite:///:memory:")
+    with eng.connect() as conn:
+        conn.execute(sa.text("PRAGMA foreign_keys = ON"))
+        conn.execute(sa.text("CREATE TABLE suppliers (id INTEGER PRIMARY KEY, credit_limit FLOAT)"))
+        conn.execute(
+            sa.text(
+                "CREATE TABLE purchase_orders (id INTEGER PRIMARY KEY, supplier_id INTEGER REFERENCES suppliers(id))"
+            )
+        )
+        conn.execute(sa.text("INSERT INTO suppliers (id, credit_limit) VALUES (1, 2500.5)"))
+        conn.commit()
+        assert conn.execute(sa.text("PRAGMA foreign_keys")).scalar() == 1
+
+        ctx = MigrationContext.configure(conn, opts={"render_as_batch": True, "transaction_per_migration": True})
+        mod.op = Operations(ctx)
+        with ctx.begin_transaction():
+            mod.upgrade()
+        assert conn.execute(sa.text("PRAGMA foreign_keys")).scalar() == 1
+        assert conn.execute(sa.text("SELECT credit_limit FROM suppliers WHERE id = 1")).scalar() == 2500.5
+
+        with ctx.begin_transaction():
+            mod.downgrade()
+        assert conn.execute(sa.text("PRAGMA foreign_keys")).scalar() == 1
+        assert conn.execute(sa.text("SELECT credit_limit FROM suppliers WHERE id = 1")).scalar() == 2500.5
+
+
+def test_review_medium8_allocate_all_negative_with_trailing_zero():
+    # Positive deficit with no positive items must credit the last non-zero item (-5.00),
+    # never a trailing 0.00 item.
+    out = allocate_remainder_to_last(
+        [Decimal("-10.00"), Decimal("-5.00"), Decimal("0.00")],
+        Decimal("-14.99"),
+    )
+    assert out == [Decimal("-10.00"), Decimal("-4.99"), Decimal("0.00")]
+    assert sum(out) == Decimal("-14.99")
+    assert out[2] == Decimal("0.00")

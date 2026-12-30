@@ -7,7 +7,7 @@ Create Date: 2026-12-30
 Owner directive (M4-DECIMAL):
 - 101 monetary columns  -> Numeric(20, 6)
 -  25 FX/rate/pct/factor columns -> Numeric(20, 8)
--   5 non-money columns in core-12 modules remain untouched (Float).
+-   4 non-money columns in the 9 modified core model files remain untouched (Float).
 - Full reversible downgrade() restores sa.Float().
 """
 from __future__ import annotations
@@ -202,6 +202,7 @@ def _alter_columns(to_numeric: bool) -> None:
     else:
         prev_fk = None
 
+    succeeded = False
     try:
         for table_name, cols in _MIGRATED_TABLES:
             if table_name not in existing_tables:
@@ -222,9 +223,24 @@ def _alter_columns(to_numeric: bool) -> None:
                         existing_nullable=col_info.get("nullable", True),
                         existing_server_default=col_info.get("default"),
                     )
+        succeeded = True
     finally:
         if is_sqlite and prev_fk:
-            conn.execute(sa.text("PRAGMA foreign_keys = ON"))
+            # SQLite silently ignores PRAGMA foreign_keys = ON inside an open transaction.
+            # Commit (on success) or roll back (on error) before restoring so FK enforcement stays ON.
+            if not succeeded:
+                if conn.in_transaction():
+                    conn.rollback()
+                conn.execute(sa.text("PRAGMA foreign_keys = ON"))
+            else:
+                ctx = op.get_context()
+                if ctx._transaction is not None:
+                    with ctx.autocommit_block():
+                        conn.execute(sa.text("PRAGMA foreign_keys = ON"))
+                else:
+                    if conn.in_transaction():
+                        conn.commit()
+                    conn.execute(sa.text("PRAGMA foreign_keys = ON"))
 
 
 def upgrade() -> None:
