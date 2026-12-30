@@ -128,7 +128,7 @@ class ClearanceInvoiceCard extends StatelessWidget {
             const SizedBox(height: 4),
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: LtrText(
+              child: Text(
                 invoice.vatIncluded
                     ? l.ccExpBreakdownIncluded(
                         CcFormat.money(invoice.amountEgp),
@@ -140,6 +140,7 @@ class ClearanceInvoiceCard extends StatelessWidget {
                         CcFormat.money(invoice.vatAmount),
                         CcFormat.money(invoice.whtAmount),
                       ),
+                key: Key('invoiceBreakdown_${invoice.invoiceId}'),
                 style: TextStyle(fontSize: 10.5, color: AppTheme.textSecondaryOf(context)),
               ),
             ),

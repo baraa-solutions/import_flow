@@ -70,6 +70,24 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
         : (amountEgp + vatAmount - whtAmount);
   }
 
+  /// Validates optional tax inputs (VAT/WHT): empty is treated as `0.0`,
+  /// otherwise the value must be a finite number `>= 0.0`.
+  static String? validateOptionalNonNegativeAmount(String? raw, String errorMessage) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final parsed = double.tryParse(trimmed);
+    if (parsed == null || !parsed.isFinite || parsed < 0.0) {
+      return errorMessage;
+    }
+    return null;
+  }
+
+  static double _parseFiniteNonNegative(String raw) {
+    final parsed = double.tryParse(raw.trim());
+    if (parsed == null || !parsed.isFinite || parsed < 0.0) return 0.0;
+    return parsed;
+  }
+
   InputDecoration _dec(BuildContext context, String label, {String? hint, IconData? icon}) => InputDecoration(
         labelText: label,
         hintText: hint,
@@ -249,6 +267,7 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
                         textDirection: TextDirection.ltr,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: _dec(context, l.ccVatAmountLabel, icon: Icons.percent),
+                        validator: (val) => validateOptionalNonNegativeAmount(val, l.ccExpTaxAmountInvalid),
                       ),
                     ],
                   ),
@@ -277,6 +296,7 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
                           textDirection: TextDirection.ltr,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: _dec(context, l.ccWhtAmountLabel, icon: Icons.remove_circle_outline),
+                          validator: (val) => validateOptionalNonNegativeAmount(val, l.ccExpTaxAmountInvalid),
                         ),
                     ],
                   ),
@@ -300,10 +320,10 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
                 whtAmountController,
               ]),
               builder: (context, _) {
-                final amountEgp = double.tryParse(amountEgpController.text.trim()) ?? 0.0;
-                final vatAmount = double.tryParse(vatAmountController.text.trim()) ?? 0.0;
+                final amountEgp = _parseFiniteNonNegative(amountEgpController.text);
+                final vatAmount = _parseFiniteNonNegative(vatAmountController.text);
                 final whtAmount = whtDeducted
-                    ? (double.tryParse(whtAmountController.text.trim()) ?? 0.0)
+                    ? _parseFiniteNonNegative(whtAmountController.text)
                     : 0.0;
                 final netPayable = computeNetPayable(
                   amountEgp: amountEgp,

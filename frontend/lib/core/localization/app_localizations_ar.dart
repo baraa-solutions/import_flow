@@ -13243,9 +13243,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get ccExpEmptyTitle => 'لا توجد فواتير تخليص مسجلة حتى الآن';
   @override String get ccExpEmptyHint => 'اضغط على زر "إضافة فاتورة جديدة" لتسجيل فواتير المخلص الجمركي ونولون الميناء ومصاريف التعتيق والتحاليل.';
   @override String ccExpInvoiceNo(String number) => 'فاتورة #$number';
-  @override String ccExpBreakdown(String base, String vat, String wht) => 'أساسي: $base | ض.م: +$vat | خ.أ: -$wht';
-  @override String ccExpBreakdownIncluded(String base, String vat, String wht) => 'الإجمالي: $base (شامل ض.م: $vat) | خ.أ: -$wht';
+  @override String ccExpBreakdown(String base, String vat, String wht) => 'أساسي: \u2066$base\u2069 | ض.م: \u2066+$vat\u2069 | خ.أ: \u2066-$wht\u2069';
+  @override String ccExpBreakdownIncluded(String base, String vat, String wht) => 'الإجمالي: \u2066$base\u2069 (شامل ض.م: \u2066$vat\u2069) | خ.أ: \u2066-$wht\u2069';
   @override String get ccExpNetPreviewLabel => 'صافي المستحق للسداد';
+  @override String get ccExpTaxAmountInvalid => 'أدخل مبلغاً صحيحاً غير سالب';
   @override String get ccExpInfoProvider => 'المورد / المخلص';
   @override String get ccExpInfoDate => 'التاريخ';
   @override String get ccExpInfoAllocation => 'التوزيع';

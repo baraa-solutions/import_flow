@@ -279,7 +279,7 @@ void main() {
       expect(find.textContaining('VAT: +140.00'), findsOneWidget);
     });
 
-    testWidgets('ClearanceInvoiceCard shows accurate Arabic breakdown for vat_included true and false',
+    testWidgets('ClearanceInvoiceCard shows accurate Arabic RTL breakdown with isolated numeric tokens',
         (tester) async {
       await _setLargeSurface(tester);
       await tester.pumpWidget(
@@ -308,13 +308,135 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // vat_included=true: shows inclusive VAT label, never '+140.00'
-      expect(find.textContaining('990.00'), findsOneWidget);
-      expect(find.textContaining('شامل ض.م: 140.00'), findsOneWidget);
+      // vat_included=true card: uses ambient RTL Text (not LtrText), isolates numeric tokens, never '+140.00'
+      final inclCardFinder = find.byKey(const Key('invoiceBreakdown_1'));
+      final inclText = tester.widget<Text>(inclCardFinder);
+      expect(inclText.textDirection, isNull); // inherits ambient RTL Directionality
+      expect(inclText.data, contains('شامل ض.م: \u2066140.00\u2069'));
+      expect(inclText.data, contains('\u2066-10.00\u2069'));
+      expect(inclText.data, isNot(contains('+140.00')));
+      expect(
+        find.ancestor(of: inclCardFinder, matching: find.byType(LtrText)),
+        findsNothing,
+      );
 
-      // vat_included=false with whtDeducted=false: breakdown still shown with '+140.00'
+      // vat_included=false card with whtDeducted=false: still renders isolated '+140.00' in ambient RTL
+      final exclCardFinder = find.byKey(const Key('invoiceBreakdown_2'));
+      final exclText = tester.widget<Text>(exclCardFinder);
+      expect(exclText.textDirection, isNull);
+      expect(exclText.data, contains('ض.م: \u2066+140.00\u2069'));
+      expect(
+        find.ancestor(of: exclCardFinder, matching: find.byType(LtrText)),
+        findsNothing,
+      );
+
+      expect(find.textContaining('990.00'), findsOneWidget);
       expect(find.textContaining('1,140.00'), findsOneWidget);
-      expect(find.textContaining('ض.م: +140.00'), findsOneWidget);
+    });
+
+    testWidgets('Arabic RTL form shows live preview and rejects negative/invalid VAT and WHT',
+        (tester) async {
+      await _setLargeSurface(tester);
+      final notifier = _RecordingClearanceNotifier();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [customsClearanceProvider.overrideWith((_) => notifier)],
+          child: localizedApp(
+            locale: AppLocales.arabic,
+            home: Scaffold(body: ClearanceExpensesDialog(file: _sampleFile())),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('addClearanceInvoiceBtn')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('invoiceProviderNameField')), 'شركة الصفا');
+      await tester.enterText(find.byKey(const Key('invoiceNumberField')), 'INV-AR-1');
+      await tester.enterText(find.byKey(const Key('invoiceAmountField')), '1000');
+
+      // Invalid VAT inputs must fail validation and never corrupt live preview or submit
+      for (final bad in ['-100', 'abc', 'NaN', 'Infinity']) {
+        await tester.enterText(find.byKey(const Key('invoiceVatAmountField')), bad);
+        await tester.pumpAndSettle();
+        final preview = tester.widget<LtrText>(find.byKey(const Key('invoiceNetPayablePreview')));
+        expect(preview.data, contains('1,000.00'));
+        await tester.tap(find.byKey(const Key('saveClearanceInvoiceBtn')));
+        await tester.pumpAndSettle();
+        expect(find.text('أدخل مبلغاً صحيحاً غير سالب'), findsOneWidget);
+        expect(notifier.submittedPayloads, isEmpty);
+      }
+
+      // Valid VAT + invalid WHT must also fail validation
+      await tester.enterText(find.byKey(const Key('invoiceVatAmountField')), '140');
+      await tester.tap(find.byKey(const Key('invoiceWhtDeductedCheckbox')));
+      await tester.pumpAndSettle();
+      for (final bad in ['-5', 'xyz']) {
+        await tester.enterText(find.byKey(const Key('invoiceWhtAmountField')), bad);
+        await tester.pumpAndSettle();
+        final preview = tester.widget<LtrText>(find.byKey(const Key('invoiceNetPayablePreview')));
+        expect(preview.data, contains('1,140.00'));
+        await tester.tap(find.byKey(const Key('saveClearanceInvoiceBtn')));
+        await tester.pumpAndSettle();
+        expect(find.text('أدخل مبلغاً صحيحاً غير سالب'), findsOneWidget);
+        expect(notifier.submittedPayloads, isEmpty);
+      }
+
+      // Valid additive values show 1,130.00; toggling vat_included updates preview to 990.00
+      await tester.enterText(find.byKey(const Key('invoiceWhtAmountField')), '10');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<LtrText>(find.byKey(const Key('invoiceNetPayablePreview'))).data,
+        contains('1,130.00'),
+      );
+      await tester.tap(find.byKey(const Key('invoiceVatIncludedCheckbox')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<LtrText>(find.byKey(const Key('invoiceNetPayablePreview'))).data,
+        contains('990.00'),
+      );
+    });
+
+    testWidgets('vat_included == true with empty VAT field submits vat_amount == 0.0 and net == 990.0',
+        (tester) async {
+      await _setLargeSurface(tester);
+      final notifier = _RecordingClearanceNotifier();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [customsClearanceProvider.overrideWith((_) => notifier)],
+          child: localizedApp(
+            locale: AppLocales.english,
+            home: Scaffold(body: ClearanceExpensesDialog(file: _sampleFile())),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('addClearanceInvoiceBtn')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('invoiceProviderNameField')), 'Al-Safa Brokerage');
+      await tester.enterText(find.byKey(const Key('invoiceNumberField')), 'INV-Q2-EMPTY-VAT');
+      await tester.enterText(find.byKey(const Key('invoiceAmountField')), '1000');
+      await tester.tap(find.byKey(const Key('invoiceVatIncludedCheckbox')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('invoiceVatAmountField')), '');
+      await tester.tap(find.byKey(const Key('invoiceWhtDeductedCheckbox')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('invoiceWhtAmountField')), '10');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('saveClearanceInvoiceBtn')));
+      await tester.pumpAndSettle();
+
+      expect(notifier.submittedPayloads, hasLength(1));
+      expect(notifier.submittedPayloads.single['vat_included'], isTrue);
+      expect(notifier.submittedPayloads.single['vat_amount'], 0.0);
+      expect(notifier.submittedPayloads.single['wht_amount'], 10.0);
+      expect(notifier.submittedPayloads.single['net_payable_egp'], 990.0);
     });
 
     testWidgets('Submit preserves unrounded float net_payable_egp (no unwanted local rounding)',

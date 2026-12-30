@@ -13245,6 +13245,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String ccExpBreakdown(String base, String vat, String wht) => 'Base: $base | VAT: +$vat | WHT: -$wht';
   @override String ccExpBreakdownIncluded(String base, String vat, String wht) => 'Total: $base (incl. VAT: $vat) | WHT: -$wht';
   @override String get ccExpNetPreviewLabel => 'Net payable';
+  @override String get ccExpTaxAmountInvalid => 'Enter a valid non-negative amount';
   @override String get ccExpInfoProvider => 'Supplier / broker';
   @override String get ccExpInfoDate => 'Date';
   @override String get ccExpInfoAllocation => 'Allocation';
