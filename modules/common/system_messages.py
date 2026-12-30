@@ -2031,6 +2031,12 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "SUPPLIER_LEDGER_FILE_NOT_VALUED": {
         "note": "Import file {import_file_code} could not be valued in the supplier account ({reason}).",
     },
+    "SUPPLIER_LEDGER_INSTRUMENT_FX_MISSING": {
+        "note": "A financial instrument ({currency}) on import file {import_file_code} could not be valued in the supplier account ({reason}).",
+    },
+    "SUPPLIER_LEDGER_REFUND_FX_MISSING": {
+        "note": "A supplier refund ({currency}) on import file {import_file_code} could not be valued in the supplier account ({reason}).",
+    },
     # ── Batch 2: Document sequence, COO completeness & Form 4 ──────────────────
     "DOC_DRAFT_ON_BOARD_DATE_MISMATCH": {
         "note": "Shipped on-board date mismatch: Draft B/L date ({draft_date}) differs from confirmed booking date ({booking_date}).",

@@ -47,7 +47,10 @@ def db():
 
 
 def _user(role, role_code=None):
-    return SimpleNamespace(role=role, assigned_role=SimpleNamespace(role_code=role_code) if role_code else None)
+    return SimpleNamespace(
+        role=role,
+        assigned_role=SimpleNamespace(role_code=role_code, is_active=True) if role_code else None,
+    )
 
 
 def _notification(db, audience):

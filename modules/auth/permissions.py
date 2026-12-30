@@ -197,12 +197,15 @@ def effective_role_code(user: Optional[User]) -> Optional[str]:
     """
     Role code for role-based checks: "ADMIN" for any admin (legacy role string or assigned role, same rule as
     require_admin), otherwise the assigned RBAC role code, falling back to the legacy `role` column.
+    Returns None if an assigned RBAC role is inactive.
     """
     if user is None:
         return None
+    assigned_role = getattr(user, "assigned_role", None)
+    if assigned_role is not None and not getattr(assigned_role, "is_active", False):
+        return None
     if is_admin_user(user):
         return "ADMIN"
-    assigned_role = getattr(user, "assigned_role", None)
     role_code = getattr(assigned_role, "role_code", None)
     return role_code or user.role
 

@@ -2178,6 +2178,12 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'SUPPLIER_LEDGER_FILE_NOT_VALUED': {
     'note': 'تعذر تقييم ملف الاستيراد {import_file_code} في حساب المورد ({reason}).',
   },
+  'SUPPLIER_LEDGER_INSTRUMENT_FX_MISSING': {
+    'note': 'تعذر تقييم أداة مالية ({currency}) على ملف الاستيراد {import_file_code} في حساب المورد ({reason}).',
+  },
+  'SUPPLIER_LEDGER_REFUND_FX_MISSING': {
+    'note': 'تعذر تقييم مبلغ مسترد من المورد ({currency}) على ملف الاستيراد {import_file_code} في حساب المورد ({reason}).',
+  },
   'DOC_DRAFT_ON_BOARD_DATE_MISMATCH': {
     'note': 'عدم تطابق تاريخ الشحن على المتن: مسودة البوليصة ({draft_date}) تختلف عن تاريخ الحجز المسجل ({booking_date}).',
   },
