@@ -6,6 +6,8 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../models/cbe_sync_models.dart';
+import 'cbe_sync_preview_banners.dart';
+import 'cbe_sync_preview_table.dart';
 
 /// Preview and confirmation dialog for CBE live sync and Excel import.
 ///
@@ -95,13 +97,9 @@ class _CbeSyncPreviewDialogState extends State<CbeSyncPreviewDialog> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _errorMessage = ApiErrorText.of(l10n, e);
-      });
+      setState(() => _errorMessage = ApiErrorText.of(l10n, e));
     } finally {
-      if (mounted) {
-        setState(() => _isRefreshing = false);
-      }
+      if (mounted) setState(() => _isRefreshing = false);
     }
   }
 
@@ -120,8 +118,7 @@ class _CbeSyncPreviewDialogState extends State<CbeSyncPreviewDialog> {
       Navigator.of(context).pop(result);
     } catch (e) {
       if (!mounted) return;
-      final isConflict =
-          e is DioException && e.response?.statusCode == 409;
+      final isConflict = e is DioException && e.response?.statusCode == 409;
       setState(() {
         _errorMessage = ApiErrorText.of(l10n, e);
         if (isConflict) {
@@ -130,9 +127,7 @@ class _CbeSyncPreviewDialogState extends State<CbeSyncPreviewDialog> {
         }
       });
     } finally {
-      if (mounted) {
-        setState(() => _isCommitting = false);
-      }
+      if (mounted) setState(() => _isCommitting = false);
     }
   }
 
@@ -169,24 +164,36 @@ class _CbeSyncPreviewDialogState extends State<CbeSyncPreviewDialog> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _buildSummaryStrip(context, l10n),
+                      CbePreviewSummaryStrip(preview: _preview),
                       if (_errorMessage != null) ...[
                         const SizedBox(height: 10),
-                        _buildErrorBanner(context, l10n),
+                        CbePreviewErrorBanner(
+                          message: _errorMessage!,
+                          showStaleHint: _needsRefresh,
+                        ),
                       ],
                       if (_hasConflicts && !_needsRefresh) ...[
                         const SizedBox(height: 10),
-                        _buildConflictBanner(context, l10n, conflictCodes),
+                        CbePreviewConflictBanner(
+                          conflictCodes: conflictCodes,
+                          confirmed: _confirmOverwriteManual,
+                          disabled: _isCommitting || _isRefreshing,
+                          onChanged: (v) =>
+                              setState(() => _confirmOverwriteManual = v),
+                        ),
                       ],
                       if (!_hasConflicts &&
+                          _preview.preview.isNotEmpty &&
                           _preview.actionableCount == 0 &&
                           _errorMessage == null) ...[
                         const SizedBox(height: 10),
-                        _buildInfoBanner(context, l10n.cbePreviewNoChangesNotice),
+                        CbePreviewInfoBanner(
+                          message: l10n.cbePreviewNoChangesNotice,
+                        ),
                       ],
                       const SizedBox(height: 10),
                       Flexible(
-                        child: _buildPreviewTable(context, l10n, isDark),
+                        child: CbePreviewRatesTable(rows: _preview.preview),
                       ),
                     ],
                   ),
@@ -255,21 +262,27 @@ class _CbeSyncPreviewDialogState extends State<CbeSyncPreviewDialog> {
                       ),
                     ),
                     if (_preview.effectiveDate.isNotEmpty)
-                      Text(
-                        '• ${l10n.cbePreviewEffectiveDateLabel(_preview.effectiveDate)}',
-                        style: TextStyle(
-                          color: AppTheme.white.withValues(alpha: 0.9),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          '• ${l10n.cbePreviewEffectiveDateLabel(_preview.effectiveDate)}',
+                          style: TextStyle(
+                            color: AppTheme.white.withValues(alpha: 0.9),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     if (widget.filename != null &&
                         widget.filename!.trim().isNotEmpty)
-                      Text(
-                        '• ${widget.filename!}',
-                        style: TextStyle(
-                          color: AppTheme.white.withValues(alpha: 0.85),
-                          fontSize: 12,
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          '• ${widget.filename!}',
+                          style: TextStyle(
+                            color: AppTheme.white.withValues(alpha: 0.85),
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                   ],
@@ -280,359 +293,12 @@ class _CbeSyncPreviewDialogState extends State<CbeSyncPreviewDialog> {
           IconButton(
             icon: const Icon(Icons.close, color: AppTheme.white),
             tooltip: l10n.cancel,
-            onPressed: _isCommitting ? null : () => Navigator.of(context).pop(null),
+            onPressed:
+                _isCommitting ? null : () => Navigator.of(context).pop(null),
           ),
         ],
       ),
     );
-  }
-
-  Widget _buildSummaryStrip(BuildContext context, AppLocalizations l10n) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        AppStatusBadge(
-          label: l10n.cbePreviewRateBasisBadge,
-          severity: AppSeverity.info,
-          size: AppStatusBadgeSize.medium,
-        ),
-        AppStatusBadge(
-          label: l10n.cbePreviewSummaryNew(_preview.insertCount),
-          severity: AppSeverity.success,
-          size: AppStatusBadgeSize.medium,
-        ),
-        AppStatusBadge(
-          label: l10n.cbePreviewSummaryUpdate(_preview.updateCount),
-          severity: AppSeverity.info,
-          size: AppStatusBadgeSize.medium,
-        ),
-        if (_preview.conflictCount > 0)
-          AppStatusBadge(
-            label: l10n.cbePreviewSummaryConflict(_preview.conflictCount),
-            severity: AppSeverity.warning,
-            size: AppStatusBadgeSize.medium,
-          ),
-        AppStatusBadge(
-          label: l10n.cbePreviewSummarySkip(_preview.skipCount),
-          severity: AppSeverity.info,
-          size: AppStatusBadgeSize.medium,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildErrorBanner(BuildContext context, AppLocalizations l10n) {
-    final bg = AppTheme.severityBackgroundOf(context, AppSeverity.danger);
-    final fg = AppTheme.severityForegroundOf(context, AppSeverity.danger);
-    return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-        border: Border.all(color: fg.withValues(alpha: 0.45)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.error_outline, color: fg, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _errorMessage!,
-                  style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                if (_needsRefresh) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.cbePreviewStaleConflictHint,
-                    style: TextStyle(color: fg, fontSize: 12),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (_needsRefresh) ...[
-            const SizedBox(width: 8),
-            AppButton(
-              label: l10n.cbePreviewRefreshBtn,
-              variant: AppButtonVariant.secondary,
-              size: AppButtonSize.small,
-              icon: Icons.refresh,
-              isLoading: _isRefreshing,
-              onPressed: _isRefreshing ? null : _handleRefreshPreview,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildConflictBanner(
-    BuildContext context,
-    AppLocalizations l10n,
-    List<String> conflictCodes,
-  ) {
-    final bg = AppTheme.severityBackgroundOf(context, AppSeverity.warning);
-    final fg = AppTheme.severityForegroundOf(context, AppSeverity.warning);
-    final codesLabel = conflictCodes.join(', ');
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-        border: Border.all(color: fg.withValues(alpha: 0.5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 2),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.warning_amber_rounded, color: fg, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    l10n.cbePreviewManualConflictWarning(
-                      conflictCodes.length,
-                      codesLabel,
-                    ),
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Material(
-            type: MaterialType.transparency,
-            child: CheckboxListTile(
-              value: _confirmOverwriteManual,
-              onChanged: _isCommitting || _isRefreshing
-                  ? null
-                  : (v) => setState(() => _confirmOverwriteManual = v ?? false),
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
-              contentPadding: const EdgeInsetsDirectional.fromSTEB(8, 0, 12, 4),
-              activeColor: AppTheme.orange,
-              title: Text(
-                l10n.cbePreviewConfirmOverwriteCheckbox,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInfoBanner(BuildContext context, String message) {
-    final bg = AppTheme.severityBackgroundOf(context, AppSeverity.info);
-    final fg = AppTheme.severityForegroundOf(context, AppSeverity.info);
-    return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-        border: Border.all(color: fg.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.info_outline, color: fg, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: fg, fontSize: 12.5, fontWeight: FontWeight.w500),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPreviewTable(
-    BuildContext context,
-    AppLocalizations l10n,
-    bool isDark,
-  ) {
-    if (_preview.preview.isEmpty) {
-      return AppEmptyState(
-        message: l10n.cbePreviewEmptyRows,
-        icon: Icons.table_rows_outlined,
-      );
-    }
-
-    final headerBg = isDark
-        ? AppTheme.darkElevatedSurface
-        : AppTheme.charcoal.withValues(alpha: 0.06);
-    final borderColor = isDark ? AppTheme.darkBorder : AppTheme.border;
-
-    return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: borderColor),
-        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Scrollbar(
-        thumbVisibility: true,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.vertical,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              headingRowColor: WidgetStatePropertyAll(headerBg),
-              headingRowHeight: 40,
-              dataRowMinHeight: 44,
-              dataRowMaxHeight: 58,
-              columnSpacing: 20,
-              horizontalMargin: 14,
-              columns: [
-                DataColumn(label: Text(l10n.cbePreviewColCurrency, style: _headerStyle)),
-                DataColumn(label: Text(l10n.cbePreviewColEffectiveDate, style: _headerStyle)),
-                DataColumn(label: Text(l10n.cbePreviewColOldRate, style: _headerStyle), numeric: true),
-                DataColumn(label: Text(l10n.cbePreviewColNewRate, style: _headerStyle), numeric: true),
-                DataColumn(label: Text(l10n.cbePreviewColStatus, style: _headerStyle)),
-              ],
-              rows: _preview.preview.map((item) => _buildRow(context, l10n, item)).toList(),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  static const TextStyle _headerStyle = TextStyle(
-    fontSize: 12.5,
-    fontWeight: FontWeight.bold,
-  );
-
-  DataRow _buildRow(
-    BuildContext context,
-    AppLocalizations l10n,
-    CbePreviewRateItem item,
-  ) {
-    final secondaryColor = AppTheme.isDark(context)
-        ? AppTheme.darkTextSecondary
-        : AppTheme.textSecondaryLight;
-    final (badgeLabel, badgeSeverity) = _resolveActionBadge(l10n, item);
-    final rowTint = item.isConflict
-        ? AppTheme.severityBackgroundOf(context, AppSeverity.warning)
-            .withValues(alpha: 0.45)
-        : null;
-
-    return DataRow(
-      color: rowTint != null ? WidgetStatePropertyAll(rowTint) : null,
-      cells: [
-        DataCell(
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                item.currencyCode,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: AppTheme.cobalt,
-                ),
-              ),
-              if (item.currencyName.isNotEmpty)
-                Text(
-                  item.currencyName,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: secondaryColor,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        DataCell(
-          Text(
-            item.effectiveDate,
-            style: const TextStyle(fontSize: 12.5),
-          ),
-        ),
-        DataCell(
-          Text(
-            formatCbeRate(item.oldCommercialRate),
-            style: TextStyle(
-              fontSize: 12.5,
-              color: item.oldCommercialRate == null ? secondaryColor : null,
-            ),
-          ),
-        ),
-        DataCell(
-          Text(
-            formatCbeRate(item.newCommercialRate),
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        DataCell(
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AppStatusBadge(
-                label: badgeLabel,
-                severity: badgeSeverity,
-                size: AppStatusBadgeSize.small,
-              ),
-              if (item.existingCreatedBy != null &&
-                  item.existingCreatedBy!.trim().isNotEmpty)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(top: 2),
-                  child: Text(
-                    l10n.cbePreviewExistingSourcePrefix(item.existingCreatedBy!),
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: secondaryColor,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  (String, AppSeverity) _resolveActionBadge(
-    AppLocalizations l10n,
-    CbePreviewRateItem item,
-  ) {
-    switch (item.action) {
-      case 'insert':
-        return (l10n.cbePreviewActionInsert, AppSeverity.success);
-      case 'update':
-        return (l10n.cbePreviewActionUpdate, AppSeverity.info);
-      case 'conflict':
-        return (l10n.cbePreviewActionConflict, AppSeverity.warning);
-      case 'error':
-        return (l10n.cbePreviewActionError, AppSeverity.danger);
-      case 'skip':
-        return item.isUnchangedSkip
-            ? (l10n.cbePreviewActionSkip, AppSeverity.info)
-            : (l10n.cbePreviewActionSkippedInactive, AppSeverity.info);
-      default:
-        return (item.action, AppSeverity.info);
-    }
   }
 
   Widget _buildFooter(BuildContext context, AppLocalizations l10n) {
@@ -643,18 +309,22 @@ class _CbeSyncPreviewDialogState extends State<CbeSyncPreviewDialog> {
         children: [
           AppButton(
             label: l10n.cbePreviewRefreshBtn,
-            variant: AppButtonVariant.secondary,
+            variant: _needsRefresh
+                ? AppButtonVariant.primary
+                : AppButtonVariant.secondary,
             size: AppButtonSize.small,
             icon: Icons.refresh,
             isLoading: _isRefreshing,
-            onPressed: (_isCommitting || _isRefreshing) ? null : _handleRefreshPreview,
+            onPressed:
+                (_isCommitting || _isRefreshing) ? null : _handleRefreshPreview,
           ),
           const Spacer(),
           AppButton(
             label: l10n.cancel,
             variant: AppButtonVariant.secondary,
             size: AppButtonSize.small,
-            onPressed: _isCommitting ? null : () => Navigator.of(context).pop(null),
+            onPressed:
+                _isCommitting ? null : () => Navigator.of(context).pop(null),
           ),
           const SizedBox(width: 8),
           AppButton(

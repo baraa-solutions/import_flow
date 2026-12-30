@@ -1,10 +1,46 @@
+/// Expands a plain or scientific-notation decimal string using pure digit
+/// shifting (no floating-point conversion or precision loss).
+String? _expandDecimalString(String input) {
+  final match = RegExp(
+    r'^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$',
+  ).firstMatch(input);
+  if (match == null) return null;
+
+  final sign = match.group(1)!;
+  final rawInt = match.group(2)!;
+  final rawFrac = match.group(3) ?? '';
+  final expStr = match.group(4);
+
+  if (expStr == null) {
+    return '$sign$rawInt${rawFrac.isEmpty ? '' : '.$rawFrac'}';
+  }
+
+  final exp = int.tryParse(expStr);
+  if (exp == null || exp.abs() > 100) return null;
+
+  final digits = '$rawInt$rawFrac';
+  if (RegExp(r'^0+$').hasMatch(digits)) {
+    return '${sign}0';
+  }
+
+  final decimalPos = rawInt.length + exp;
+  if (decimalPos <= 0) {
+    return '${sign}0.${'0' * (-decimalPos)}$digits';
+  }
+  if (decimalPos >= digits.length) {
+    return '$sign$digits${'0' * (decimalPos - digits.length)}';
+  }
+  return '$sign${digits.substring(0, decimalPos)}.${digits.substring(decimalPos)}';
+}
+
 /// Formats a CBE exchange rate string without truncating 5-8 decimal precision.
 ///
 /// Mirrors the backend `_format_fx_rate` behavior:
-/// - `null` or empty -> `'-'`
-/// - exact values with <= 4 decimal places are padded to 4 decimals (e.g. `50.5` -> `50.5000`)
+/// - `null`, empty, or non-numeric (`"abc"`, `"NaN"`, `"Infinity"`) -> [fallback]
+/// - scientific notation (e.g. `"1E-7"`, `"1.23E-5"`, `"5E+1"`) expanded exactly
+/// - exact values with <= 4 decimal places are padded to 4 decimals (`50.5` -> `50.5000`)
 /// - values with 5-8+ significant decimal places keep all non-zero trailing digits
-///   (e.g. `50.123456` -> `50.123456`, `0.32145678` -> `0.32145678`, `50.12345000` -> `50.12345`)
+///   (`50.123456` -> `50.123456`, `0.32145678` -> `0.32145678`, `50.12345000` -> `50.12345`)
 String formatCbeRate(String? raw, {String fallback = '-'}) {
   if (raw == null) return fallback;
   final trimmed = raw.trim();
@@ -12,16 +48,21 @@ String formatCbeRate(String? raw, {String fallback = '-'}) {
     return fallback;
   }
 
-  final match = RegExp(r'^(-?\d+)(?:\.(\d+))?$').firstMatch(trimmed);
-  if (match == null) return trimmed;
+  final expanded = _expandDecimalString(trimmed);
+  if (expanded == null) return fallback;
 
-  final intPart = match.group(1)!;
-  var fracPart = match.group(2) ?? '';
+  final negative = expanded.startsWith('-');
+  final unsigned = negative ? expanded.substring(1) : expanded;
+  final parts = unsigned.split('.');
+  var intPart = parts[0].replaceFirst(RegExp(r'^0+(?=\d)'), '');
+  var fracPart = parts.length > 1 ? parts[1] : '';
   fracPart = fracPart.replaceFirst(RegExp(r'0+$'), '');
   if (fracPart.length < 4) {
     fracPart = fracPart.padRight(4, '0');
   }
-  return '$intPart.$fracPart';
+  final isZero = intPart == '0' && RegExp(r'^0+$').hasMatch(fracPart);
+  final sign = (negative && !isZero) ? '-' : '';
+  return '$sign$intPart.$fracPart';
 }
 
 String? _rawDecimalString(dynamic value) {
@@ -80,7 +121,8 @@ class CbePreviewRateItem {
       buyRate: _rawDecimalString(json['buy_rate']),
       unitDivisor: (json['unit_divisor'] as num?)?.toInt() ?? 1,
       existingCreatedBy: json['existing_created_by']?.toString(),
-      isManualOverrideRequired: json['is_manual_override_required'] as bool? ?? false,
+      isManualOverrideRequired:
+          json['is_manual_override_required'] as bool? ?? false,
       action: json['action']?.toString() ?? 'skip',
     );
   }

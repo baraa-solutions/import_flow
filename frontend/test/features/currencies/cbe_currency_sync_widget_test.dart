@@ -10,10 +10,12 @@ import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/app_localizations_ar.dart';
 import 'package:frontend/core/localization/locale_provider.dart';
 import 'package:frontend/core/network/api_client.dart';
+import 'package:frontend/core/widgets/widgets.dart';
 import 'package:frontend/features/auth/providers/current_permissions_provider.dart';
 import 'package:frontend/features/currencies/models/currency_model.dart';
 import 'package:frontend/features/currencies/providers/currencies_provider.dart';
 import 'package:frontend/features/currencies/screens/currencies_screen.dart';
+import 'package:frontend/features/currencies/widgets/cbe_sync_actions.dart';
 import 'package:frontend/features/currencies/widgets/cbe_sync_preview_dialog.dart';
 import 'package:frontend/features/currencies/widgets/currency_rate_update_dialog.dart';
 
@@ -38,8 +40,23 @@ class _RecordedCall {
   });
 }
 
+class _RecordedExcelCall {
+  final List<int> bytes;
+  final String filename;
+  final bool dryRun;
+  final bool confirmOverwriteManual;
+
+  const _RecordedExcelCall({
+    required this.bytes,
+    required this.filename,
+    required this.dryRun,
+    required this.confirmOverwriteManual,
+  });
+}
+
 class _FakeCbeSyncService extends CbeRateSyncService {
   final List<_RecordedCall> syncCalls = [];
+  final List<_RecordedExcelCall> excelCalls = [];
   CbeSyncResult previewResult;
   CbeSyncResult commitResult;
   Object? previewError;
@@ -61,6 +78,28 @@ class _FakeCbeSyncService extends CbeRateSyncService {
       dryRun: dryRun,
       confirmOverwriteManual: confirmOverwriteManual,
       createMissing: createMissing,
+    ));
+    if (dryRun) {
+      if (previewError != null) throw previewError!;
+      return previewResult;
+    }
+    if (commitError != null) throw commitError!;
+    return commitResult;
+  }
+
+  @override
+  Future<CbeSyncResult> importCbeExcel({
+    required List<int> bytes,
+    required String filename,
+    bool createMissing = false,
+    bool dryRun = false,
+    bool confirmOverwriteManual = false,
+  }) async {
+    excelCalls.add(_RecordedExcelCall(
+      bytes: List<int>.from(bytes),
+      filename: filename,
+      dryRun: dryRun,
+      confirmOverwriteManual: confirmOverwriteManual,
     ));
     if (dryRun) {
       if (previewError != null) throw previewError!;
@@ -225,6 +264,19 @@ void main() {
       expect(formatCbeRate('50.123456'), '50.123456');
       expect(formatCbeRate('0.32145678'), '0.32145678');
       expect(formatCbeRate('54.12345000'), '54.12345');
+    });
+
+    test('formatCbeRate expands scientific notation and rejects invalid strings', () {
+      expect(formatCbeRate('1E-7'), '0.0000001');
+      expect(formatCbeRate('1.23E-5'), '0.0000123');
+      expect(formatCbeRate('5E+1'), '50.0000');
+      expect(formatCbeRate('-1.2E+3'), '-1200.0000');
+      expect(formatCbeRate('0E-7'), '0.0000');
+      expect(formatCbeRate('abc'), '-');
+      expect(formatCbeRate('NaN'), '-');
+      expect(formatCbeRate('Infinity'), '-');
+      expect(formatCbeRate('-Infinity'), '-');
+      expect(formatCbeRate('1E99999'), '-');
     });
 
     test('CbeSyncResult.fromJson parses full preview payload and preserves raw decimal strings', () {
@@ -477,44 +529,322 @@ void main() {
       expect(find.byType(CbeSyncPreviewDialog), findsNothing);
     });
 
-    testWidgets('409 stale preview shows coded error and allows refreshing preview', (tester) async {
+    testWidgets('409 stale preview shows coded error, single refresh button, refreshes, and commits with confirmOverwriteManual=true', (tester) async {
       tester.view.physicalSize = const Size(1366, 768);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
       var refreshCount = 0;
+      final commitConfirmFlags = <bool>[];
+      CbeSyncResult? committed;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => AppLocalizationsProvider(
+            locale: const Locale('ar'),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: child!,
+            ),
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  committed = await CbeSyncPreviewDialog.show(
+                    context,
+                    initialPreview: _samplePreview(withConflict: false, source: 'CBE_EXCEL'),
+                    sourceTitle: 'معاينة استيراد ملف أسعار البنك المركزي',
+                    filename: 'cbe_rates.xlsx',
+                    onRefreshPreview: () async {
+                      refreshCount += 1;
+                      return _samplePreview(withConflict: true, source: 'CBE_EXCEL');
+                    },
+                    onCommit: ({required bool confirmOverwriteManual}) async {
+                      commitConfirmFlags.add(confirmOverwriteManual);
+                      if (commitConfirmFlags.length == 1) {
+                        throw _dioError(
+                          path: '/api/v1/currencies/import-cbe-excel',
+                          statusCode: 409,
+                          detail: {
+                            'code': 'CBE_MANUAL_RATE_CONFLICT',
+                            'message': 'يوجد أسعار صرف مُدخلة يدوياً لنفس التاريخ للعملات: EUR.',
+                            'manual_conflict_codes': ['EUR'],
+                          },
+                        );
+                      }
+                      return sampleCommit;
+                    },
+                  );
+                },
+                child: const Text('OPEN_DIALOG'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OPEN_DIALOG'));
+      await tester.pumpAndSettle();
+
+      // First commit returns 409 -> dialog stays open, shows coded error, single Refresh Preview button (footer only)
+      await tester.tap(find.text('اعتماد وحفظ الأسعار'));
+      await tester.pumpAndSettle();
+
+      expect(commitConfirmFlags, [false]);
+      expect(find.textContaining('EUR'), findsWidgets);
+      expect(find.textContaining('تغيرت البيانات بعد آخر معاينة'), findsOneWidget);
+      expect(find.text('إعادة المعاينة'), findsOneWidget);
+
+      // Apply stays blocked until refreshed
+      await tester.tap(find.text('اعتماد وحفظ الأسعار'));
+      await tester.pumpAndSettle();
+      expect(commitConfirmFlags, [false]);
+
+      // Refresh preview from the single footer button
+      await tester.tap(find.text('إعادة المعاينة'));
+      await tester.pumpAndSettle();
+
+      expect(refreshCount, 1);
+      expect(find.byType(CheckboxListTile), findsOneWidget);
+      expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isFalse);
+
+      // Confirm conflict overwrite and complete second commit with confirmOverwriteManual=true
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اعتماد وحفظ الأسعار'));
+      await tester.pumpAndSettle();
+
+      expect(commitConfirmFlags, [false, true]);
+      expect(committed?.syncedCount, 2);
+      expect(find.byType(CbeSyncPreviewDialog), findsNothing);
+    });
+
+    testWidgets('Empty preview shows AppEmptyState and disables Apply', (tester) async {
+      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
       var commitCount = 0;
 
       await tester.pumpWidget(
         MaterialApp(
-          home: AppLocalizationsProvider(
+          builder: (context, child) => AppLocalizationsProvider(
+            locale: const Locale('en'),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: child!,
+            ),
+          ),
+          home: Scaffold(
+            body: CbeSyncPreviewDialog(
+              initialPreview: const CbeSyncResult(
+                status: 'PREVIEW',
+                source: 'CBE_LIVE',
+                rateBasis: 'SELL',
+                effectiveDate: '2026-12-30',
+                syncedCount: 0,
+                dryRun: true,
+                skippedCodes: [],
+                preview: [],
+                message: 'Empty preview',
+              ),
+              sourceTitle: 'Preview CBE Live Rate Sync',
+              onRefreshPreview: () async => _samplePreview(withConflict: false),
+              onCommit: ({required bool confirmOverwriteManual}) async {
+                commitCount += 1;
+                return sampleCommit;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppEmptyState), findsOneWidget);
+      await tester.tap(find.text('Apply & Save Rates'));
+      await tester.pumpAndSettle();
+      expect(commitCount, 0);
+    });
+
+    testWidgets('All-unchanged skip-only preview shows no-changes notice and disables Apply', (tester) async {
+      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      var commitCount = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => AppLocalizationsProvider(
+            locale: const Locale('en'),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: child!,
+            ),
+          ),
+          home: Scaffold(
+            body: CbeSyncPreviewDialog(
+              initialPreview: const CbeSyncResult(
+                status: 'PREVIEW',
+                source: 'CBE_LIVE',
+                rateBasis: 'SELL',
+                effectiveDate: '2026-12-30',
+                syncedCount: 0,
+                dryRun: true,
+                skippedCodes: ['USD'],
+                preview: [
+                  CbePreviewRateItem(
+                    currencyCode: 'USD',
+                    currencyName: 'US Dollar',
+                    effectiveDate: '2026-12-30',
+                    oldCommercialRate: '50.1000',
+                    newCommercialRate: '50.1000',
+                    action: 'skip',
+                  ),
+                ],
+                message: 'No changes',
+              ),
+              sourceTitle: 'Preview CBE Live Rate Sync',
+              onRefreshPreview: () async => _samplePreview(withConflict: false),
+              onCommit: ({required bool confirmOverwriteManual}) async {
+                commitCount += 1;
+                return sampleCommit;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('No changes to save — all rates are unchanged or skipped'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Apply & Save Rates'));
+      await tester.pumpAndSettle();
+      expect(commitCount, 0);
+    });
+
+    testWidgets('Non-409 commit error keeps dialog open and allows immediate retry without refresh', (tester) async {
+      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      var commitCount = 0;
+      CbeSyncResult? committed;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => AppLocalizationsProvider(
             locale: const Locale('ar'),
             child: Directionality(
               textDirection: TextDirection.rtl,
-              child: Scaffold(
-                body: CbeSyncPreviewDialog(
-                  initialPreview: _samplePreview(withConflict: false, source: 'CBE_EXCEL'),
-                  sourceTitle: 'معاينة استيراد ملف أسعار البنك المركزي',
-                  filename: 'cbe_rates.xlsx',
-                  onRefreshPreview: () async {
-                    refreshCount += 1;
-                    return _samplePreview(withConflict: true, source: 'CBE_EXCEL');
-                  },
-                  onCommit: ({required bool confirmOverwriteManual}) async {
-                    commitCount += 1;
-                    if (commitCount == 1) {
-                      throw _dioError(
-                        path: '/api/v1/currencies/import-cbe-excel',
-                        statusCode: 409,
-                        detail: {
-                          'code': 'CBE_MANUAL_RATE_CONFLICT',
-                          'message': 'يوجد أسعار صرف مُدخلة يدوياً لنفس التاريخ للعملات: EUR.',
-                          'manual_conflict_codes': ['EUR'],
-                        },
-                      );
-                    }
-                    return sampleCommit;
-                  },
+              child: child!,
+            ),
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  committed = await CbeSyncPreviewDialog.show(
+                    context,
+                    initialPreview: _samplePreview(withConflict: false),
+                    sourceTitle: 'معاينة مزامنة أسعار البنك المركزي',
+                    onRefreshPreview: () async => _samplePreview(withConflict: false),
+                    onCommit: ({required bool confirmOverwriteManual}) async {
+                      commitCount += 1;
+                      if (commitCount == 1) {
+                        throw _dioError(
+                          path: '/api/v1/currencies/sync-cbe',
+                          statusCode: 502,
+                          detail: {
+                            'code': 'CBE_FETCH_ERROR',
+                            'message': 'تعذر الاتصال بخادم البنك المركزي مؤقتاً.',
+                          },
+                        );
+                      }
+                      return sampleCommit;
+                    },
+                  );
+                },
+                child: const Text('OPEN_DIALOG'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OPEN_DIALOG'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('اعتماد وحفظ الأسعار'));
+      await tester.pumpAndSettle();
+
+      expect(commitCount, 1);
+      expect(find.byType(CbeSyncPreviewDialog), findsOneWidget);
+      expect(find.textContaining('تعذر الاتصال بخادم البنك المركزي مؤقتاً'), findsOneWidget);
+      expect(find.textContaining('تغيرت البيانات بعد آخر معاينة'), findsNothing);
+
+      // Immediate retry succeeds without requiring Refresh Preview
+      await tester.tap(find.text('اعتماد وحفظ الأسعار'));
+      await tester.pumpAndSettle();
+
+      expect(commitCount, 2);
+      expect(committed?.syncedCount, 2);
+      expect(find.byType(CbeSyncPreviewDialog), findsNothing);
+    });
+
+    testWidgets('Excel import reuses bytes and filename across preview, refresh, and commit', (tester) async {
+      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const sampleBytes = [80, 75, 3, 4, 42];
+      const sampleName = 'cbe_daily_2026.xlsx';
+      late _FakeCbeSyncService fakeSync;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            currentPermissionsProvider.overrideWith((_) async => const PermissionSet({'*'})),
+            currenciesProvider.overrideWith((ref) => _TestCurrenciesNotifier(sampleCurrencies)),
+            cbeRateSyncServiceProvider.overrideWith((ref) {
+              fakeSync = _FakeCbeSyncService(
+                ref,
+                previewResult: _samplePreview(withConflict: false, source: 'CBE_EXCEL'),
+                commitResult: const CbeSyncResult(
+                  status: 'SUCCESS',
+                  source: 'CBE_EXCEL',
+                  rateBasis: 'SELL',
+                  effectiveDate: '2026-12-30',
+                  syncedCount: 2,
+                  dryRun: false,
+                  skippedCodes: [],
+                  message: 'Imported',
+                ),
+              );
+              return fakeSync;
+            }),
+          ],
+          child: MaterialApp(
+            builder: (context, child) => AppLocalizationsProvider(
+              locale: const Locale('en'),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: child!,
+              ),
+            ),
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) => TextButton(
+                  onPressed: () => CbeSyncActions.runExcelImport(
+                    context: context,
+                    ref: ref,
+                    setLoading: (_) {},
+                    pickFile: () async => (bytes: sampleBytes, filename: sampleName),
+                  ),
+                  child: const Text('TRIGGER_EXCEL'),
                 ),
               ),
             ),
@@ -523,26 +853,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // First commit returns 409 -> dialog stays open, shows coded error, prompts refresh
-      await tester.tap(find.text('اعتماد وحفظ الأسعار'));
+      await tester.tap(find.text('TRIGGER_EXCEL'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Refresh Preview'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply & Save Rates'));
       await tester.pumpAndSettle();
 
-      expect(commitCount, 1);
-      expect(find.textContaining('EUR'), findsWidgets);
-      expect(find.textContaining('تغيرت البيانات بعد آخر معاينة'), findsOneWidget);
-
-      // Apply stays blocked until refreshed
-      await tester.tap(find.text('اعتماد وحفظ الأسعار'));
-      await tester.pumpAndSettle();
-      expect(commitCount, 1);
-
-      // Refresh preview from the error banner button
-      await tester.tap(find.text('إعادة المعاينة').first);
-      await tester.pumpAndSettle();
-
-      expect(refreshCount, 1);
-      expect(find.byType(CheckboxListTile), findsOneWidget);
-      expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isFalse);
+      expect(fakeSync.excelCalls, hasLength(3));
+      for (final call in fakeSync.excelCalls) {
+        expect(call.bytes, sampleBytes);
+        expect(call.filename, sampleName);
+      }
+      expect(fakeSync.excelCalls[0].dryRun, isTrue);
+      expect(fakeSync.excelCalls[1].dryRun, isTrue);
+      expect(fakeSync.excelCalls[2].dryRun, isFalse);
+      expect(fakeSync.excelCalls[2].confirmOverwriteManual, isFalse);
     });
 
     testWidgets('CBE missing-date error is surfaced clearly via ApiErrorText', (tester) async {

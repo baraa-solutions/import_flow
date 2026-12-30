@@ -1,9 +1,7 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/helpers/master_data_action_helper.dart';
-import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/density_provider.dart';
@@ -11,7 +9,7 @@ import '../../../core/widgets/widgets.dart';
 import '../../auth/providers/current_permissions_provider.dart';
 import '../../simulation/widgets/what_if_simulator_dialog.dart';
 import '../providers/currencies_provider.dart';
-import '../widgets/cbe_sync_preview_dialog.dart';
+import '../widgets/cbe_sync_actions.dart';
 import '../widgets/currencies_exchange_rate_table.dart';
 import '../widgets/currency_converter_dialog.dart';
 import '../widgets/currency_form_dialog.dart';
@@ -90,127 +88,26 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
     );
   }
 
-  Future<void> _syncCbeExchangeRates(BuildContext context) async {
-    final l10n = context.l10n;
-    final syncService = ref.read(cbeRateSyncServiceProvider);
-    setState(() => _isSyncingCbe = true);
-    try {
-      final preview = await syncService.syncFromCbe(dryRun: true);
-      if (!context.mounted) return;
-      if (mounted) {
-        setState(() => _isSyncingCbe = false);
-      }
-      final result = await CbeSyncPreviewDialog.show(
-        context,
-        initialPreview: preview,
-        sourceTitle: l10n.cbePreviewLiveTitle,
-        onRefreshPreview: () => syncService.syncFromCbe(dryRun: true),
-        onCommit: ({required bool confirmOverwriteManual}) =>
-            syncService.syncFromCbe(
-          dryRun: false,
-          confirmOverwriteManual: confirmOverwriteManual,
-        ),
-      );
-      if (!context.mounted || result == null) return;
-      ref.invalidate(currenciesProvider);
-      final msg = result.syncedCount > 0
-          ? l10n.cbeSyncSuccess(result.syncedCount, result.effectiveDate)
-          : l10n.cbePreviewSyncNoChangesDone;
-      ScaffoldMessenger.of(context).showSnackBar(
-        AppTheme.snackBar(
-          context,
-          msg,
-          severity:
-              result.syncedCount > 0 ? AppSeverity.success : AppSeverity.warning,
-        ),
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        AppTheme.snackBar(
-          context,
-          l10n.cbeSyncFailed(ApiErrorText.of(l10n, e)),
-          severity: AppSeverity.danger,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isSyncingCbe = false);
-      }
-    }
+  Future<void> _syncCbeExchangeRates(BuildContext context) {
+    if (_isSyncingCbe || _isImportingCbeExcel) return Future.value();
+    return CbeSyncActions.runLiveSync(
+      context: context,
+      ref: ref,
+      setLoading: (loading) {
+        if (mounted) setState(() => _isSyncingCbe = loading);
+      },
+    );
   }
 
-  Future<void> _importCbeExcel(BuildContext context) async {
-    final l10n = context.l10n;
-    final syncService = ref.read(cbeRateSyncServiceProvider);
-    try {
-      final picked = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['xlsx', 'xls', 'html', 'htm', 'csv'],
-        withData: true,
-      );
-      if (picked == null || picked.files.isEmpty) return;
-      final file = picked.files.first;
-      final bytes = file.bytes;
-      if (bytes == null || bytes.isEmpty) return;
-
-      if (!mounted) return;
-      setState(() => _isImportingCbeExcel = true);
-
-      final preview = await syncService.importCbeExcel(
-        bytes: bytes,
-        filename: file.name,
-        dryRun: true,
-      );
-      if (!context.mounted) return;
-      if (mounted) {
-        setState(() => _isImportingCbeExcel = false);
-      }
-      final result = await CbeSyncPreviewDialog.show(
-        context,
-        initialPreview: preview,
-        sourceTitle: l10n.cbePreviewExcelTitle,
-        filename: file.name,
-        onRefreshPreview: () => syncService.importCbeExcel(
-          bytes: bytes,
-          filename: file.name,
-          dryRun: true,
-        ),
-        onCommit: ({required bool confirmOverwriteManual}) =>
-            syncService.importCbeExcel(
-          bytes: bytes,
-          filename: file.name,
-          dryRun: false,
-          confirmOverwriteManual: confirmOverwriteManual,
-        ),
-      );
-      if (!context.mounted || result == null) return;
-      ref.invalidate(currenciesProvider);
-      final msg = result.syncedCount > 0
-          ? l10n.cbeExcelImportSuccess(result.syncedCount, result.effectiveDate)
-          : l10n.cbePreviewSyncNoChangesDone;
-      ScaffoldMessenger.of(context).showSnackBar(
-        AppTheme.snackBar(
-          context,
-          msg,
-          severity:
-              result.syncedCount > 0 ? AppSeverity.success : AppSeverity.warning,
-        ),
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        AppTheme.snackBar(
-          context,
-          l10n.cbeExcelImportFailed(ApiErrorText.of(l10n, e)),
-          severity: AppSeverity.danger,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isImportingCbeExcel = false);
-      }
-    }
+  Future<void> _importCbeExcel(BuildContext context) {
+    if (_isSyncingCbe || _isImportingCbeExcel) return Future.value();
+    return CbeSyncActions.runExcelImport(
+      context: context,
+      ref: ref,
+      setLoading: (loading) {
+        if (mounted) setState(() => _isImportingCbeExcel = loading);
+      },
+    );
   }
 
   Future<void> _syncOfficialCustomsExchangeRates(BuildContext context) async {
@@ -246,6 +143,7 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
     final canDelete = perms?.can('master_data.delete') ?? false;
     final density = ref.watch(displayDensityProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isCbeBusy = _isSyncingCbe || _isImportingCbeExcel;
 
     return Scaffold(
       backgroundColor: isDark ? AppTheme.darkScaffoldBackground : AppTheme.cloudWhite,
@@ -284,7 +182,7 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
                       icon: Icons.account_balance,
                       tooltip: l10n.cbeRateSellBasisNote,
                       isLoading: _isSyncingCbe,
-                      onPressed: _isSyncingCbe ? null : () => _syncCbeExchangeRates(context),
+                      onPressed: isCbeBusy ? null : () => _syncCbeExchangeRates(context),
                     ),
                     AppButton(
                       label: l10n.importCbeExcelBtn,
@@ -293,7 +191,7 @@ class _CurrenciesScreenState extends ConsumerState<CurrenciesScreen> {
                       icon: Icons.upload_file,
                       tooltip: l10n.cbeRateSellBasisNote,
                       isLoading: _isImportingCbeExcel,
-                      onPressed: _isImportingCbeExcel ? null : () => _importCbeExcel(context),
+                      onPressed: isCbeBusy ? null : () => _importCbeExcel(context),
                     ),
                     AppButton(
                       label: l10n.updateExchangeRatesBtn,

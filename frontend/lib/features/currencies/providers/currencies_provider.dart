@@ -340,9 +340,6 @@ class CbeRateSyncService {
         'confirm_overwrite_manual': confirmOverwriteManual,
       },
     );
-    if (!dryRun) {
-      await _ref.read(currenciesProvider.notifier).fetchCurrencies();
-    }
     return CbeSyncResult.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 
@@ -366,9 +363,6 @@ class CbeRateSyncService {
       },
       data: formData,
     );
-    if (!dryRun) {
-      await _ref.read(currenciesProvider.notifier).fetchCurrencies();
-    }
     return CbeSyncResult.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 }
