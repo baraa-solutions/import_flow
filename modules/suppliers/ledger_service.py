@@ -13,9 +13,10 @@ sources of truth, so nothing is entered twice:
 * DEBIT  ``PAYMENT_SETTLED`` any other paid payment request, and an LC / CAD instrument settled by the bank
   (status SETTLED) for the part of the file payable not already covered by paid requests (no double debit).
 * CREDIT ``PAYMENT_SETTLED`` (``source_key = REF:{refund_id}``) an actually received cash/bank ``SupplierRefund``
-  (status ``RECEIVED`` / ``CLOSED``, ``settlement_type`` ``REFUND`` or ``NULL``, ``received_amount > 0``). Reduces
-  an overpaid/negative balance back toward 0 without inflating ``billed_fx``. Non-cash D02 settlements
-  (``CREDIT_NOTE``, ``CARRY_FORWARD``) are excluded to avoid double-counting.
+  (status ``RECEIVED`` with ``settlement_type = 'REFUND'``, or legacy ``CLOSED`` with ``settlement_type`` ``'REFUND'``
+  or ``NULL``, and finite ``received_amount > 0``). Reduces an overpaid/negative balance back toward 0 without
+  inflating ``billed_fx`` or ``open_payable_fx``. Non-cash D02 settlements (``CREDIT_NOTE``, ``CARRY_FORWARD``) and
+  unclassified ``RECEIVED`` rows (``settlement_type = NULL``) are excluded to avoid double-counting or premature posting.
 * MEMO   ``LC_COMMITTED`` / ``CAD_ACCEPTED`` the bank commitment of an issued LC / accepted CAD. Memo entries are
   shown on the statement but never change the balance (the liability is the invoice; the commitment is how it
   will be paid).
@@ -46,6 +47,7 @@ ADMIN creates the PO through the normal create with ``credit_limit_override_reas
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -254,7 +256,8 @@ def aging_bucket(days_past_due: int) -> str:
 
 
 def _invoice_sort_key(d: LedgerDraft) -> tuple:
-    return (d.due_date or d.entry_date, d.entry_date, d.source_key)
+    # Prioritize billed invoices before non-invoice credit refunds so refunds absorb overpayment remainders.
+    return (0 if d.entry_type == INVOICE_BILLED else 1, d.due_date or d.entry_date, d.entry_date, d.source_key)
 
 
 def allocate_payments(drafts: Sequence[LedgerDraft]) -> None:
@@ -333,9 +336,9 @@ def summarize_balances(
         if d.direction == CREDIT:
             if d.entry_type == INVOICE_BILLED:
                 b.billed_fx = _r(b.billed_fx + d.amount_fx)
-            else:  # received cash refund reduces net paid without inflating billed invoices
+                b.open_payable_fx = _r(b.open_payable_fx + d.open_amount_fx)
+            else:  # received cash refund reduces net paid without inflating billed invoices or open payable
                 b.paid_fx = _r(b.paid_fx - d.amount_fx)
-            b.open_payable_fx = _r(b.open_payable_fx + d.open_amount_fx)
             b.book_balance_egp = _r(b.book_balance_egp + d.amount_egp)
         elif d.direction == DEBIT:
             b.paid_fx = _r(b.paid_fx + d.amount_fx)
@@ -686,8 +689,11 @@ def _refund_drafts(
     fx,
     warnings: List[dict],
 ) -> List[LedgerDraft]:
-    """Cash/bank supplier refunds actually received (status RECEIVED/CLOSED, settlement_type REFUND or NULL,
-    received_amount > 0). Non-cash D02 settlements are excluded to prevent double-counting:
+    """Cash/bank supplier refunds actually received (status RECEIVED with settlement_type='REFUND', or legacy
+    CLOSED with settlement_type in ('REFUND', NULL), and finite received_amount > 0).
+    Under D02/FIX-05, RECEIVED with settlement_type=NULL is still open and may later close as CREDIT_NOTE or
+    CARRY_FORWARD, so it is excluded until classified. Non-cash D02 settlements are excluded to prevent
+    double-counting:
     - CREDIT_NOTE adjusts the invoice side (supplier_invoices.invoice_role == 'CREDIT_NOTE').
     - CARRY_FORWARD preserves the buyer's advance credit on the supplier account for the target import file.
 
@@ -718,15 +724,21 @@ def _refund_drafts(
     payments_by_id = {p.payment_id: p for p in payments if p.payment_id is not None}
     drafts: List[LedgerDraft] = []
     for ref in rows:
-        if (ref.status or "").strip().upper() not in _REFUND_INCLUDED_STATUSES:
-            continue
-        if (ref.settlement_type or "").strip().upper() not in _REFUND_CASH_SETTLEMENT_TYPES:
+        status = (ref.status or "").strip().upper()
+        stype = (ref.settlement_type or "").strip().upper()
+        if status == "RECEIVED":
+            if stype != "REFUND":
+                continue
+        elif status == "CLOSED":
+            if stype not in _REFUND_CASH_SETTLEMENT_TYPES:
+                continue
+        else:
             continue
         raw_received = ref.received_amount
         if raw_received is None:
             continue
         received = float(raw_received)
-        if received <= 0.0:
+        if not math.isfinite(received) or received <= 0.0:
             continue
         amount = _r(received)
         if amount <= MONEY_EPS:

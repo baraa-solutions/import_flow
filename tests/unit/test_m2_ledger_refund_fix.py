@@ -298,7 +298,8 @@ def test_partial_refund_uses_received_amount_not_expected_amount(db):
     assert_parity(bal.unapplied_fx, 600.0, "unapplied overpayment")
 
 
-def test_direct_received_refund_without_settlement_type_is_included(db):
+def test_received_refund_without_settlement_type_is_excluded_until_d02_classified(db):
+    """H-1: Under D02/FIX-05, RECEIVED with settlement_type=None is still open and could close as CREDIT_NOTE or CARRY_FORWARD."""
     s = _supplier(db, code="SUP-REF-NONE")
     imp = _file(db, s, code="IMP-REF-NONE", inv_amount=10000.0)
     pay = _payment(db, s, imp, amount=10500.0)
@@ -306,7 +307,24 @@ def test_direct_received_refund_without_settlement_type_is_included(db):
 
     drafts, _ = ls.collect_ledger_drafts(db, s)
     bal = ls.summarize_balances(drafts, {"USD": 50.0})["USD"]
-    assert_parity(bal.balance_fx, 0.0, "direct receipt refund with settlement_type=None")
+    assert_parity(bal.balance_fx, -500.0, "RECEIVED with settlement_type=None must NOT post prematurely")
+
+
+def test_legacy_closed_refund_without_settlement_type_is_included(db):
+    """H-1: Pre-D02 legacy CLOSED rows with settlement_type=None and positive received_amount are included."""
+    s = _supplier(db, code="SUP-REF-LEGCLS")
+    imp = _file(db, s, code="IMP-REF-LEGCLS", inv_amount=10000.0)
+    pay = _payment(db, s, imp, amount=10500.0)
+    _refund(
+        db, s, imp, pay,
+        amount=500.0, received_amount=500.0,
+        status="CLOSED", settlement_type=None,
+        received_date=date(2026, 2, 10), closed_date=date(2026, 2, 12),
+    )
+
+    drafts, _ = ls.collect_ledger_drafts(db, s)
+    bal = ls.summarize_balances(drafts, {"USD": 50.0})["USD"]
+    assert_parity(bal.balance_fx, 0.0, "legacy CLOSED refund with settlement_type=None")
 
 
 @pytest.mark.parametrize("status", ["DUE", "REQUESTED", "PENDING", "CANCELLED"])
@@ -333,16 +351,174 @@ def test_non_cash_settlement_types_excluded(db, stype):
     assert_parity(bal.balance_fx, -500.0, f"settlement_type={stype} must be excluded")
 
 
-def test_unknown_settlement_type_fails_closed_even_without_db_check(db):
-    s = _supplier(db, code="SUP-TY-UNK")
-    imp = _file(db, s, code="IMP-TY-UNK", inv_amount=10000.0)
-    pay = _payment(db, s, imp, amount=10500.0)
-    _refund(db, s, imp, pay, amount=500.0, received_amount=500.0, status="CLOSED", settlement_type="REFUND")
-    assert "OTHER_UNKNOWN" not in ls._REFUND_CASH_SETTLEMENT_TYPES
-    assert "" in ls._REFUND_CASH_SETTLEMENT_TYPES
-    assert "REFUND" in ls._REFUND_CASH_SETTLEMENT_TYPES
-    drafts, _ = ls.collect_ledger_drafts(db, s)
-    assert_parity(ls.summarize_balances(drafts, {"USD": 50.0})["USD"].balance_fx, 0.0, "valid REFUND included")
+def test_unknown_settlement_type_fails_closed_even_without_db_check():
+    """L-3: Exercise _refund_drafts directly with a stub row carrying settlement_type='OTHER_UNKNOWN'."""
+    from types import SimpleNamespace
+
+    class _FakeQuery:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def filter(self, *args, **kwargs):
+            return self
+
+        def order_by(self, *args, **kwargs):
+            return self
+
+        def all(self):
+            return self._rows
+
+    class _FakeDb:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def query(self, *args, **kwargs):
+            return _FakeQuery(self._rows)
+
+    class _FakeFx:
+        def rate_or_none(self, ccy, day):
+            return 50.0
+
+    bad_row = SimpleNamespace(
+        refund_id=99,
+        refund_code="SRF-BAD-99",
+        import_file_id=1,
+        supplier_id=1,
+        payment_id=None,
+        swift_reference_no="FT/BAD/99",
+        amount=500.0,
+        received_amount=500.0,
+        currency="USD",
+        status="CLOSED",
+        settlement_type="OTHER_UNKNOWN",
+        received_date=date(2026, 2, 10),
+        closed_date=date(2026, 2, 11),
+        due_date=date(2026, 2, 6),
+        is_active=True,
+    )
+    warnings = []
+    drafts = ls._refund_drafts(_FakeDb([bad_row]), 1, {}, [], _FakeFx(), warnings)
+    assert drafts == []
+    assert warnings == []
+
+
+@pytest.mark.parametrize("bad_received", [float("inf"), float("-inf"), float("nan")])
+def test_non_finite_received_amount_rejected_in_refund_drafts(bad_received):
+    """L-1: math.isfinite() guard rejects inf / -inf / nan received_amount."""
+    from types import SimpleNamespace
+
+    class _FakeQuery:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def filter(self, *args, **kwargs):
+            return self
+
+        def order_by(self, *args, **kwargs):
+            return self
+
+        def all(self):
+            return self._rows
+
+    class _FakeDb:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def query(self, *args, **kwargs):
+            return _FakeQuery(self._rows)
+
+    class _FakeFx:
+        def rate_or_none(self, ccy, day):
+            return 50.0
+
+    row = SimpleNamespace(
+        refund_id=100,
+        refund_code="SRF-INF-100",
+        import_file_id=1,
+        supplier_id=1,
+        payment_id=None,
+        swift_reference_no="FT/INF/100",
+        amount=500.0,
+        received_amount=bad_received,
+        currency="USD",
+        status="RECEIVED",
+        settlement_type="REFUND",
+        received_date=date(2026, 2, 10),
+        closed_date=None,
+        due_date=date(2026, 2, 6),
+        is_active=True,
+    )
+    warnings = []
+    drafts = ls._refund_drafts(_FakeDb([row]), 1, {}, [], _FakeFx(), warnings)
+    assert drafts == []
+    assert warnings == []
+
+
+def test_fifo_prioritizes_invoices_over_refunds_and_open_payable_matches_aging(db):
+    """M-1: INVOICE_BILLED allocates before REF in FIFO, and open_payable_fx == aging.total_open_fx."""
+    # Case 5 (pure FIFO with unlinked payment): earlier-dated REF must NOT displace later-dated INV.
+    inv = ls.LedgerDraft(
+        source_key="INV:1:USD:A",
+        entry_type=ls.INVOICE_BILLED,
+        direction=ls.CREDIT,
+        currency="USD",
+        amount_fx=1000.0,
+        amount_egp=50000.0,
+        entry_date=date(2026, 3, 1),
+        due_date=date(2026, 3, 1),
+        import_file_id=1,
+    )
+    ref_draft = ls.LedgerDraft(
+        source_key="REF:1",
+        entry_type=ls.PAYMENT_SETTLED,
+        direction=ls.CREDIT,
+        currency="USD",
+        amount_fx=500.0,
+        amount_egp=25000.0,
+        entry_date=date(2026, 1, 1),
+        due_date=date(2026, 1, 1),
+        import_file_id=2,
+    )
+    unlinked_pay = ls.LedgerDraft(
+        source_key="PAY:99",
+        entry_type=ls.PAYMENT_SETTLED,
+        direction=ls.DEBIT,
+        currency="USD",
+        amount_fx=1000.0,
+        amount_egp=50000.0,
+        entry_date=date(2026, 3, 5),
+        import_file_id=None,
+    )
+    ls.allocate_payments([inv, ref_draft, unlinked_pay])
+    assert (inv.open_amount_fx, inv.status) == (0.0, ls.STATUS_SETTLED)
+    assert (ref_draft.open_amount_fx, ref_draft.status) == (500.0, ls.STATUS_OPEN)
+    bal_c5 = ls.summarize_balances([inv, ref_draft, unlinked_pay], {"USD": 50.0})["USD"]
+    aging_c5 = ls.build_aging([inv, ref_draft, unlinked_pay], date(2026, 6, 1), {"USD": 50.0})
+    assert_parity(bal_c5.open_payable_fx, 0.0, "Case 5 open_payable_fx excludes unmatched REF")
+    assert aging_c5 == {}
+
+    # Case 6 (multi-file): File 1 overpaid + refunded settles cleanly; File 2 invoice stays open.
+    s6 = _supplier(db, code="SUP-REF-M1-6")
+    imp1 = _file(db, s6, code="IMP-M1-1", inv_amount=10000.0, inv_date=date(2026, 2, 1))
+    pay1 = _payment(db, s6, imp1, amount=10500.0, day=date(2026, 2, 5))
+    _refund(db, s6, imp1, pay1, amount=500.0, received_amount=500.0, received_date=date(2026, 2, 6))
+    _file(db, s6, code="IMP-M1-2", inv_amount=3000.0, inv_date=date(2026, 2, 10))
+    drafts6, _ = ls.collect_ledger_drafts(db, s6)
+    bal6 = ls.summarize_balances(drafts6, {"USD": 50.0})["USD"]
+    aging6 = ls.build_aging(drafts6, date(2026, 6, 1), {"USD": 50.0})["USD"]
+    assert_parity(bal6.balance_fx, 3000.0, "Case 6 balance_fx")
+    assert_parity(bal6.open_payable_fx, aging6.total_open_fx, "Case 6 open_payable_fx == aging.total_open_fx")
+    assert_parity(bal6.open_payable_fx, 3000.0, "Case 6 open_payable_fx")
+
+    # Case 9 (standalone unmatched refund): open_payable_fx == aging.total_open_fx == 0.0.
+    s9 = _supplier(db, code="SUP-REF-M1-9")
+    imp9 = _file(db, s9, code="IMP-M1-9", inv_amount=None)
+    _refund(db, s9, imp9, pay=None, amount=300.0, received_amount=300.0, received_date=date(2026, 2, 1))
+    drafts9, _ = ls.collect_ledger_drafts(db, s9)
+    bal9 = ls.summarize_balances(drafts9, {"USD": 50.0})["USD"]
+    aging9 = ls.build_aging(drafts9, date(2026, 6, 1), {"USD": 50.0})
+    assert_parity(bal9.open_payable_fx, 0.0, "Case 9 standalone refund open_payable_fx == 0.0")
+    assert aging9 == {}
 
 
 @pytest.mark.parametrize("received_amount", [None, 0.0, -50.0])
