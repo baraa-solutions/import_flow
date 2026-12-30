@@ -106,18 +106,23 @@ abstract final class AppFormat {
     int minDecimals = 4,
     int maxDecimals = 8,
   }) {
+    assert(
+      minDecimals >= 0 && maxDecimals >= minDecimals,
+      'minDecimals must be >= 0 and maxDecimals >= minDecimals',
+    );
     if (value == null || !value.isFinite) return '';
-    final String minFixed = value.toStringAsFixed(minDecimals);
-    if (double.tryParse(minFixed) == value) return minFixed;
-    final String maxFixed = value.toStringAsFixed(maxDecimals);
+    final double normalized = value == 0 ? 0.0 : value;
+    final String minFixed = normalized.toStringAsFixed(minDecimals);
+    if (double.tryParse(minFixed) == normalized) return minFixed;
+    final String maxFixed = normalized.toStringAsFixed(maxDecimals);
     final String trimmed =
         maxFixed.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
     if (trimmed.contains('.')) {
       final int fracLen = trimmed.length - trimmed.indexOf('.') - 1;
       if (fracLen < minDecimals) return minFixed;
     }
-    if (double.tryParse(trimmed) == value) return trimmed;
-    return value.toString();
+    if (double.tryParse(trimmed) == normalized) return trimmed;
+    return normalized.toString();
   }
 
   /// Parses `DateTime` / ISO string input; `null` when it is not a date.

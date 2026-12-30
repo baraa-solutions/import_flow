@@ -807,18 +807,18 @@ class LogisticsInvoicesService:
         if invoice.partner_type != "clearance":
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Can only settle advance against clearance invoices.")
 
-        settle_amt = min(
+        settle_amt = q_money(min(
             to_decimal(payload.settled_amount_egp),
             to_decimal(advance.remaining_amount_egp),
             to_decimal(invoice.remaining_amount_egp),
-        )
+        ))
         if settle_amt <= ZERO:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No remaining amount to settle.")
 
         settlement = ClearanceAdvanceSettlement(
             advance_id=advance.advance_id,
             invoice_id=invoice.invoice_id,
-            settled_amount_egp=q_money(settle_amt),
+            settled_amount_egp=settle_amt,
             settlement_date=datetime.now(timezone.utc),
             notes=payload.notes,
         )
@@ -854,8 +854,11 @@ class LogisticsInvoicesService:
         self.validator.validate_knockoff_constraints(payload.amount_egp, payload.knockoffs)
 
         code = self.repo.get_next_voucher_code()
-        amount_egp_dec = to_decimal(payload.amount_egp)
-        allocated = sum((to_decimal(k.knocked_amount_egp) for k in payload.knockoffs), ZERO)
+        amount_egp_dec = q_money(to_decimal(payload.amount_egp))
+        quantized_knockoffs = [
+            (k, q_money(to_decimal(k.knocked_amount_egp))) for k in payload.knockoffs
+        ]
+        allocated = sum((amt for _, amt in quantized_knockoffs), ZERO)
 
         voucher = LogisticsPaymentVoucher(
             voucher_code=code,
@@ -877,11 +880,10 @@ class LogisticsInvoicesService:
             created_by=user_name,
         )
 
-        for k in payload.knockoffs:
-            knocked_dec = to_decimal(k.knocked_amount_egp)
+        for k, knocked_dec in quantized_knockoffs:
             knockoff = InvoiceKnockoff(
                 invoice_id=k.invoice_id,
-                knocked_amount_egp=q_money(knocked_dec),
+                knocked_amount_egp=knocked_dec,
                 knock_date=payload.payment_date,
                 notes=k.notes,
             )

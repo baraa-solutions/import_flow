@@ -262,27 +262,21 @@ class _CbeSyncPreviewDialogState extends State<CbeSyncPreviewDialog> {
                       ),
                     ),
                     if (_preview.effectiveDate.isNotEmpty)
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          '• ${l10n.cbePreviewEffectiveDateLabel(_preview.effectiveDate)}',
-                          style: TextStyle(
-                            color: AppTheme.white.withValues(alpha: 0.9),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      Text(
+                        '• ${l10n.cbePreviewEffectiveDateLabel('\u2066${_preview.effectiveDate}\u2069')}',
+                        style: TextStyle(
+                          color: AppTheme.white.withValues(alpha: 0.9),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     if (widget.filename != null &&
                         widget.filename!.trim().isNotEmpty)
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          '• ${widget.filename!}',
-                          style: TextStyle(
-                            color: AppTheme.white.withValues(alpha: 0.85),
-                            fontSize: 12,
-                          ),
+                      Text(
+                        '• \u2066${widget.filename!}\u2069',
+                        style: TextStyle(
+                          color: AppTheme.white.withValues(alpha: 0.85),
+                          fontSize: 12,
                         ),
                       ),
                   ],

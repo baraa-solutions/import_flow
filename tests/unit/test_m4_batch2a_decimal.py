@@ -631,6 +631,7 @@ def _seed_11_tables_via_sqlite(db_path: Path) -> None:
     engine.dispose()
 
     # Convert the 11 tables back to FLOAT (with AUTOINCREMENT + trigger) and stamp OLD_REV
+    import re
     con = sqlite3.connect(db_path)
     con.execute("PRAGMA foreign_keys=OFF")
     for table_name in EXPECTED_TARGET_COLUMNS:
@@ -644,6 +645,21 @@ def _seed_11_tables_via_sqlite(db_path: Path) -> None:
             (table_name,),
         ).fetchall()
         float_sql = orig_sql.replace("NUMERIC(20, 6)", "FLOAT").replace("NUMERIC(20, 8)", "FLOAT")
+        if table_name == "logistics_service_invoices":
+            float_sql, pk_col_replaced = re.subn(
+                r"\binvoice_id\s+INTEGER\s+NOT\s+NULL\s*,",
+                "invoice_id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,",
+                float_sql,
+                count=1,
+            )
+            assert pk_col_replaced == 1, float_sql
+            float_sql, pk_constraint_removed = re.subn(
+                r"\s*CONSTRAINT\s+pk_logistics_service_invoices\s+PRIMARY\s+KEY\s*\(\s*invoice_id\s*\)\s*,",
+                "",
+                float_sql,
+                count=1,
+            )
+            assert pk_constraint_removed == 1, float_sql
         con.execute(f'DROP TABLE "{table_name}"')
         con.execute(float_sql)
         if rows:
@@ -652,6 +668,12 @@ def _seed_11_tables_via_sqlite(db_path: Path) -> None:
             con.executemany(f'INSERT INTO "{table_name}" ({quoted}) VALUES ({placeholders})', rows)
         for (idx_sql,) in objs:
             con.execute(idx_sql)
+
+    # Seed sqlite_sequence with seq > max rowid (max invoice_id is 2) to prove preservation.
+    cur = con.execute(
+        "UPDATE sqlite_sequence SET seq = 42 WHERE name = 'logistics_service_invoices'"
+    )
+    assert cur.rowcount == 1
 
     con.execute(
         "CREATE TRIGGER trg_lsi_test_preserve AFTER INSERT ON logistics_service_invoices "
@@ -691,7 +713,15 @@ def _snapshot_metrics(db_path: Path):
             )
             for t in EXPECTED_TARGET_COLUMNS
         }
-        return counts, lsi_totals, triggers, indexes
+        has_seq = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'"
+        ).fetchone()
+        sequences = (
+            dict(con.execute("SELECT name, seq FROM sqlite_sequence ORDER BY name").fetchall())
+            if has_seq
+            else {}
+        )
+        return counts, lsi_totals, triggers, indexes, sequences
     finally:
         con.close()
 
@@ -699,9 +729,10 @@ def _snapshot_metrics(db_path: Path):
 def test_alembic_roundtrip_upgrade_idempotent_downgrade_upgrade(tmp_path):
     db_path = tmp_path / "m4_batch2a_roundtrip.db"
     _seed_11_tables_via_sqlite(db_path)
-    counts_0, totals_0, triggers_0, indexes_0 = _snapshot_metrics(db_path)
+    counts_0, totals_0, triggers_0, indexes_0, seq_0 = _snapshot_metrics(db_path)
     assert all(c >= 1 for c in counts_0.values())
     assert "trg_lsi_test_preserve" in triggers_0
+    assert seq_0.get("logistics_service_invoices") == 42
 
     cfg = _alembic_cfg(db_path)
     prev_env = os.environ.get("DATABASE_PATH")
@@ -714,7 +745,7 @@ def test_alembic_roundtrip_upgrade_idempotent_downgrade_upgrade(tmp_path):
             command.upgrade(cfg, NEW_REV)
         eng.dispose()
 
-        # Verify types, counts, totals, triggers, indexes, integrity, fk_check
+        # Verify types, counts, totals, triggers, indexes, sqlite_sequence, integrity, fk_check
         eng = create_engine(f"sqlite:///{db_path.as_posix()}")
         insp = inspect(eng)
         for table_name, cols in EXPECTED_TARGET_COLUMNS.items():
@@ -730,11 +761,13 @@ def test_alembic_roundtrip_upgrade_idempotent_downgrade_upgrade(tmp_path):
             assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == NEW_REV
         eng.dispose()
 
-        counts_1, totals_1, triggers_1, indexes_1 = _snapshot_metrics(db_path)
+        counts_1, totals_1, triggers_1, indexes_1, seq_1 = _snapshot_metrics(db_path)
         assert counts_1 == counts_0
         assert totals_1 == totals_0
         assert triggers_1 == triggers_0
         assert indexes_1 == indexes_0
+        assert seq_1 == seq_0
+        assert seq_1["logistics_service_invoices"] == 42
 
         # 2. Idempotent re-run of upgrade() logic (direct call on already-migrated schema)
         import importlib.util
@@ -781,11 +814,13 @@ def test_alembic_roundtrip_upgrade_idempotent_downgrade_upgrade(tmp_path):
             command.upgrade(cfg, NEW_REV)
         eng.dispose()
 
-        counts_2, totals_2, triggers_2, indexes_2 = _snapshot_metrics(db_path)
+        counts_2, totals_2, triggers_2, indexes_2, seq_2 = _snapshot_metrics(db_path)
         assert counts_2 == counts_0
         assert totals_2 == totals_0
         assert triggers_2 == triggers_0
         assert indexes_2 == indexes_0
+        assert seq_2 == seq_0
+        assert seq_2["logistics_service_invoices"] == 42
     finally:
         if prev_env is None:
             os.environ.pop("DATABASE_PATH", None)

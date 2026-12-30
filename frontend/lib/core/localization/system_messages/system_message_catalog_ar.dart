@@ -3080,6 +3080,6 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'note': 'مهمة استكمال تلقائية لتجاوز السياسة D25 للإجراء {action_type}.',
   },
   'CBE_MANUAL_RATE_CONFLICT': {
-    'note': 'يوجد أسعار صرف مُدخلة يدوياً لنفس التاريخ للعملات: {manual_conflict_codes}. يرجى مراجعة المعاينة وتمرير confirm_overwrite_manual=true لتأكيد الاستبدال.',
+    'note': 'توجد أسعار صرف مُدخلة يدوياً لنفس التاريخ للعملات: {manual_conflict_codes}. يرجى مراجعة المعاينة وتأكيد الاستبدال صراحةً من نافذة المعاينة قبل الاعتماد.',
   },
 };

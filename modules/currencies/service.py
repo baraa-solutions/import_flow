@@ -757,7 +757,7 @@ class CurrencyService:
                     "code": "CBE_MANUAL_RATE_CONFLICT",
                     "message": (
                         f"يوجد أسعار صرف مُدخلة يدوياً لنفس التاريخ للعملات: {', '.join(manual_conflict_codes)}. "
-                        "يرجى مراجعة المعاينة وتمرير confirm_overwrite_manual=true لتأكيد الاستبدال."
+                        "يرجى مراجعة المعاينة وتأكيد الاستبدال صراحةً من نافذة المعاينة قبل الاعتماد."
                     ),
                     "manual_conflict_codes": manual_conflict_codes,
                     "conflicts": conflict_details,

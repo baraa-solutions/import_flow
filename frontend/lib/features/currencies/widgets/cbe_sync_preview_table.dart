@@ -178,16 +178,13 @@ class CbePreviewRatesTable extends StatelessWidget {
                     item.existingCreatedBy!.trim().isNotEmpty)
                   Padding(
                     padding: const EdgeInsetsDirectional.only(top: 2),
-                    child: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        l10n.cbePreviewExistingSourcePrefix(
-                          item.existingCreatedBy!,
-                        ),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: secondaryColor,
-                        ),
+                    child: Text(
+                      l10n.cbePreviewExistingSourcePrefix(
+                        '\u2066${item.existingCreatedBy!}\u2069',
+                      ),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: secondaryColor,
                       ),
                     ),
                   ),
