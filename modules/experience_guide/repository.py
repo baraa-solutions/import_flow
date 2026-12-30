@@ -601,8 +601,9 @@ class ExperienceGuideRepository:
                 if f.actual_landed_cost_variance_pct is not None:
                     cost_var_pct = float(f.actual_landed_cost_variance_pct)
                 elif f.estimated_cost and f.estimated_cost > 0 and f.actual_landed_cost_total_egp:
-                    diff = f.actual_landed_cost_total_egp - f.estimated_cost
-                    cost_var_pct = round((diff / f.estimated_cost) * 100, 1)
+                    est = float(f.estimated_cost)
+                    diff = float(f.actual_landed_cost_total_egp) - est
+                    cost_var_pct = round((diff / est) * 100, 1)
 
                 similar_list.append({
                     "import_file_id": f.import_file_id,

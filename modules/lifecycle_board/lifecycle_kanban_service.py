@@ -4,7 +4,9 @@ Handles shipment board queries, Kanban phase grouping, and KPI metric aggregatio
 """
 
 from datetime import date, datetime
+from decimal import Decimal
 import logging
+import math
 from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
 
@@ -295,8 +297,10 @@ def get_board_summary_service(db: Session) -> LifecycleBoardSummaryResponse:
         # KPI 3: Cost Variance: actual_landed_cost_variance_pct in import_files
         raw_variance = getattr(file_rec, "actual_landed_cost_variance_pct", None)
         cost_variance_pct: Optional[float] = None
-        if isinstance(raw_variance, (int, float)):
-            cost_variance_pct = round(float(raw_variance), 2)
+        if isinstance(raw_variance, (int, float, Decimal)) and not isinstance(raw_variance, bool):
+            fv = float(raw_variance)
+            if math.isfinite(fv):
+                cost_variance_pct = round(fv, 2)
 
         # KPI 4: Overdue Steps Count & Risk Level
         overdue_steps_count = 0

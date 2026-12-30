@@ -126,16 +126,16 @@ def get_landed_cost_summary_service(
         "invoices_count": len(invoices),
         "invoice_totals_by_currency": invoice_totals_by_currency,
         "customs_duty": {
-            "paid_amount_egp": import_file.customs_duty_paid_amount or 0.0,
+            "paid_amount_egp": float(import_file.customs_duty_paid_amount or 0.0),
             "receipt_no": import_file.customs_duty_receipt_no,
             "sadad_no": import_file.customs_duty_sadad_no,
             "payment_date": import_file.customs_duty_payment_date,
             "payment_status": import_file.customs_duty_payment_status or "PENDING",
         },
-        "clearance_expenses_egp": import_file.total_clearance_expenses_egp or 0.0,
+        "clearance_expenses_egp": float(import_file.total_clearance_expenses_egp or 0.0),
         "clearance_invoices_status": import_file.clearance_invoices_status,
         "inland_transport": {
-            "cost_egp": import_file.inland_transport_cost_egp or 0.0,
+            "cost_egp": float(import_file.inland_transport_cost_egp or 0.0),
             "status": import_file.inland_transport_status,
             "carrier_name": import_file.inland_carrier_name,
             "booking_no": import_file.inland_transport_booking_no,
@@ -144,11 +144,15 @@ def get_landed_cost_summary_service(
             "status": import_file.financial_settlement_status,
             "date": import_file.financial_settlement_date,
             "invoices_count": import_file.financial_settlement_invoices_count or 0,
-            "total_settled_egp": import_file.financial_settlement_total_egp or 0.0,
-            "actual_landed_cost_total_egp": import_file.actual_landed_cost_total_egp or 0.0,
-            "actual_landed_cost_markup_factor": import_file.actual_landed_cost_markup_factor,
-            "actual_landed_cost_variance_egp": import_file.actual_landed_cost_variance_egp or 0.0,
-            "actual_landed_cost_variance_pct": import_file.actual_landed_cost_variance_pct or 0.0,
+            "total_settled_egp": float(import_file.financial_settlement_total_egp or 0.0),
+            "actual_landed_cost_total_egp": float(import_file.actual_landed_cost_total_egp or 0.0),
+            "actual_landed_cost_markup_factor": (
+                float(import_file.actual_landed_cost_markup_factor)
+                if import_file.actual_landed_cost_markup_factor is not None
+                else None
+            ),
+            "actual_landed_cost_variance_egp": float(import_file.actual_landed_cost_variance_egp or 0.0),
+            "actual_landed_cost_variance_pct": float(import_file.actual_landed_cost_variance_pct or 0.0),
         },
     }
 

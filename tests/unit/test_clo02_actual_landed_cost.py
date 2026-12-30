@@ -1,4 +1,5 @@
 import pytest
+from decimal import Decimal
 from datetime import date, datetime, timezone
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -380,8 +381,8 @@ class TestCLO02ActualLandedCost:
         # Verify ImportFile updated
         db_session.refresh(imp)
         assert imp.financial_settlement_status == "COST_ALLOCATED"
-        assert imp.actual_landed_cost_total_egp == app_res.actual_landed_cost_total_egp
-        assert imp.actual_landed_cost_markup_factor == app_res.actual_landed_cost_markup_factor
+        assert imp.actual_landed_cost_total_egp == Decimal(str(app_res.actual_landed_cost_total_egp))
+        assert imp.actual_landed_cost_markup_factor == Decimal(str(app_res.actual_landed_cost_markup_factor))
         assert imp.actual_landed_cost_calculated_at is not None
         assert imp.progress_percent >= 99.0
         assert "CLO-03" in imp.next_action
