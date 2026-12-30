@@ -399,6 +399,10 @@ def update_import_file(db: Session, import_file_id: int, update_data: dict) -> O
                 eff_parent_id,
                 acid_override=eff_acid,
             )
+    elif db_obj.is_active:
+        from modules.import_files.validators import validate_soft_delete_acid_integrity
+
+        validate_soft_delete_acid_integrity(db, db_obj)
 
     for key, value in update_data.items():
         if hasattr(db_obj, key):
@@ -414,6 +418,10 @@ def soft_delete_import_file(db: Session, import_file_id: int) -> bool:
     db_obj = get_import_file_by_id(db, import_file_id)
     if not db_obj:
         return False
+
+    from modules.import_files.validators import validate_soft_delete_acid_integrity
+
+    validate_soft_delete_acid_integrity(db, db_obj)
 
     db_obj.is_active = False
     db_obj.updated_at = datetime.now(timezone.utc)

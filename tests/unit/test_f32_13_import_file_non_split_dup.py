@@ -530,3 +530,25 @@ def test_soft_deleted_ignored_and_restore_conflict_blocked(db_session):
     with pytest.raises(HTTPException) as exc_bridge:
         _create_file(db_session, "F-SD-R", acid=OTHER_ASCII_ACID, parent_id=bridge.import_file_id)
     _assert_doc_acid_conflict(exc_bridge.value, expected_masked="1234***6789")
+
+
+def test_soft_delete_bridge_node_separating_shared_acid_rejected(db_session):
+    # A (ACID) <- B (None) <- C (ACID): soft-deleting B would orphan A and C across disconnected components
+    a = _create_file(db_session, "F-SDB-A", acid=ASCII_ACID)
+    b = _create_file(db_session, "F-SDB-B", acid=None, parent_id=a.import_file_id)
+    c = _create_file(db_session, "F-SDB-C", acid=ARABIC_INDIC_ACID, parent_id=b.import_file_id)
+
+    with pytest.raises(HTTPException) as exc:
+        if_repo.soft_delete_import_file(db_session, b.import_file_id)
+    _assert_doc_acid_conflict(exc.value)
+
+    db_session.refresh(b)
+    assert b.is_active is True
+
+    # Soft-deleting leaf C first removes the conflict, after which soft-deleting B is allowed
+    assert if_repo.soft_delete_import_file(db_session, c.import_file_id) is True
+    assert if_repo.soft_delete_import_file(db_session, b.import_file_id) is True
+    db_session.refresh(b)
+    db_session.refresh(c)
+    assert b.is_active is False
+    assert c.is_active is False

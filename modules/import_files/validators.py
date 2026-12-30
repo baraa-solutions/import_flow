@@ -606,6 +606,7 @@ def collect_split_group_files(
     *,
     parent_overrides: Optional[Dict[int, Optional[int]]] = None,
     virtual_active_ids: Optional[Set[int]] = None,
+    virtual_inactive_ids: Optional[Set[int]] = None,
 ) -> List[Any]:
     """
     Cycle-safe BFS returning the full connected component of active ImportFile rows
@@ -615,6 +616,8 @@ def collect_split_group_files(
       pre-commit checks evaluate the graph AFTER a proposed reparent without mutating rows.
     - ``virtual_active_ids`` allows treating a specific row (e.g. a file being restored) as
       active during traversal.
+    - ``virtual_inactive_ids`` allows treating a specific row (e.g. a file being soft-deleted)
+      as inactive during traversal.
     """
     if not seed_file_id:
         return []
@@ -623,13 +626,14 @@ def collect_split_group_files(
 
     overrides = parent_overrides or {}
     v_active = virtual_active_ids or set()
+    v_inactive = virtual_inactive_ids or set()
     visited_ids: Set[int] = set()
     queue: List[int] = [int(seed_file_id)]
     result: List[Any] = []
 
     while queue:
         current_id = queue.pop(0)
-        if current_id in visited_ids:
+        if current_id in visited_ids or current_id in v_inactive:
             continue
         visited_ids.add(current_id)
 
@@ -755,6 +759,32 @@ def validate_no_duplicate_import_file_acid(
             _raise_doc_acid_conflict(clean_acid, conflict_code)
 
 
+def _check_component_acid_connectivity(
+    db: Session,
+    by_acid: Dict[str, List[Any]],
+    *,
+    parent_overrides: Optional[Dict[int, Optional[int]]] = None,
+    virtual_inactive_ids: Optional[Set[int]] = None,
+) -> None:
+    for clean_acid, members in by_acid.items():
+        if len(members) <= 1:
+            continue
+        anchor = members[0]
+        reachable_ids = {
+            int(f.import_file_id)
+            for f in collect_split_group_files(
+                db,
+                anchor.import_file_id,
+                parent_overrides=parent_overrides,
+                virtual_inactive_ids=virtual_inactive_ids,
+            )
+        }
+        for other in members[1:]:
+            if int(other.import_file_id) not in reachable_ids:
+                conflict_code = other.import_file_code or other.custom_file_number or f"IMP-{other.import_file_id}"
+                _raise_doc_acid_conflict(clean_acid, conflict_code)
+
+
 def validate_reparent_acid_integrity(
     db: Session,
     existing_file: Any,
@@ -790,18 +820,39 @@ def validate_reparent_acid_integrity(
             continue
         by_acid.setdefault(clean_acid, []).append(member)
 
-    overrides: Dict[int, Optional[int]] = {file_id: new_parent_import_file_id}
-    for clean_acid, members in by_acid.items():
-        if len(members) <= 1:
+    _check_component_acid_connectivity(
+        db,
+        by_acid,
+        parent_overrides={file_id: new_parent_import_file_id},
+    )
+
+
+def validate_soft_delete_acid_integrity(db: Session, existing_file: Any) -> None:
+    """
+    Prevents soft-deleting an intermediate bridge ImportFile (e.g. B in A <- B <- C)
+    when doing so would leave two remaining active ImportFiles sharing the same
+    normalized issued 19-digit ACID in disconnected components.
+    """
+    from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+
+    file_id = int(existing_file.import_file_id)
+    old_component = collect_split_group_files(db, file_id)
+    if len(old_component) <= 2:
+        return
+
+    by_acid: Dict[str, List[Any]] = {}
+    for member in old_component:
+        if int(member.import_file_id) == file_id:
             continue
-        anchor = members[0]
-        reachable_ids = {
-            int(f.import_file_id)
-            for f in collect_split_group_files(db, anchor.import_file_id, parent_overrides=overrides)
-        }
-        for other in members[1:]:
-            if int(other.import_file_id) not in reachable_ids:
-                conflict_code = other.import_file_code or other.custom_file_number or f"IMP-{other.import_file_id}"
-                _raise_doc_acid_conflict(clean_acid, conflict_code)
+        clean_acid = normalize_acid_value(member.acid_number)
+        if not is_valid_issued_acid(clean_acid):
+            continue
+        by_acid.setdefault(clean_acid, []).append(member)
+
+    _check_component_acid_connectivity(
+        db,
+        by_acid,
+        virtual_inactive_ids={file_id},
+    )
 
 
