@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_format.dart';
 import 'package:frontend/core/widgets/widgets.dart';
 import '../models/financial_approval_model.dart';
 import '../../experience_guide/models/guide_entry_model.dart';
@@ -173,7 +174,7 @@ class _SupplierAdvancePaymentDialogState
         _swiftController.text = data.swiftCode;
         _ibanController.text = data.iban;
         _exchangeRateController.text = (data.exchangeRate != null && data.exchangeRate! > 0)
-            ? data.exchangeRate!.toStringAsFixed(4)
+            ? AppFormat.rateInput(data.exchangeRate)
             : '';
 
         _calculateAndApplyAmount(_selectedPercentage);
@@ -214,7 +215,7 @@ class _SupplierAdvancePaymentDialogState
     if (_basePoAmount > 0 && amount > 0) {
       final calculatedPct = (amount / _basePoAmount) * 100.0;
       setState(() {
-        _selectedPercentage = double.parse(calculatedPct.toStringAsFixed(1));
+        _selectedPercentage = calculatedPct;
         _isCustomPercentage =
             !_standardPercentages.contains(_selectedPercentage);
       });

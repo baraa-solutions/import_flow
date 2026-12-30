@@ -396,7 +396,7 @@ class CustomsDeclaration46FormService {
     final bookings = ref.read(freightBookingProvider).valueOrNull ?? [];
     final linkedBooking = bookings.where((b) => b.importFileId == fileId).firstOrNull;
     final freightUsd = linkedBooking?.totalFreightCostUsd ?? 0.0;
-    final freightEgp = freightUsd > 0 ? double.parse((freightUsd * fxRate).toStringAsFixed(2)) : 0.0;
+    final freightEgp = freightUsd > 0 ? freightUsd * fxRate : 0.0;
 
     final resolvedCurrency = fobRes.currency.isNotEmpty
         ? fobRes.currency

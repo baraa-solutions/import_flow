@@ -43,9 +43,8 @@ class CustomsConsultationPdfService {
           }
         }
       }
-      nafezaBox34 = double.parse(nafezaBox34.toStringAsFixed(2));
       final diff36 = headerTotalEgp - nafezaBox34;
-      nafezaBox36 = diff36.abs() < 0.005 ? 0.0 : double.parse(diff36.toStringAsFixed(2));
+      nafezaBox36 = diff36.abs() < 0.005 ? 0.0 : diff36;
     }
 
     pdf.addPage(

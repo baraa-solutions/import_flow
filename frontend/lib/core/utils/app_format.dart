@@ -95,6 +95,31 @@ abstract final class AppFormat {
     return '${number(value, decimals: decimals, trimZeros: true)}%';
   }
 
+  /// Formats an FX rate for editable text inputs without truncating >4dp precision.
+  ///
+  /// Rates exact at [minDecimals] render with [minDecimals] trailing digits
+  /// (e.g. `49.5` -> `'49.5000'`); higher-precision rates (e.g. 6dp/8dp CBE rates
+  /// like `56.198624`) keep their exact fractional digits so submitting the form
+  /// never silently rounds the rate sent to the backend.
+  static String rateInput(
+    double? value, {
+    int minDecimals = 4,
+    int maxDecimals = 8,
+  }) {
+    if (value == null || !value.isFinite) return '';
+    final String minFixed = value.toStringAsFixed(minDecimals);
+    if (double.tryParse(minFixed) == value) return minFixed;
+    final String maxFixed = value.toStringAsFixed(maxDecimals);
+    final String trimmed =
+        maxFixed.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+    if (trimmed.contains('.')) {
+      final int fracLen = trimmed.length - trimmed.indexOf('.') - 1;
+      if (fracLen < minDecimals) return minFixed;
+    }
+    if (double.tryParse(trimmed) == value) return trimmed;
+    return value.toString();
+  }
+
   /// Parses `DateTime` / ISO string input; `null` when it is not a date.
   static DateTime? parseDate(Object? value) {
     if (value == null) return null;

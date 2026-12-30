@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/utils/app_format.dart';
 import 'declaration46_form_service.dart';
 
 class Declaration46FormControllers {
@@ -64,7 +65,7 @@ class Declaration46FormControllers {
 
     // Restore saved Column B revised draft when available; otherwise leave computed outputs blank.
     revisedFxRateCtrl.text =
-        (data.revisedExchangeRate ?? data.figures?.exchangeRate)?.toStringAsFixed(4) ?? '';
+        AppFormat.rateInput(data.revisedExchangeRate ?? data.figures?.exchangeRate);
     approvedFreightCtrl.text = data.revisedFreightEgp?.toStringAsFixed(2) ?? '0.00';
     actualInsuranceCtrl.text = data.revisedInsuranceEgp?.toStringAsFixed(2) ?? '0.00';
     dischargeExpensesCtrl.text = data.revisedUnloadingEgp?.toStringAsFixed(2) ?? '0.00';

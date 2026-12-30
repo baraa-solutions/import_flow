@@ -15,6 +15,49 @@ class AirShipmentFormDialog extends ConsumerStatefulWidget {
 
   const AirShipmentFormDialog({super.key, this.existing});
 
+  /// Builds the air-freight create/update API payload without early client rounding.
+  ///
+  /// Full-precision numeric values are preserved so the backend owns final rounding.
+  static Map<String, dynamic> buildPayload({
+    required int importFileId,
+    required String masterAwb,
+    required String houseAwb,
+    required String airlineName,
+    required String flightNumber,
+    required String originAirport,
+    required String destinationAirport,
+    required double actualWeightKg,
+    required double chargeableWeightKg,
+    required double ratePerKg,
+    required String currency,
+    required String status,
+    required String notes,
+  }) {
+    final trimmedMawb = masterAwb.trim();
+    final trimmedHawb = houseAwb.trim();
+    final trimmedAirline = airlineName.trim();
+    final trimmedFlight = flightNumber.trim();
+    final trimmedOrigin = originAirport.trim();
+    final trimmedDest = destinationAirport.trim();
+    final trimmedNotes = notes.trim();
+    return {
+      'import_file_id': importFileId,
+      'master_awb': trimmedMawb.isEmpty ? null : trimmedMawb,
+      'house_awb': trimmedHawb.isEmpty ? null : trimmedHawb,
+      'airline_name': trimmedAirline.isEmpty ? null : trimmedAirline,
+      'flight_number': trimmedFlight.isEmpty ? null : trimmedFlight,
+      'origin_airport': trimmedOrigin.isEmpty ? null : trimmedOrigin,
+      'destination_airport': trimmedDest.isEmpty ? null : trimmedDest,
+      'actual_weight_kg': actualWeightKg,
+      'chargeable_weight_kg': chargeableWeightKg,
+      'rate_per_kg': ratePerKg,
+      'freight_total_amount': chargeableWeightKg * ratePerKg,
+      'currency': currency,
+      'status': status,
+      'notes': trimmedNotes.isEmpty ? null : trimmedNotes,
+    };
+  }
+
   static Future<void> show(
     BuildContext context, {
     AirShipmentRecordModel? existing,
@@ -94,22 +137,21 @@ class _AirShipmentFormDialogState extends ConsumerState<AirShipmentFormDialog> {
     try {
       final chargeWt = double.tryParse(_chargeWtCtrl.text.trim()) ?? 0.0;
       final rate = double.tryParse(_ratePerKgCtrl.text.trim()) ?? 0.0;
-      final payload = {
-        'import_file_id': _importFileId,
-        'master_awb': _mawbCtrl.text.trim().isEmpty ? null : _mawbCtrl.text.trim(),
-        'house_awb': _hawbCtrl.text.trim().isEmpty ? null : _hawbCtrl.text.trim(),
-        'airline_name': _airlineCtrl.text.trim().isEmpty ? null : _airlineCtrl.text.trim(),
-        'flight_number': _flightCtrl.text.trim().isEmpty ? null : _flightCtrl.text.trim(),
-        'origin_airport': _originCtrl.text.trim().isEmpty ? null : _originCtrl.text.trim(),
-        'destination_airport': _destCtrl.text.trim().isEmpty ? null : _destCtrl.text.trim(),
-        'actual_weight_kg': double.tryParse(_actualWtCtrl.text.trim()) ?? 0.0,
-        'chargeable_weight_kg': chargeWt,
-        'rate_per_kg': rate,
-        'freight_total_amount': double.parse((chargeWt * rate).toStringAsFixed(2)),
-        'currency': _currency,
-        'status': _status,
-        'notes': _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
-      };
+      final payload = AirShipmentFormDialog.buildPayload(
+        importFileId: _importFileId!,
+        masterAwb: _mawbCtrl.text,
+        houseAwb: _hawbCtrl.text,
+        airlineName: _airlineCtrl.text,
+        flightNumber: _flightCtrl.text,
+        originAirport: _originCtrl.text,
+        destinationAirport: _destCtrl.text,
+        actualWeightKg: double.tryParse(_actualWtCtrl.text.trim()) ?? 0.0,
+        chargeableWeightKg: chargeWt,
+        ratePerKg: rate,
+        currency: _currency,
+        status: _status,
+        notes: _notesCtrl.text,
+      );
       final actions = ref.read(airFreightActionsProvider);
       if (widget.existing == null) {
         await actions.createRecord(payload);
