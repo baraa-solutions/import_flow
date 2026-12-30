@@ -3,12 +3,14 @@ SQLAlchemy Models for Import Files Master & Tracking (ملفات الشحنات 
 """
 
 from datetime import datetime, date, timezone
+from decimal import Decimal
 from typing import List, Optional
 from sqlalchemy import (
     Column,
     Integer,
     String,
     Float,
+    Numeric,
     Boolean,
     DateTime,
     Date,
@@ -104,31 +106,31 @@ class ImportFile(Base):
     # migration c4e8a2f6b1d9) so SQLite can DROP the columns on downgrade.
     fob_currency = Column(String(10), nullable=True)
     fob_foreign_amount = Column(
-        Float, CheckConstraint("fob_foreign_amount IS NULL OR fob_foreign_amount >= 0", name="fob_foreign_amount"),
+        Numeric(20, 6), CheckConstraint("fob_foreign_amount IS NULL OR fob_foreign_amount >= 0", name="fob_foreign_amount"),
         nullable=True,
     )
     fob_exchange_rate = Column(
-        Float, CheckConstraint("fob_exchange_rate IS NULL OR fob_exchange_rate > 0", name="fob_exchange_rate"),
+        Numeric(20, 8), CheckConstraint("fob_exchange_rate IS NULL OR fob_exchange_rate > 0", name="fob_exchange_rate"),
         nullable=True,
     )
     fob_total_egp = Column(
-        Float, CheckConstraint("fob_total_egp IS NULL OR fob_total_egp >= 0", name="fob_total_egp"), nullable=True,
+        Numeric(20, 6), CheckConstraint("fob_total_egp IS NULL OR fob_total_egp >= 0", name="fob_total_egp"), nullable=True,
     )
     financing_markup_amount = Column(
-        Float,
+        Numeric(20, 6),
         CheckConstraint("financing_markup_amount IS NULL OR financing_markup_amount >= 0", name="financing_markup_amount"),
         nullable=True,
     )
     financing_markup_egp = Column(
-        Float,
+        Numeric(20, 6),
         CheckConstraint("financing_markup_egp IS NULL OR financing_markup_egp >= 0", name="financing_markup_egp"),
         nullable=True,
     )
     fob_rate_source = Column(String(40), nullable=True)  # FX anchor: SWIFT_REMITTANCE, LC_MARGIN_COVER, ...
     fob_rate_date = Column(Date, nullable=True)
-    fob_customs_exchange_rate = Column(Float, nullable=True)  # customs rate on the Form 46 date
-    fob_customs_value_egp = Column(Float, nullable=True)  # customs FOB base (net FOB x customs rate)
-    fob_unrealized_fx_egp = Column(Float, nullable=True)  # Open Account mark-to-market (reported only)
+    fob_customs_exchange_rate = Column(Numeric(20, 8), nullable=True)  # customs rate on the Form 46 date
+    fob_customs_value_egp = Column(Numeric(20, 6), nullable=True)  # customs FOB base (net FOB x customs rate)
+    fob_unrealized_fx_egp = Column(Numeric(20, 6), nullable=True)  # Open Account mark-to-market (reported only)
     fob_valued_at = Column(DateTime, nullable=True)
     fob_valued_by = Column(String(100), nullable=True)
     priority = Column(String(20), nullable=False, default="High") # Low, Medium, High, Critical
@@ -205,7 +207,7 @@ class ImportFile(Base):
     delivery_order_date = Column(DateTime, nullable=True)
     delivery_order_expiry_date = Column(DateTime, nullable=True)
     delivery_order_status = Column(String(50), nullable=True) # PAID_AND_RECEIVED, PENDING, EXPIRED
-    customs_duty_paid_amount = Column(Float, default=0.0)
+    customs_duty_paid_amount = Column(Numeric(20, 6), default=Decimal("0"))
     customs_duty_receipt_no = Column(String(100), nullable=True)
     customs_duty_sadad_no = Column(String(100), nullable=True)
     customs_duty_payment_date = Column(DateTime, nullable=True)
@@ -214,7 +216,7 @@ class ImportFile(Base):
     customs_release_type = Column(String(100), nullable=True)
     customs_release_officer = Column(String(255), nullable=True)
     customs_gate_pass_no = Column(String(100), nullable=True)
-    total_clearance_expenses_egp = Column(Float, default=0.0)
+    total_clearance_expenses_egp = Column(Numeric(20, 6), default=Decimal("0"))
     clearance_invoices_status = Column(String(50), default="Pending Invoices", nullable=True)
     inland_transport_status = Column(String(50), default="NOT_BOOKED", nullable=True) # NOT_BOOKED, BOOKED, IN_TRANSIT, ARRIVED, COMPLETED
     inland_transport_booking_no = Column(String(100), nullable=True)
@@ -222,7 +224,7 @@ class ImportFile(Base):
     inland_truck_plate_no = Column(String(50), nullable=True)
     inland_driver_name = Column(String(100), nullable=True)
     inland_driver_phone = Column(String(50), nullable=True)
-    inland_transport_cost_egp = Column(Float, default=0.0)
+    inland_transport_cost_egp = Column(Numeric(20, 6), default=Decimal("0"))
     inland_departure_date = Column(DateTime, nullable=True)
     inland_expected_arrival_date = Column(DateTime, nullable=True)
     inland_actual_arrival_date = Column(DateTime, nullable=True)
@@ -235,12 +237,12 @@ class ImportFile(Base):
     financial_settlement_status = Column(String(50), default="PENDING_SETTLEMENT", nullable=True) # PENDING_SETTLEMENT, INVOICES_SETTLED, COST_ALLOCATED, CLOSED
     financial_settlement_date = Column(Date, nullable=True)
     financial_settlement_invoices_count = Column(Integer, default=0, nullable=True)
-    financial_settlement_total_egp = Column(Float, default=0.0, nullable=True)
+    financial_settlement_total_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=True)
     financial_settlement_fx_snapshot = Column(JSON, nullable=True)  # Confirmed CLO-01 FX rates (exact Decimal strings)
-    actual_landed_cost_total_egp = Column(Float, default=0.0, nullable=True)
-    actual_landed_cost_markup_factor = Column(Float, default=None, nullable=True)
-    actual_landed_cost_variance_egp = Column(Float, default=0.0, nullable=True)
-    actual_landed_cost_variance_pct = Column(Float, default=0.0, nullable=True)
+    actual_landed_cost_total_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=True)
+    actual_landed_cost_markup_factor = Column(Numeric(20, 8), default=None, nullable=True)
+    actual_landed_cost_variance_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=True)
+    actual_landed_cost_variance_pct = Column(Numeric(20, 8), default=Decimal("0"), nullable=True)
     actual_landed_cost_calculated_at = Column(DateTime, nullable=True)
 
     # Comprehensive Shipment Dossier Export (Stage 9: Landed Cost & File Closure - CLO-03)
@@ -303,8 +305,8 @@ class ImportFile(Base):
 
     # Egyptian Customs Statutory & Marine Insurance Gate
     is_uninsured = Column(Boolean, default=False, server_default=text("0"), nullable=False)
-    deemed_insurance_rate = Column(Float, default=0.005, server_default=text("0.005"), nullable=False)
-    deemed_insurance_amount_egp = Column(Float, default=0.0, server_default=text("0.0"), nullable=False)
+    deemed_insurance_rate = Column(Numeric(20, 8), default=Decimal("0.005"), server_default=text("0.005"), nullable=False)
+    deemed_insurance_amount_egp = Column(Numeric(20, 6), default=Decimal("0"), server_default=text("0.0"), nullable=False)
 
     __table_args__ = (
         Index("idx_import_files_current_phase_id", "current_phase_id"),
