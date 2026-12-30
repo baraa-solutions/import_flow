@@ -3076,4 +3076,7 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
     'body': 'قام المدير {approved_by} بتجاوز حظر السياسة للإجراء {action_type} على الملف {import_file_code}. السبب: {reason}. البنود المعلّقة: {blocking_reasons}.',
     'note': 'مهمة استكمال تلقائية لتجاوز السياسة D25 للإجراء {action_type}.',
   },
+  'CBE_MANUAL_RATE_CONFLICT': {
+    'note': 'يوجد أسعار صرف مُدخلة يدوياً لنفس التاريخ للعملات: {manual_conflict_codes}. يرجى مراجعة المعاينة وتمرير confirm_overwrite_manual=true لتأكيد الاستبدال.',
+  },
 };

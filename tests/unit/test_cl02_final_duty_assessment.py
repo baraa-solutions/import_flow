@@ -5,6 +5,7 @@ Checklist Item #34 - Stage 7: Customs Clearance & Release (CL-02)
 
 import pytest
 from datetime import datetime, timezone
+from decimal import Decimal
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -159,17 +160,17 @@ def test_assess_final_customs_duties_service_success(db_session, sample_data):
     assert record.vat_amount == 95942.0
     assert record.schedule_tax_amount == 6230.0
     assert record.development_fee_amount == 1500.0
-    assert record.customs_service_fees == 78286.90
-    assert record.wht_amount == 2500.0
-    assert record.lab_service_fees == 1200.0
-    assert record.total_duty_payable == 247958.90
-    assert record.actual_duty_total == 247958.90
+    assert record.customs_service_fees == Decimal("78286.90")
+    assert record.wht_amount == Decimal("2500.00")
+    assert record.lab_service_fees == Decimal("1200.00")
+    assert record.total_duty_payable == Decimal("247958.90")
+    assert record.actual_duty_total == Decimal("247958.90")
 
     # Variance against estimated 150,000.0
     # Variance amount = 247,958.90 - 150,000.0 = 97,958.90
     # Variance pct = (97,958.90 / 150,000) * 100 = 65.31%
-    assert record.duty_variance_amount == 97958.90
-    assert record.duty_variance_percentage == 65.31
+    assert record.duty_variance_amount == Decimal("97958.90")
+    assert record.duty_variance_percentage == Decimal("65.31")
     assert record.duty_variance_reason == "تعديل بند التعريفة وإضافة رسوم خدمات كشف بالأشعة"
     assert record.assessment_status == "Assessed"
     assert record.status == "Customs Duties Assessed - Ready for Payment"

@@ -4,6 +4,7 @@ Phases 4-5 regression tests for the BE fixes of docs/plans/phase-04-05-quality-p
 """
 import importlib
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -169,7 +170,12 @@ def test_ins03_ins05_ins06_code_no_invented_insurer_and_user(db):
     assert cert.insurance_company_name is None and cert.final_destination is None
     assert cert.survey_agent_in_destination is None
     assert cert.created_by == "ins_user"
-    assert (cert.minimum_premium, cert.issuance_fee, cert.tax_rate, cert.total_payable_premium) == (30.0, 15.0, 0.05, 47.25)
+    assert (cert.minimum_premium, cert.issuance_fee, cert.tax_rate, cert.total_payable_premium) == (
+        Decimal("30.00"),
+        Decimal("15.00"),
+        Decimal("0.05"),
+        Decimal("47.25"),
+    )
 
 
 def test_ins04_status_ignored_and_issued_is_locked(db):
@@ -692,12 +698,12 @@ def test_ins_null_rate_resets_to_configured_value_and_issued_not_deletable(db):
     cert = service.create_certificate(CargoInsuranceCertificateCreate(
         insured_entity_name="Importer", port_of_loading="Shanghai", port_of_discharge="Alexandria", invoice_value=5000,
         freight_cost=500, exchange_rate=50.0, tax_rate=0.2, minimum_premium=50), current_user="u")
-    assert (cert.tax_rate, cert.minimum_premium) == (0.2, 50)
+    assert (cert.tax_rate, cert.minimum_premium) == (Decimal("0.20"), Decimal("50.00"))
     db.add(SystemParameter(param_key="INSURANCE_TAX_RATE", param_value="0.07"))
     db.commit()
     updated = service.update_certificate(cert.certificate_id, CargoInsuranceCertificateUpdate(tax_rate=None, minimum_premium=None))
-    assert (updated.tax_rate, updated.minimum_premium) == (0.07, 30.0)
-    assert updated.tax_amount == round((30.0 + 15.0) * 0.07, 2)
+    assert (updated.tax_rate, updated.minimum_premium) == (Decimal("0.07"), Decimal("30.00"))
+    assert updated.tax_amount == Decimal("3.15")
     service.update_certificate(cert.certificate_id, CargoInsuranceCertificateUpdate(insurance_company_name="Misr Insurance"))
     service.issue_certificate(cert.certificate_id)
     with pytest.raises(HTTPException) as exc:

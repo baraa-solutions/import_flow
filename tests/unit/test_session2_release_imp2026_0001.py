@@ -4,6 +4,7 @@ for Shipment IMP-2026-0001 (CL-02 -> CL-03 -> CL-04).
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -87,7 +88,7 @@ def test_shipment_1_customs_release_lifecycle(db_session):
     )
     record = assess_final_customs_duties_service(db_session, assess_payload, user="Customs Broker")
     db_session.refresh(imp_file)
-    assert record.total_duty_payable == 959022.6
+    assert record.total_duty_payable == Decimal("959022.60")
     assert imp_file.progress_percent >= 90.0
 
     # 4. Pay duties (CL-03)
@@ -101,7 +102,7 @@ def test_shipment_1_customs_release_lifecycle(db_session):
         duty_paid_amount=959022.6,
     )
     record = record_customs_duty_payment_service(db_session, payment_payload, user="Finance Officer")
-    assert record.duty_paid_amount == 959022.6
+    assert record.duty_paid_amount == Decimal("959022.60")
     assert record.sadad_number == "SADAD-2026-00451"
 
     # 5. Issue final release (CL-04)

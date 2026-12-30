@@ -241,7 +241,7 @@ def test_unbalanced_journal_is_not_exported_and_fx_rows_name_their_currency(db):
     entry = generate_odoo_journal_entry_service(db, rec.settlement_id)
     # Odoo sign convention: a credit line carries a negative amount_currency (review 2 #8).
     assert entry.lines[2].currency == "USD" and entry.lines[2].amount_currency == -1000.0
-    rec.total_landed_cost_egp += 5.0
+    rec.total_landed_cost_egp += Decimal("5.0")
     db.commit()
     with pytest.raises(HTTPException) as exc:
         export_odoo_csv_service(db, rec.settlement_id)
@@ -659,7 +659,7 @@ def test_fob_apply_is_idempotent(db):
         first = rc.apply(db, req, user)
         second = rc.apply(db, req, user)
     assert first.action_taken == "recalculated"
-    assert rec.total_fob_egp == 100000.03
+    assert rec.total_fob_egp == Decimal("100000.03")
     assert second.action_taken == "no_op"
 
 
@@ -688,7 +688,7 @@ def test_stored_rows_are_cents_and_header_is_their_sum(db):
     rec = fs.create_settlement_service(db, payload)
     amounts = [e["amount_egp"] for e in rec.expense_invoices]
     assert amounts == [round(333.333 * 48.4321, 2), 1000.0]
-    assert rec.total_expenses_egp == round(sum(amounts), 2)
+    assert rec.total_expenses_egp == sum((Decimal(str(a)) for a in amounts), Decimal("0")).quantize(Decimal("0.01"))
     assert generate_odoo_journal_entry_service(db, rec.settlement_id).is_balanced
 
 

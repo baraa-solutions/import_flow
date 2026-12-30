@@ -1891,52 +1891,66 @@ def get_shipment_fx_reconciliation(db: Session, import_file_id: int) -> Dict[str
         PaymentRequestSession.status == "Paid",
     ).all()
 
-    totals_by_ccy: Dict[str, Dict[str, float]] = {}
+    totals_by_ccy: Dict[str, Dict[str, Decimal]] = {}
     for p in payments:
         ccy = (p.swift_transferred_currency or p.currency_code or "").strip().upper()
         if not ccy or ccy == "EGP":
             continue
-        fx_amt = float(payment_principal_foreign_amount(p))
+        fx_amt = to_decimal(payment_principal_foreign_amount(p))
         realised_egp = payment_principal_egp(p)
         if realised_egp is not None:
-            egp_amt = float(realised_egp)
-        elif getattr(p, "paid_exchange_rate", None) and float(p.paid_exchange_rate) > 0:
-            egp_amt = round(fx_amt * float(p.paid_exchange_rate), 2)
+            egp_amt = to_decimal(realised_egp)
+        elif getattr(p, "paid_exchange_rate", None) and to_decimal(p.paid_exchange_rate) > _DEC_ZERO:
+            egp_amt = (fx_amt * to_decimal(p.paid_exchange_rate)).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
         else:
-            egp_amt = float(p.requested_amount_egp or 0.0)
-        bucket = totals_by_ccy.setdefault(ccy, {"fx": 0.0, "egp": 0.0})
+            egp_amt = to_decimal(p.requested_amount_egp)
+        bucket = totals_by_ccy.setdefault(ccy, {"fx": _DEC_ZERO, "egp": _DEC_ZERO})
         bucket["fx"] += fx_amt
         bucket["egp"] += egp_amt
 
+    rate_quantum = Decimal("0.0001")
     by_currency: Dict[str, Dict[str, Any]] = {}
     for ccy in sorted(totals_by_ccy.keys()):
         total_fx_c = totals_by_ccy[ccy]["fx"]
         total_egp_c = totals_by_ccy[ccy]["egp"]
-        bank_rate_c = round(total_egp_c / total_fx_c, 4) if total_fx_c > 0 else None
+        bank_rate_c = (
+            (total_egp_c / total_fx_c).quantize(rate_quantum, rounding=ROUND_HALF_UP)
+            if total_fx_c > _DEC_ZERO
+            else None
+        )
         # CustomsClearanceRecord.customs_exchange_rate is a scalar USD rate; never subtract it from non-USD currencies.
         if ccy == "USD":
-            customs_rate_c: Optional[float] = customs_rate
+            raw_customs_rate_c = customs_rate
         elif customs_fx is not None:
-            customs_rate_c = customs_fx.rate_or_none(ccy, on_date=decl_date)
+            raw_customs_rate_c = customs_fx.rate_or_none(ccy, on_date=decl_date)
         else:
-            customs_rate_c = None
-        if total_fx_c > 0 and (bank_rate_c is None or customs_rate_c is None):
-            var_rate_c: Optional[float] = None
-            var_egp_c: Optional[float] = None
+            raw_customs_rate_c = None
+        customs_rate_c = to_decimal(raw_customs_rate_c) if raw_customs_rate_c is not None else None
+        if total_fx_c > _DEC_ZERO and (bank_rate_c is None or customs_rate_c is None):
+            var_rate_c: Optional[Decimal] = None
+            var_egp_c: Optional[Decimal] = None
             has_var_c: Optional[bool] = None
         else:
-            var_rate_c = round(bank_rate_c - customs_rate_c, 4) if (bank_rate_c is not None and customs_rate_c is not None) else 0.0
-            var_egp_c = round(var_rate_c * total_fx_c, 2) if total_fx_c > 0 else 0.0
-            has_var_c = abs(var_egp_c) > 0.01
+            var_rate_c = (
+                (bank_rate_c - customs_rate_c).quantize(rate_quantum, rounding=ROUND_HALF_UP)
+                if (bank_rate_c is not None and customs_rate_c is not None)
+                else _DEC_ZERO
+            )
+            var_egp_c = (
+                (var_rate_c * total_fx_c).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+                if total_fx_c > _DEC_ZERO
+                else _DEC_ZERO
+            )
+            has_var_c = abs(var_egp_c) > MONEY_QUANTUM
         by_currency[ccy] = {
             "currency_code": ccy,
-            "customs_exchange_rate": customs_rate_c,
-            "commercial_bank_exchange_rate": bank_rate_c,
-            "fx_variance_rate": var_rate_c,
-            "fx_variance_total_egp": var_egp_c,
+            "customs_exchange_rate": float(customs_rate_c) if customs_rate_c is not None else None,
+            "commercial_bank_exchange_rate": float(bank_rate_c) if bank_rate_c is not None else None,
+            "fx_variance_rate": float(var_rate_c) if var_rate_c is not None else None,
+            "fx_variance_total_egp": float(var_egp_c) if var_egp_c is not None else None,
             "has_variance": has_var_c,
-            "total_foreign_currency_paid": round(total_fx_c, 2),
-            "total_egp_paid": round(total_egp_c, 2),
+            "total_foreign_currency_paid": float(total_fx_c.quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)),
+            "total_egp_paid": float(total_egp_c.quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)),
         }
 
     mixed_currencies = len(by_currency) > 1
@@ -1949,14 +1963,14 @@ def get_shipment_fx_reconciliation(db: Session, import_file_id: int) -> Dict[str
         has_variance = only["has_variance"]
         total_fx: Optional[float] = only["total_foreign_currency_paid"]
     elif mixed_currencies:
-        reported_customs_rate = customs_rate
+        reported_customs_rate = float(to_decimal(customs_rate)) if customs_rate is not None else None
         weighted_bank_rate = None
         fx_variance_rate = None
         fx_variance_total_egp = None
         has_variance = None
         total_fx = None
     else:
-        reported_customs_rate = customs_rate
+        reported_customs_rate = float(to_decimal(customs_rate)) if customs_rate is not None else None
         weighted_bank_rate = None
         fx_variance_rate = 0.0
         fx_variance_total_egp = 0.0

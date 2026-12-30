@@ -5,10 +5,13 @@ Comprehensive proactive monitoring for Egyptian Customs, Freight Logistics, and 
 
 import logging
 from datetime import date, datetime, timezone, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
+
+from modules.common.decimal_money import to_decimal, q_money
 
 from modules.import_companies.model import ImportCompany
 from modules.import_documentation.model import AcidRegistrationSession, BankingDocumentSession
@@ -504,11 +507,12 @@ class ExpiryCheckerService:
         for rec in records:
             file = self.db.query(ImportFile).filter(ImportFile.import_file_id == rec.import_file_id).first()
             if file and file.estimated_cost > 0:
-                est_egp = file.estimated_cost * (50.0 if file.estimated_cost_currency in ["USD", "EUR"] else 1.0)
-                actual_egp = rec.total_expenses_egp
+                rate = Decimal("50") if file.estimated_cost_currency in ["USD", "EUR"] else Decimal("1")
+                est_egp = to_decimal(file.estimated_cost) * rate
+                actual_egp = to_decimal(rec.total_expenses_egp)
 
-                if actual_egp > est_egp * 1.05:
-                    pct = round(((actual_egp - est_egp) / est_egp) * 100, 1)
+                if actual_egp > est_egp * Decimal("1.05"):
+                    pct = float(q_money(((actual_egp - est_egp) / est_egp) * Decimal("100"), Decimal("0.1"), ROUND_HALF_UP))
                     severity = "CRITICAL" if pct >= 15 else "WARNING"
                     category = "BUDGET_VARIANCE"
                     if not self.repo.exists_active_for_entity("LandedCostSettlementRecord", rec.settlement_id, category):
@@ -518,8 +522,8 @@ class ExpiryCheckerService:
                                 "NOTIF_BUDGET_OVERRUN",
                                 import_file_code=file_code,
                                 overrun_pct=pct,
-                                actual_amount=round(float(actual_egp), 2),
-                                estimated_amount=round(float(est_egp), 2),
+                                actual_amount=float(q_money(actual_egp)),
+                                estimated_amount=float(q_money(est_egp)),
                             ),
                             severity=severity,
                             category=category,

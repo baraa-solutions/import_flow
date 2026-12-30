@@ -376,6 +376,14 @@
       "note"
     ]
   },
+  "CBE_MANUAL_RATE_CONFLICT": {
+    "params": [
+      "manual_conflict_codes"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "CCQ_AWARDED_QUOTE_DELETE": {
     "params": [],
     "parts": [
