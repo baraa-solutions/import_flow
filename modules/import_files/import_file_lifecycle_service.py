@@ -1225,6 +1225,11 @@ def close_shipment_service(
             detail="يلزم إدخال سبب إيقاف وإغلاق الشحنة قبل إتمام العملية.",
         )
 
+    # Enforce the same non-overridable closure blockers as official-close (no override allowed).
+    from modules.file_closure.file_closure_audit_service import enforce_non_overridable_closure_blockers
+
+    enforce_non_overridable_closure_blockers(db, existing)
+
     actor_username = getattr(actor, "username", None) or (str(actor) if actor else "System")
 
     update_dict = {
