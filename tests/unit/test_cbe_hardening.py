@@ -906,12 +906,8 @@ class TestRound1ReviewFindings:
         assert db_session.query(ExchangeRate).count() == 0
 
     # MEDIUM #8: exact raw stored comparison avoids false 409 on >4-decimal identical re-import
-    def test_m8_high_precision_manual_rate_reimport_identical_is_not_false_conflict(self):
-        tmp_dir = Path("F:/wt/tmp/cbe-hardening")
-        tmp_dir.mkdir(parents=True, exist_ok=True)
-        db_file = tmp_dir / "test_cbe_m8_exact.db"
-        if db_file.exists():
-            db_file.unlink()
+    def test_m8_high_precision_manual_rate_reimport_identical_is_not_false_conflict(self, tmp_path):
+        db_file = tmp_path / "test_cbe_m8_exact.db"
 
         engine = create_engine(f"sqlite:///{db_file.as_posix()}", connect_args={"check_same_thread": False})
         Base.metadata.create_all(engine)
@@ -992,4 +988,49 @@ class TestRound1ReviewFindings:
             svc.import_cbe_excel(csv_bytes, filename="dual_active.csv", confirm_overwrite_manual=False)
         assert exc.value.status_code == 409
         assert exc.value.detail["code"] == "CBE_MANUAL_RATE_CONFLICT"
+
+    def test_r2_dual_active_manual_matching_new_rate_still_requires_confirmation(self, db_session):
+        svc, usd, _, _ = _seed_currencies(db_session)
+        eff = date(2026, 11, 22)
+        from datetime import datetime, timezone, timedelta
+
+        older_manual = ExchangeRate(
+            currency_id=usd.currency_id,
+            commercial_rate=Decimal("52.5000"),
+            customs_rate=Decimal("48.0000"),
+            effective_date=eff,
+            created_by="cfo",
+            created_at=datetime.now(timezone.utc) - timedelta(hours=2),
+            is_active=True,
+        )
+        newer_sync = ExchangeRate(
+            currency_id=usd.currency_id,
+            commercial_rate=Decimal("51.0000"),
+            customs_rate=Decimal("48.0000"),
+            effective_date=eff,
+            created_by="CBE_AUTO_SYNC",
+            created_at=datetime.now(timezone.utc),
+            is_active=True,
+        )
+        db_session.add_all([older_manual, newer_sync])
+        db_session.commit()
+
+        csv_bytes = b"Date,Currency,Buy,Sell\n22/11/2026,USD,52.3000,52.5000\n"
+        preview = svc.import_cbe_excel(csv_bytes, filename="dual_match.csv", dry_run=True)
+        assert preview.has_manual_conflicts is True
+        assert preview.preview[0].action == "conflict"
+        assert preview.preview[0].is_manual_override_required is True
+        assert preview.preview[0].existing_created_by == "cfo"
+
+        with pytest.raises(HTTPException) as exc:
+            svc.import_cbe_excel(csv_bytes, filename="dual_match.csv", confirm_overwrite_manual=False)
+        assert exc.value.status_code == 409
+        assert exc.value.detail["code"] == "CBE_MANUAL_RATE_CONFLICT"
+        db_session.refresh(older_manual)
+        assert older_manual.is_active is True
+        assert older_manual.created_by == "cfo"
+
+        applied = svc.import_cbe_excel(csv_bytes, filename="dual_match.csv", confirm_overwrite_manual=True)
+        assert applied.synced_count == 1
+
 

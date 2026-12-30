@@ -609,7 +609,7 @@ class CurrencyService:
             if primary_same_day is None:
                 action = "insert"
                 override_required = False
-            elif has_manual_conflict and not confirm_overwrite_manual:
+            elif (has_manual_conflict or (has_manual_same_day and rate_changed)) and not confirm_overwrite_manual:
                 action = "conflict"
                 override_required = True
                 if code not in manual_conflict_codes:
