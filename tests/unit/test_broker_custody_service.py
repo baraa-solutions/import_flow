@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from decimal import Decimal
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -197,7 +198,7 @@ def test_expense_item_wht_calculation(db):
             approval_status="APPROVED",
         ),
     )
-    assert item1.tax_withholding_rate == 0.01
+    assert item1.tax_withholding_rate == Decimal("0.01")
     assert item1.tax_withheld_amount == 100.0
     assert item1.net_settled_amount == 9900.0
 

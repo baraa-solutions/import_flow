@@ -7,9 +7,12 @@ tax behaviour verification, and knock-off constraints.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+
+from modules.common.decimal_money import ZERO, to_decimal
 
 from modules.logistics_invoices.repository import LogisticsInvoicesRepository
 from modules.logistics_invoices.schemas import (
@@ -103,11 +106,12 @@ class LogisticsInvoicesValidator:
         total_voucher_amount_egp: float,
         knockoffs: List[InvoiceKnockoffItem],
     ) -> None:
-        total_knocked = sum(k.knocked_amount_egp for k in knockoffs)
-        if total_knocked > total_voucher_amount_egp + 0.01:
+        total_voucher_dec = to_decimal(total_voucher_amount_egp)
+        total_knocked = sum((to_decimal(k.knocked_amount_egp) for k in knockoffs), ZERO)
+        if total_knocked > total_voucher_dec + Decimal("0.01"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Total knocked amount ({total_knocked:,.2f} EGP) exceeds voucher amount ({total_voucher_amount_egp:,.2f} EGP)."
+                detail=f"Total knocked amount ({total_knocked:,.2f} EGP) exceeds voucher amount ({total_voucher_dec:,.2f} EGP)."
             )
 
         for item in knockoffs:
@@ -117,11 +121,13 @@ class LogisticsInvoicesValidator:
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Invoice with ID {item.invoice_id} not found."
                 )
-            if item.knocked_amount_egp > invoice.remaining_amount_egp + 0.01:
+            knocked_dec = to_decimal(item.knocked_amount_egp)
+            rem_dec = to_decimal(invoice.remaining_amount_egp)
+            if knocked_dec > rem_dec + Decimal("0.01"):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=(
-                        f"Knock-off amount ({item.knocked_amount_egp:,.2f} EGP) exceeds remaining due "
-                        f"({invoice.remaining_amount_egp:,.2f} EGP) on invoice {invoice.invoice_number}."
+                        f"Knock-off amount ({knocked_dec:,.2f} EGP) exceeds remaining due "
+                        f"({rem_dec:,.2f} EGP) on invoice {invoice.invoice_number}."
                     )
                 )

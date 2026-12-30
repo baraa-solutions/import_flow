@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, String, Text
+from decimal import Decimal
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import relationship
 
 from database.database import Base
@@ -17,11 +18,11 @@ class CustomsBrokerAdvance(Base):
     broker_id = Column(Integer, ForeignKey("external_service_providers.provider_id", ondelete="RESTRICT"), nullable=False, index=True)
     broker_name = Column(String(255), nullable=False)
 
-    advance_amount = Column(Float, nullable=False, default=0.0)
+    advance_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     disbursement_date = Column(Date, nullable=False)
     payment_method = Column(String(50), nullable=False, default="BANK_TRANSFER")  # CASH, BANK_TRANSFER, CHECK
-    settled_amount = Column(Float, nullable=False, default=0.0)
-    remaining_balance = Column(Float, nullable=False, default=0.0)
+    settled_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    remaining_balance = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     status = Column(String(30), nullable=False, default="OPEN")  # OPEN, PARTIALLY_SETTLED, SETTLED
     notes = Column(Text, nullable=True)
 
@@ -66,10 +67,10 @@ class BrokerSettlementReceipt(Base):
     receipt_date = Column(Date, nullable=False)
     issuing_entity = Column(String(150), nullable=False)
 
-    amount = Column(Float, nullable=False, default=0.0)
-    tax_withholding_rate = Column(Float, nullable=False, default=0.0)  # e.g. 0.01 for 1% WHT on fees
-    tax_withheld_amount = Column(Float, nullable=False, default=0.0)
-    net_amount = Column(Float, nullable=False, default=0.0)
+    amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    tax_withholding_rate = Column(Numeric(20, 8), nullable=False, default=Decimal("0"))  # e.g. 0.01 for 1% WHT on fees
+    tax_withheld_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    net_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
 
     e_invoice_uuid = Column(String(100), nullable=True)
     is_official_receipt = Column(Boolean, nullable=False, default=True)
@@ -111,12 +112,12 @@ class BrokerCustodyAdvance(Base):
     broker_name = Column(String(255), nullable=False)
 
     # Financial Advance Details
-    advance_amount = Column(Float, nullable=False, default=0.0)
+    advance_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     disbursement_date = Column(Date, nullable=False)
     payment_method = Column(String(50), nullable=False, default="BANK_TRANSFER")
     status = Column(String(50), nullable=False, default="OPEN")
-    settled_amount = Column(Float, nullable=False, default=0.0)
-    remaining_balance = Column(Float, nullable=False, default=0.0)
+    settled_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    remaining_balance = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     notes = Column(Text, nullable=True)
 
     # Audit & Status
@@ -153,10 +154,10 @@ class BrokerExpenseItem(Base):
     receipt_reference = Column(String(100), nullable=True)
 
     # Amounts & WHT (Form 41)
-    amount = Column(Float, nullable=False, default=0.0)
-    tax_withholding_rate = Column(Float, default=0.01, nullable=False)
-    tax_withheld_amount = Column(Float, default=0.0, nullable=False)
-    net_settled_amount = Column(Float, default=0.0, nullable=False)
+    amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    tax_withholding_rate = Column(Numeric(20, 8), default=Decimal("0.01"), nullable=False)
+    tax_withheld_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    net_settled_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     # Approval Workflow
     approval_status = Column(String(50), default="PENDING", nullable=False)
