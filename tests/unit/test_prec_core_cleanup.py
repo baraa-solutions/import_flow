@@ -221,6 +221,20 @@ def test_odoo_csv_and_excel_respect_config_journal_code(db):
     wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
     assert wb["Odoo_GL_Import"]["D2"].value == "PURCH"
 
+    # Whitespace-only journal_code falls back to MISC in both CSV and XLSX
+    ws_cfg = OdooExportConfig(journal_code="   ")
+    ws_csv = list(csv.reader(io.StringIO(export_odoo_csv_service(db, settlement.settlement_id, config=ws_cfg))))
+    assert ws_csv[1][3] == "MISC"
+    ws_wb = openpyxl.load_workbook(io.BytesIO(export_odoo_excel_service(db, settlement.settlement_id, config=ws_cfg)))
+    assert ws_wb["Odoo_GL_Import"]["D2"].value == "MISC"
+
+    # Formula-injection journal_code is escaped with leading apostrophe in both CSV and XLSX
+    inj_cfg = OdooExportConfig(journal_code="=CMD|'/C calc'!A0")
+    inj_csv = list(csv.reader(io.StringIO(export_odoo_csv_service(db, settlement.settlement_id, config=inj_cfg))))
+    assert inj_csv[1][3] == "'=CMD|'/C calc'!A0"
+    inj_wb = openpyxl.load_workbook(io.BytesIO(export_odoo_excel_service(db, settlement.settlement_id, config=inj_cfg)))
+    assert inj_wb["Odoo_GL_Import"]["D2"].value == "'=CMD|'/C calc'!A0"
+
 
 def test_odoo_export_valuation_uplift_round_half_up(db):
     imp = _make_import_file(db, "IMP-ODOO-UPLIFT")
@@ -444,6 +458,12 @@ def test_allocate_remainder_to_last_rejects_excessive_magnitude_with_value_error
         allocate_remainder_to_last([bad_target / 2, bad_target / 2], bad_target)
 
 
+def test_allocate_remainder_to_last_sink_overflow_raises_value_error():
+    # Each raw share and target is within 1e24, but deficit pushes the last sink to +1.8e26 scaled units.
+    with pytest.raises(ValueError, match="supported Decimal precision"):
+        allocate_remainder_to_last([Decimal("-9e23"), Decimal("-9e23")], Decimal("9e23"))
+
+
 def test_allocate_remainder_to_last_accepts_trillions_cleanly():
     target = Decimal("1000000000000.00")  # 1 trillion EGP
     raw = [target / 3, target / 3, target / 3]
@@ -509,3 +529,21 @@ def test_audit_log_eliminates_false_positive_decimal_diffs_but_keeps_real_diffs(
     assert "nullable:" in real_diff.changes_summary
     assert "code:" in real_diff.changes_summary
     assert "str_num:" in real_diff.changes_summary
+
+    # Signaling NaN Decimal must not crash audit diff, and trailing newline string != Decimal
+    edge_diff = svc.log_activity(
+        entity_type="Invoice",
+        entity_id=3,
+        action="UPDATE",
+        performed_by="tester",
+        old_data={
+            "snan": Decimal("sNaN"),
+            "newline": Decimal("10"),
+        },
+        new_data={
+            "snan": Decimal("1.00"),
+            "newline": "10\n",
+        },
+    )
+    assert "snan:" in edge_diff.changes_summary
+    assert "newline:" in edge_diff.changes_summary

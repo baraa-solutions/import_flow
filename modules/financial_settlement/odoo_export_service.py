@@ -18,6 +18,7 @@ from .schemas import (
 from modules.import_files.model import ImportFile
 from modules.common import enum_codes
 from modules.common.decimal_money import q_money, to_decimal
+from modules.common.excel_safe import escape_excel_cell
 from .validators import (
     JOURNAL_BALANCE_TOLERANCE_EGP,
     build_customs_local_estimate_error,
@@ -428,7 +429,7 @@ def export_odoo_csv_service(
     """
     if config is None:
         config = OdooExportConfig()
-    journal_code = config.journal_code or "MISC"
+    journal_code = escape_excel_cell((config.journal_code or "").strip() or "MISC")
 
     settlement = get_settlement_by_id(db, settlement_id)
     if not settlement:
@@ -497,7 +498,7 @@ def export_odoo_excel_service(
     """
     if config is None:
         config = OdooExportConfig()
-    journal_code = config.journal_code or "MISC"
+    journal_code = escape_excel_cell((config.journal_code or "").strip() or "MISC")
 
     settlement = get_settlement_by_id(db, settlement_id)
     if not settlement:

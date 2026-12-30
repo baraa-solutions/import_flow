@@ -29,7 +29,7 @@ AUDIT_LOG_SORT_MAP = {
 }
 
 
-_STRICT_DECIMAL_LITERAL_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$")
+_STRICT_DECIMAL_LITERAL_RE = re.compile(r"\A[+-]?(?:\d+(?:\.\d+)?|\.\d+)\Z")
 
 
 def _as_strict_decimal(val: Any) -> Optional[Decimal]:
@@ -42,7 +42,7 @@ def _as_strict_decimal(val: Any) -> Optional[Decimal]:
         return Decimal(val)
     if isinstance(val, float):
         return Decimal(str(val)) if math.isfinite(val) else None
-    if isinstance(val, str) and _STRICT_DECIMAL_LITERAL_RE.match(val):
+    if isinstance(val, str) and _STRICT_DECIMAL_LITERAL_RE.fullmatch(val):
         try:
             dec = Decimal(val)
         except InvalidOperation:
@@ -54,13 +54,21 @@ def _as_strict_decimal(val: Any) -> Optional[Decimal]:
 def _values_equal_for_audit(old_val: Any, new_val: Any) -> bool:
     """Compare audit values without false-positive Decimal vs float/decimal-string diffs.
 
-    Preserves distinctions for booleans vs ints/Decimals, None vs 0, real numeric deltas,
-    and arbitrary strings (e.g. '001' vs '1', 'abc' vs 'def', 10 vs '10').
+    Preserves distinctions for booleans vs ints/Decimals, None vs 0, non-finite Decimals
+    (including signaling NaN), real numeric deltas, and arbitrary strings (e.g. '001' vs
+    '1', '10\\n' vs Decimal('10'), 'abc' vs 'def', 10 vs '10').
     """
     if isinstance(old_val, bool) != isinstance(new_val, bool):
         return False
-    if old_val == new_val:
-        return True
+    if (isinstance(old_val, Decimal) and not old_val.is_finite()) or (
+        isinstance(new_val, Decimal) and not new_val.is_finite()
+    ):
+        return False
+    try:
+        if old_val == new_val:
+            return True
+    except InvalidOperation:
+        return False
     if isinstance(old_val, Decimal) or isinstance(new_val, Decimal):
         old_dec = _as_strict_decimal(old_val)
         new_dec = _as_strict_decimal(new_val)

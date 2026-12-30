@@ -30,8 +30,10 @@ def _checked_scaled_units(value: Decimal, quantum: Decimal, label: str) -> Decim
             f"{label} exceeds supported Decimal precision for quantum {quantum!r}: {value!r}"
         ) from exc
     if not scaled.is_finite() or abs(scaled) >= MAX_ALLOCATION_SCALED_UNITS:
+        max_abs = MAX_ALLOCATION_SCALED_UNITS * quantum
         raise ValueError(
-            f"{label} exceeds supported Decimal precision (max 24 integer digits / 1e24 at quantum 0.01): {value!r}"
+            f"{label} exceeds supported Decimal precision "
+            f"(max {MAX_ALLOCATION_SCALED_UNITS} scaled units / abs < {max_abs} at quantum {quantum!r}): {value!r}"
         )
     return scaled
 
@@ -137,4 +139,18 @@ def allocate_remainder_to_last(
             sink_idx = neg_indices[0] if neg_indices else (n - 1)
             base_units[sink_idx] -= remaining
 
-    return [(Decimal(u) * quantum).quantize(quantum, rounding=ROUND_HALF_UP) for u in base_units]
+    max_units = int(MAX_ALLOCATION_SCALED_UNITS)
+    result: List[Decimal] = []
+    for u in base_units:
+        if abs(u) >= max_units:
+            raise ValueError(
+                f"Allocation result exceeds supported Decimal precision "
+                f"(max {MAX_ALLOCATION_SCALED_UNITS} scaled units at quantum {quantum!r})"
+            )
+        try:
+            result.append((Decimal(u) * quantum).quantize(quantum, rounding=ROUND_HALF_UP))
+        except InvalidOperation as exc:
+            raise ValueError(
+                f"Allocation result exceeds supported Decimal precision for quantum {quantum!r}"
+            ) from exc
+    return result
