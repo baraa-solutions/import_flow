@@ -460,14 +460,17 @@ def _validate_acid_session_importer_tax_match(
 def _raise_on_acid_unique_integrity_error(exc: IntegrityError, acid_number: Optional[str]) -> None:
     msg_text = str(getattr(exc, "orig", exc))
     if "uq_acid_sessions_active_number" in msg_text or "acid_registration_sessions.acid_number" in msg_text:
+        from modules.common.acid_rules import mask_acid
+
         clean_acid = normalize_acid_value(acid_number)
+        masked = mask_acid(clean_acid)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "DOC_ACID_CONFLICT",
-                "message": f"رقم الـ ACID ({clean_acid}) مسجل بالفعل في جلسة نشطة أخرى.",
-                "acid_number": clean_acid,
-                "current_acid_number": clean_acid,
+                "message": f"رقم الـ ACID ({masked}) مسجل بالفعل في جلسة نشطة أخرى.",
+                "acid_number": masked,
+                "current_acid_number": masked,
                 "import_file_code": "ACTIVE_SESSION",
             },
         ) from exc
@@ -591,7 +594,11 @@ def update_acid_session_service(
         normalized_acid = validate_acid_number(schema.acid_number, allow_pending=True)
 
     # BE03-T06: the duplicate-session rule (400) is checked before the file ACID conflict (409).
-    target_file_id = schema.import_file_id if schema.import_file_id is not None else db_item.import_file_id
+    target_file_id = (
+        schema.import_file_id
+        if "import_file_id" in schema.model_fields_set
+        else db_item.import_file_id
+    )
     target_acid_num = normalized_acid if normalized_acid else db_item.acid_number
     _check_acid_conflict(db, target_file_id, target_acid_num)
     validate_no_duplicate_acid_number(

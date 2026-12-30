@@ -207,12 +207,14 @@ def _acid_session_payload(acid_number: str, import_file_id: int | None = None) -
     }
 
 
-def _assert_masked_conflict(detail: dict, expected_code: str | None = None) -> None:
+def _assert_masked_conflict(detail: dict, expected_code: str | None = None, *, expected_masked: str = MASKED_ACID) -> None:
     assert detail.get("code") == "DOC_ACID_CONFLICT"
-    assert detail.get("acid_number") == MASKED_ACID
-    assert detail.get("current_acid_number") == MASKED_ACID
-    assert MASKED_ACID in detail.get("message", "")
-    assert ASCII_ACID not in detail.get("message", "")
+    assert detail.get("acid_number") == expected_masked
+    assert detail.get("current_acid_number") == expected_masked
+    msg = detail.get("message", "")
+    assert expected_masked in msg
+    for raw_variant in (ASCII_ACID, ARABIC_INDIC_ACID, PERSIAN_ACID, HYPHENATED_ACID):
+        assert raw_variant not in msg
     if expected_code is not None:
         assert detail.get("import_file_code") == expected_code
 
@@ -440,4 +442,115 @@ def test_mirror_validator_direct_unrelated_import_file_rejected(env):
         validate_no_duplicate_acid_number(db, ARABIC_INDIC_ACID, import_file_id=unrelated.import_file_id)
     assert exc.value.status_code == 409
     _assert_masked_conflict(exc.value.detail, expected_code="IMP-MIR-DIR-001")
+    db.close()
+
+
+def test_put_acid_session_detach_null_bypass1_blocked(env):
+    """
+    Bypass #1: active session S1 linked to active ImportFile F1 holding ACID_A.
+    Sending PUT {"import_file_id": null} must NOT detach S1 into an orphan holding ACID_A.
+    """
+    client, SessionLocal = env
+    db = SessionLocal()
+    f1 = _seed_import_file(db, "IMP-DET-001", acid_number=ASCII_ACID)
+    s1 = _seed_acid_session(db, "ACID-DET-001", ASCII_ACID, import_file_id=f1.import_file_id)
+    f1_id = f1.import_file_id
+    s1_id = s1.acid_id
+    db.close()
+
+    resp = client.put(
+        f"/api/v1/import-documentation/acid-sessions/{s1_id}",
+        json={"import_file_id": None},
+    )
+    assert resp.status_code == 409, resp.text
+    _assert_masked_conflict(resp.json()["detail"], expected_code="IMP-DET-001")
+
+    db = SessionLocal()
+    refreshed = db.query(AcidRegistrationSession).filter_by(acid_id=s1_id).one()
+    assert refreshed.import_file_id == f1_id
+    db.close()
+
+
+def test_put_acid_session_detach_null_with_sibling_acid_bypass2_blocked(env):
+    """
+    Bypass #2: active session S1 linked to F1 (in split group with F2 holding ACID_B).
+    Sending PUT {"import_file_id": null, "acid_number": ACID_B} must return 409 DOC_ACID_CONFLICT.
+    """
+    acid_b = "9876543210987654321"
+    acid_b_masked = "9876***4321"
+    client, SessionLocal = env
+    db = SessionLocal()
+    f1 = _seed_import_file(db, "IMP-DET2-PAR", acid_number=None)
+    _seed_import_file(db, "IMP-DET2-CHD", acid_number=acid_b, parent_id=f1.import_file_id)
+    s1 = _seed_acid_session(db, "ACID-DET2-001", ASCII_ACID, import_file_id=f1.import_file_id)
+    f1_id = f1.import_file_id
+    s1_id = s1.acid_id
+    db.close()
+
+    resp = client.put(
+        f"/api/v1/import-documentation/acid-sessions/{s1_id}",
+        json={"import_file_id": None, "acid_number": acid_b},
+    )
+    assert resp.status_code == 409, resp.text
+    detail = resp.json()["detail"]
+    assert detail.get("code") == "DOC_ACID_CONFLICT"
+    assert detail.get("acid_number") == acid_b_masked
+    assert detail.get("current_acid_number") == acid_b_masked
+    assert acid_b not in detail.get("message", "")
+    assert detail.get("import_file_code") == "IMP-DET2-CHD"
+
+    db = SessionLocal()
+    refreshed = db.query(AcidRegistrationSession).filter_by(acid_id=s1_id).one()
+    assert refreshed.import_file_id == f1_id
+    assert refreshed.acid_number == ASCII_ACID
+    db.close()
+
+
+@pytest.mark.parametrize("placeholder", ["PENDING", "REQUESTED", "DRAFT"])
+def test_placeholders_allowed_cross_table_both_directions(env, placeholder):
+    client, SessionLocal = env
+    db = SessionLocal()
+    owner_file = _seed_import_file(db, f"IMP-PH-{placeholder}-1", acid_number=placeholder)
+    _seed_acid_session(db, f"ACID-PH-{placeholder}-1", placeholder, import_file_id=owner_file.import_file_id)
+    db.close()
+
+    # ImportFile create with same placeholder is allowed
+    resp_file = client.post(
+        "/api/v1/import-files",
+        json=_import_file_payload(f"IMP-PH-{placeholder}-2", acid_number=placeholder),
+    )
+    assert resp_file.status_code == 201, resp_file.text
+
+    # Orphan AcidRegistrationSession create with same placeholder is allowed
+    resp_sess = client.post(
+        "/api/v1/import-documentation/acid-sessions",
+        json=_acid_session_payload(placeholder, import_file_id=None),
+    )
+    assert resp_sess.status_code == 201, resp_sess.text
+
+
+def test_mirror_legacy_unnormalized_import_file_blocks_orphan_session(env):
+    client, SessionLocal = env
+    db = SessionLocal()
+    # Legacy row stored unnormalized Arabic-Indic digits directly in import_files.acid_number
+    _seed_import_file(db, "IMP-MIR-LEG-001", acid_number=ARABIC_INDIC_ACID)
+    db.close()
+
+    resp = client.post(
+        "/api/v1/import-documentation/acid-sessions",
+        json=_acid_session_payload(HYPHENATED_ACID, import_file_id=None),
+    )
+    assert resp.status_code == 409, resp.text
+    _assert_masked_conflict(resp.json()["detail"], expected_code="IMP-MIR-LEG-001")
+
+
+def test_session_to_session_legacy_unnormalized_blocked_and_masked(env):
+    _, SessionLocal = env
+    db = SessionLocal()
+    _seed_acid_session(db, "ACID-LEG-S1", ARABIC_INDIC_ACID, import_file_id=None)
+
+    with pytest.raises(HTTPException) as exc:
+        validate_no_duplicate_acid_number(db, ASCII_ACID, import_file_id=None)
+    assert exc.value.status_code == 409
+    _assert_masked_conflict(exc.value.detail, expected_code="ACID-LEG-S1")
     db.close()

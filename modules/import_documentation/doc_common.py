@@ -86,7 +86,7 @@ def _check_acid_conflict(db: Session, import_file_id: Optional[int], acid_number
     """Rejects linking or updating an ACID session with a different 19-digit number than the file has (BE03-T06)."""
     if not import_file_id or not acid_number:
         return
-    from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+    from modules.common.acid_rules import is_valid_issued_acid, mask_acid, normalize_acid_value
     acid_clean = normalize_acid_value(acid_number)
     if not is_valid_issued_acid(acid_clean):
         return
@@ -96,13 +96,15 @@ def _check_acid_conflict(db: Session, import_file_id: Optional[int], acid_number
     current_acid = normalize_acid_value(imp.acid_number)
     if is_valid_issued_acid(current_acid) and current_acid != acid_clean:
         file_code = imp.import_file_code or imp.custom_file_number or f"IMP-{imp.import_file_id}"
+        masked_incoming = mask_acid(acid_clean)
+        masked_current = mask_acid(current_acid)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "DOC_ACID_CONFLICT",
-                "message": f"رقم الـ ACID ({acid_clean}) يختلف عن الرقم المسجل على الملف ({current_acid}).",
-                "acid_number": acid_clean,
-                "current_acid_number": current_acid,
+                "message": f"رقم الـ ACID ({masked_incoming}) يختلف عن الرقم المسجل على الملف ({masked_current}).",
+                "acid_number": masked_incoming,
+                "current_acid_number": masked_current,
                 "import_file_code": file_code,
             },
         )

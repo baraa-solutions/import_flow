@@ -58,6 +58,8 @@ def validate_no_duplicate_acid_number(
     Pending placeholders are excluded.
     The DB partial unique index `uq_acid_sessions_active_number` remains the concurrency backstop.
     """
+    from sqlalchemy import func
+
     from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
     from modules.import_documentation.model import AcidRegistrationSession
     from modules.import_files.model import ImportFile
@@ -70,29 +72,25 @@ def validate_no_duplicate_acid_number(
     if not is_valid_issued_acid(clean_acid):
         return
 
-    query = db.query(AcidRegistrationSession).filter(
-        AcidRegistrationSession.acid_number == clean_acid,
-        AcidRegistrationSession.is_active == True,  # noqa: E712
+    query = db.query(
+        AcidRegistrationSession.acid_id,
+        AcidRegistrationSession.acid_code,
+        AcidRegistrationSession.acid_number,
+    ).filter(
+        AcidRegistrationSession.is_active.is_(True),
+        AcidRegistrationSession.acid_number.isnot(None),
+        AcidRegistrationSession.acid_number != "",
+        ~func.upper(func.trim(AcidRegistrationSession.acid_number)).in_(
+            ("PENDING", "REQUESTED", "DRAFT")
+        ),
     )
     if current_acid_id is not None:
         query = query.filter(AcidRegistrationSession.acid_id != current_acid_id)
 
-    existing = query.first()
-    if existing:
-        existing_file_code = existing.acid_code
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "DOC_ACID_CONFLICT",
-                "message": (
-                    f"رقم الـ ACID ({clean_acid}) مسجل بالفعل في جلسة نشطة أخرى "
-                    f"({existing.acid_code})."
-                ),
-                "acid_number": clean_acid,
-                "current_acid_number": existing.acid_number,
-                "import_file_code": existing_file_code,
-            },
-        )
+    for existing in query.all():
+        if normalize_acid_value(existing.acid_number) == clean_acid:
+            conflict_code = existing.acid_code or f"ACID-{existing.acid_id}"
+            _raise_doc_acid_conflict(clean_acid, conflict_code, source="acid_session")
 
     # Mirror cross-table guard: block reusing an issued ACID owned by an unrelated active ImportFile
     file_query = db.query(
