@@ -80,6 +80,13 @@ def _to_exact_decimal(value) -> Decimal:
     return dec
 
 
+def _format_fx_rate(rate: Decimal) -> str:
+    """Format an FX rate with 4 decimals when exact to 4dp, else full trimmed precision (up to 8dp)."""
+    if rate == rate.quantize(Decimal("0.0001")):
+        return f"{rate:.4f}"
+    return f"{rate.normalize():f}"
+
+
 def clear_currency_cache():
     """Invalidates the in-memory currency and exchange rate cache."""
     with _CURRENCY_CACHE_LOCK:
@@ -321,8 +328,8 @@ class CurrencyService:
 
         rate_type_label = "البنك التجاري" if rate_type == "commercial" else "الجمارك الرسمي"
         summary_ar = (
-            f"تم تحويل {amount_dec:,.2f} {from_code} إلى {converted_dec:,.2f} {to_code} "
-            f"بسعر صرف {applied_rate_dec:.4f} ({rate_type_label})"
+            f"تم تحويل {amount_dec:,.2f} {from_code} إلى {converted_q:,.2f} {to_code} "
+            f"بسعر صرف {_format_fx_rate(applied_rate_dec)} ({rate_type_label})"
         )
 
         return CurrencyConversionResponse(
@@ -430,11 +437,7 @@ class CurrencyService:
         is_customs = rate_type.lower() == "customs"
         raw_rate = rate_obj.customs_rate if is_customs else rate_obj.commercial_rate
         rate_dec = q_money(raw_rate, RATE_QUANTUM)
-        rate_str = (
-            f"{rate_dec:.4f}"
-            if rate_dec == rate_dec.quantize(Decimal("0.0001"))
-            else f"{rate_dec.normalize():f}"
-        )
+        rate_str = _format_fx_rate(rate_dec)
         rate_type_label = "الجمركي الرسمي" if is_customs else "التجاري بالبنك"
         rate_type_label_en = "Official customs" if is_customs else "Commercial bank"
         note_ar = f"السعر {rate_type_label} المعلن بتاريخ {rate_obj.effective_date}: 1 {clean_code} = {rate_str} ج.م"

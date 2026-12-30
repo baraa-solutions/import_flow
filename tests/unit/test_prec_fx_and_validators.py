@@ -449,3 +449,78 @@ def test_payment_principal_foreign_and_egp_pure_decimal():
     )
     assert payment_principal_foreign_amount(req_requested_only) == Decimal("0")
     assert payment_principal_egp(req_requested_only) is None
+
+
+def test_convert_currency_summary_ar_matches_round_half_up_and_trimmed_fx_rate(tmp_path: Path):
+    db_path = tmp_path / "fx_summary.db"
+    engine = _make_sqlite_engine(db_path)
+    Base.metadata.create_all(engine)
+    SessionLocal = sessionmaker(bind=engine)
+    db = SessionLocal()
+    clear_currency_cache()
+    try:
+        svc = CurrencyService(db)
+        usd = svc.create_currency(
+            CurrencyCreate(currency_code="USD", currency_name="US Dollar", currency_symbol="$")
+        )
+        svc.create_currency(
+            CurrencyCreate(
+                currency_code="EGP",
+                currency_name="Egyptian Pound",
+                currency_symbol="EGP",
+                is_base_currency=True,
+            )
+        )
+
+        # Case 1: 1.0 USD -> EGP at 2.005 must show "2.01" (ROUND_HALF_UP) in summary_ar, not "2.00"
+        d1 = date(2026, 12, 20)
+        db.add(
+            ExchangeRate(
+                currency_id=usd.currency_id,
+                commercial_rate=Decimal("2.00500000"),
+                customs_rate=Decimal("2.00500000"),
+                effective_date=d1,
+                created_by="TEST",
+                is_active=True,
+            )
+        )
+        # Case 2: 1.0 USD -> EGP at 53.62465 must show "53.62465" in summary_ar, not "53.6246"
+        d2 = date(2026, 12, 21)
+        db.add(
+            ExchangeRate(
+                currency_id=usd.currency_id,
+                commercial_rate=Decimal("53.62465000"),
+                customs_rate=Decimal("53.62465000"),
+                effective_date=d2,
+                created_by="TEST",
+                is_active=True,
+            )
+        )
+        db.commit()
+
+        r1 = svc.convert_currency(
+            amount=1.0,
+            from_currency_code="USD",
+            to_currency_code="EGP",
+            rate_type="commercial",
+            as_of_date=d1,
+        )
+        assert r1.converted_amount == 2.01
+        assert r1.applied_rate == 2.005
+        assert r1.summary_ar == "تم تحويل 1.00 USD إلى 2.01 EGP بسعر صرف 2.0050 (البنك التجاري)"
+
+        r2 = svc.convert_currency(
+            amount=1.0,
+            from_currency_code="USD",
+            to_currency_code="EGP",
+            rate_type="commercial",
+            as_of_date=d2,
+        )
+        assert r2.converted_amount == 53.62
+        assert r2.applied_rate == 53.62465
+        assert r2.summary_ar == "تم تحويل 1.00 USD إلى 53.62 EGP بسعر صرف 53.62465 (البنك التجاري)"
+    finally:
+        clear_currency_cache()
+        db.close()
+        engine.dispose()
+
