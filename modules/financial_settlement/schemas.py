@@ -88,14 +88,14 @@ class ExpenseInvoiceSchema(BaseModel):
     category: str = Field(..., description="Freight, Customs Duty, Brokerage, Local Transport, Storage, Insurance, Other")
     provider_name: str
     currency: str = Field(..., min_length=3, max_length=3, description="Currency code (e.g. USD, EUR, EGP)")
-    amount_fx: float
+    amount_fx: float = Field(..., allow_inf_nan=False)
     # Optional: missing = 1.0 for EGP, else the rate table on the invoice date (409 SETTLEMENT_FX_RATE_MISSING).
-    exchange_rate: Optional[float] = Field(None, gt=0.0)
-    amount_egp: float = 0.0
+    exchange_rate: Optional[float] = Field(None, gt=0.0, allow_inf_nan=False)
+    amount_egp: float = Field(0.0, allow_inf_nan=False)
     allocation_rule: AllocationRule = Field("Value-Based", description="Value-Based, Weight-Based, Volume-Based, Equal")
     vat_amount_egp: Optional[float] = Field(0.0, ge=0.0, allow_inf_nan=False)
     wht_amount_egp: Optional[float] = Field(0.0, ge=0.0, allow_inf_nan=False)
-    net_payable_egp: Optional[float] = None
+    net_payable_egp: Optional[float] = Field(None, allow_inf_nan=False)
     duty_component: Optional[str] = None
     payer: Optional[str] = Field(None, description="Importer, Buyer, Seller, or Exporter")
     is_seller_paid: Optional[bool] = Field(
@@ -147,12 +147,12 @@ class ExpenseInvoiceSchema(BaseModel):
     def _validate_invoice_date(cls, v: Any) -> Optional[str]:
         return validate_iso_invoice_date(v)
 
-    @field_validator("note")
+    @field_validator("note", "notes")
     @classmethod
-    def _reject_auto_fetched_note_prefix(cls, v: Optional[str]) -> Optional[str]:
+    def _reject_auto_fetched_note_prefix(cls, v: Optional[str], info) -> Optional[str]:
         if v is not None and v.strip().lower().startswith("auto-fetched"):
             raise ValueError(
-                "note cannot start with the reserved backend prefix 'Auto-fetched'."
+                f"{info.field_name} cannot start with the reserved backend prefix 'Auto-fetched'."
             )
         return v
 
@@ -226,6 +226,11 @@ class ExpenseInvoiceSchema(BaseModel):
                             f"Conflicting {raw_field}={raw_val} and {egp_field}={egp_val} "
                             f"for {currency} invoice at exchange_rate={rate}."
                         )
+                elif abs(raw_val) > _TAX_MATCH_TOLERANCE_EGP or abs(egp_val) > _TAX_MATCH_TOLERANCE_EGP:
+                    raise ValueError(
+                        f"exchange_rate is required when both {raw_field}={raw_val} and "
+                        f"{egp_field}={egp_val} are supplied for {currency} invoice."
+                    )
         return self
 
     @model_validator(mode="after")

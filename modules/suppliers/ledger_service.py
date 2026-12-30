@@ -139,6 +139,7 @@ class LedgerDraft:
     status: str = STATUS_OPEN
     entry_code: Optional[str] = None  # set once persisted
     rate_used: Optional[float] = None  # explicit EGP rate (e.g. an EGP payment converted to the invoice currency)
+    refund_payment_id: Optional[int] = None  # non-persisted link from REF:{id} to the refunded payment_id
 
     @property
     def exchange_rate(self) -> Optional[float]:
@@ -275,12 +276,27 @@ def allocate_payments(drafts: Sequence[LedgerDraft]) -> None:
             d.open_amount_fx = 0.0 if d.status == STATUS_SETTLED else _r(d.amount_fx)
 
     for ccy, payments in payments_by_ccy.items():
-        invoices = sorted(invoices_by_ccy.get(ccy, []), key=_invoice_sort_key)
+        credits = sorted(invoices_by_ccy.get(ccy, []), key=_invoice_sort_key)
+        billed_invoices = [c for c in credits if c.entry_type == INVOICE_BILLED]
+        refunds = [c for c in credits if c.entry_type != INVOICE_BILLED]
         for pay in sorted(payments, key=lambda p: (p.entry_date, p.source_key)):
             remaining = _r(pay.amount_fx)
-            own = [i for i in invoices if pay.import_file_id is not None and i.import_file_id == pay.import_file_id]
-            others = [i for i in invoices if i not in own]
-            for inv in own + others:
+            if pay.import_file_id is not None:
+                own_invs = [i for i in billed_invoices if i.import_file_id == pay.import_file_id]
+                # Overpayments settle cash refunds (linked by payment_id, same file, then cross-file) before
+                # touching unrelated INVOICE_BILLED entries on other files so balance_fx == open_payable_fx.
+                linked_refs = [
+                    r for r in refunds
+                    if r.refund_payment_id is not None and pay.payment_id is not None and r.refund_payment_id == pay.payment_id
+                ]
+                own_refs = [r for r in refunds if r not in linked_refs and r.import_file_id == pay.import_file_id]
+                other_refs = [r for r in refunds if r not in linked_refs and r not in own_refs]
+                other_invs = [i for i in billed_invoices if i.import_file_id != pay.import_file_id]
+                order = own_invs + linked_refs + own_refs + other_refs + other_invs
+            else:
+                # Unlinked payment settles billed invoices before unlinked cash refunds (FIFO).
+                order = billed_invoices + refunds
+            for inv in order:
                 if remaining <= MONEY_EPS:
                     break
                 take = min(remaining, inv.open_amount_fx)
@@ -783,6 +799,7 @@ def _refund_drafts(
             due_date=entry_date,
             import_file_id=ref.import_file_id,
             payment_id=None,  # keep payment_id unique to PAY:{payment_id} rows
+            refund_payment_id=ref.payment_id,
             payment_pathway=pathway,
             reference=ref.refund_code or ref.swift_reference_no,
             description=f"Supplier refund {ref.refund_code}",
