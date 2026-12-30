@@ -14446,6 +14446,37 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get sellRateInputLabel => 'Bank Sell Rate (EGP)';
   @override String cbeSyncFailed(String error) => 'CBE sync failed: $error';
   @override String cbeExcelImportFailed(String error) => 'CBE Excel import failed: $error';
+  @override String get cbePreviewLiveTitle => 'Preview CBE Live Rate Sync';
+  @override String get cbePreviewExcelTitle => 'Preview CBE Excel Import';
+  @override String cbePreviewEffectiveDateLabel(String date) => 'Effective Date: $date';
+  @override String get cbePreviewRateBasisBadge => 'Sell Rate';
+  @override String get cbePreviewNoWriteNotice => 'Preview only — no rates have been saved yet';
+  @override String get cbePreviewColCurrency => 'Currency';
+  @override String get cbePreviewColEffectiveDate => 'Rate Date';
+  @override String get cbePreviewColOldRate => 'Old Rate';
+  @override String get cbePreviewColNewRate => 'New Rate';
+  @override String get cbePreviewColStatus => 'Source / Status';
+  @override String get cbePreviewActionInsert => 'New';
+  @override String get cbePreviewActionUpdate => 'Update';
+  @override String get cbePreviewActionSkip => 'Unchanged';
+  @override String get cbePreviewActionConflict => 'Manual Conflict';
+  @override String get cbePreviewActionSkippedInactive => 'Skipped';
+  @override String get cbePreviewActionError => 'Error';
+  @override String cbePreviewSummaryNew(int count) => 'New: $count';
+  @override String cbePreviewSummaryUpdate(int count) => 'Update: $count';
+  @override String cbePreviewSummaryConflict(int count) => 'Conflict: $count';
+  @override String cbePreviewSummarySkip(int count) => 'Unchanged: $count';
+  @override String cbePreviewManualConflictWarning(int count, String codes) => '$count manually entered rate(s) exist for the same date ($codes). Overwriting requires your explicit confirmation.';
+  @override String get cbePreviewConfirmOverwriteCheckbox => 'I confirm overwriting manually entered rates for the same effective date';
+  @override String get cbePreviewNoChangesNotice => 'No changes to save — all rates are unchanged or skipped';
+  @override String get cbePreviewApplyBtn => 'Apply & Save Rates';
+  @override String get cbePreviewRefreshBtn => 'Refresh Preview';
+  @override String get cbePreviewStaleConflictHint => 'Data changed since the last preview or a manual-rate conflict occurred. Please refresh the preview and review before saving.';
+  @override String get cbePreviewEmptyRows => 'No preview rows to display';
+  @override String cbePreviewExistingSourcePrefix(String actor) => 'Previous source: $actor';
+  @override String get cbePreviewSourceLiveLabel => 'CBE Live';
+  @override String get cbePreviewSourceExcelLabel => 'CBE Excel';
+  @override String get cbePreviewSyncNoChangesDone => 'No exchange rate changes were saved';
 
   // Calculation Status & Duty / Insurance Mode Labels
   @override String get calculatedUponCalculation => 'Calculated upon calculation';

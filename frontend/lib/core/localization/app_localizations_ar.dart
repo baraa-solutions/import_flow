@@ -14447,6 +14447,37 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get sellRateInputLabel => 'سعر البيع بالبنك (ج.م)';
   @override String cbeSyncFailed(String error) => 'تعذر التحديث من البنك المركزي: $error';
   @override String cbeExcelImportFailed(String error) => 'فشل استيراد ملف البنك المركزي: $error';
+  @override String get cbePreviewLiveTitle => 'معاينة مزامنة أسعار البنك المركزي';
+  @override String get cbePreviewExcelTitle => 'معاينة استيراد ملف أسعار البنك المركزي';
+  @override String cbePreviewEffectiveDateLabel(String date) => 'تاريخ السريان: $date';
+  @override String get cbePreviewRateBasisBadge => 'سعر البيع';
+  @override String get cbePreviewNoWriteNotice => 'معاينة فقط — لم يتم حفظ أي أسعار بعد';
+  @override String get cbePreviewColCurrency => 'العملة';
+  @override String get cbePreviewColEffectiveDate => 'تاريخ السعر';
+  @override String get cbePreviewColOldRate => 'السعر السابق';
+  @override String get cbePreviewColNewRate => 'السعر الجديد';
+  @override String get cbePreviewColStatus => 'المصدر / الحالة';
+  @override String get cbePreviewActionInsert => 'جديد';
+  @override String get cbePreviewActionUpdate => 'تحديث';
+  @override String get cbePreviewActionSkip => 'بدون تغيير';
+  @override String get cbePreviewActionConflict => 'تعارض يدوي';
+  @override String get cbePreviewActionSkippedInactive => 'متخطى';
+  @override String get cbePreviewActionError => 'خطأ';
+  @override String cbePreviewSummaryNew(int count) => 'جديد: $count';
+  @override String cbePreviewSummaryUpdate(int count) => 'تحديث: $count';
+  @override String cbePreviewSummaryConflict(int count) => 'تعارض: $count';
+  @override String cbePreviewSummarySkip(int count) => 'بدون تغيير: $count';
+  @override String cbePreviewManualConflictWarning(int count, String codes) => 'يوجد $count سعر صرف مُدخل يدوياً لنفس التاريخ ($codes). لن يتم الاستبدال إلا بعد تأكيدك الصريح.';
+  @override String get cbePreviewConfirmOverwriteCheckbox => 'أؤكد استبدال أسعار الصرف المُدخلة يدوياً لنفس التاريخ';
+  @override String get cbePreviewNoChangesNotice => 'لا توجد تغييرات لحفظها — جميع الأسعار مطابقة أو تم تخطيها';
+  @override String get cbePreviewApplyBtn => 'اعتماد وحفظ الأسعار';
+  @override String get cbePreviewRefreshBtn => 'إعادة المعاينة';
+  @override String get cbePreviewStaleConflictHint => 'تغيرت البيانات بعد آخر معاينة أو ظهر تعارض يدوي. يرجى إعادة المعاينة ومراجعة الصفوف قبل الحفظ.';
+  @override String get cbePreviewEmptyRows => 'لا توجد صفوف للعرض في المعاينة';
+  @override String cbePreviewExistingSourcePrefix(String actor) => 'المصدر السابق: $actor';
+  @override String get cbePreviewSourceLiveLabel => 'البنك المركزي مباشر';
+  @override String get cbePreviewSourceExcelLabel => 'ملف البنك المركزي';
+  @override String get cbePreviewSyncNoChangesDone => 'لا توجد تغييرات لحفظها في أسعار الصرف';
 
   // Calculation Status & Duty / Insurance Mode Labels
   @override String get calculatedUponCalculation => 'يُحسب بعد الحساب';
