@@ -66,7 +66,7 @@ def _explicit_active_role_code(user: Optional[User]) -> Optional[str]:
         return None
     assigned_role = getattr(user, "assigned_role", None)
     if assigned_role is not None:
-        if getattr(assigned_role, "is_active", True) is False:
+        if not getattr(assigned_role, "is_active", False):
             return None
         code = (getattr(assigned_role, "role_code", None) or "").strip().upper()
         return code or None
@@ -537,6 +537,11 @@ def reject_adjustment(
             "CC_ADJUSTMENT_REJECTION_REASON_REQUIRED",
             "سبب رفض قيد التعديل الجمركي إلزامي (3 أحرف على الأقل).",
         )
+
+    if adj.created_by_user_id is None:
+        raise _legacy_identity_unmapped_error(adj.adjustment_code, "created_by_user_id")
+    if adj.status == STATUS_FINANCE_APPROVED and adj.finance_approved_by_user_id is None:
+        raise _legacy_identity_unmapped_error(adj.adjustment_code, "finance_approved_by_user_id")
 
     actor_uid, actor_name, actor_role = _require_actor_identity(actor_user)
     if (adj.created_by_user_id is not None and actor_uid == adj.created_by_user_id) or (

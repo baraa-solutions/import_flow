@@ -338,6 +338,18 @@ def test_deactivated_user_and_deactivated_role_denied(env):
         assert adjustment_service.has_any_approval_authority(db, gm_u) is False
 
         _, creator_h = _make_user(db, "creator_deact", "CUSTOMS_OFFICER")
+
+        # Detached/mock role with is_active=None must fail closed
+        from types import SimpleNamespace
+        none_role_user = SimpleNamespace(
+            is_active=True,
+            assigned_role=SimpleNamespace(is_active=None, role_code="GENERAL_MANAGER"),
+            role_id=99,
+            role="GENERAL_MANAGER",
+        )
+        assert adjustment_service._explicit_active_role_code(none_role_user) is None
+        assert adjustment_service.has_gm_approval_authority(db, none_role_user) is False
+        assert adjustment_service.has_finance_approval_authority(db, none_role_user) is False
     finally:
         db.close()
 
@@ -545,6 +557,43 @@ def test_legacy_unmapped_rows_fail_closed_with_409(env):
     r3 = client.post(f"/api/v1/customs-clearance/adjustments/{ff_id}/approve-gm", headers=gm_h)
     assert r3.status_code == 409
     assert r3.json()["detail"]["code"] == "CC_ADJUSTMENT_LEGACY_IDENTITY_UNMAPPED"
+
+    # Reject must also fail closed on unmapped legacy rows (prevents self-reject after username rename)
+    # 1) PENDING_APPROVAL with created_by_user_id=None (caller is renamed creator with FINANCE_MANAGER role)
+    db = SessionLocal()
+    try:
+        renamed_creator, renamed_creator_h = _make_user(db, "fm_renamed_from_old_user", "FINANCE_MANAGER")
+        renamed_gm, renamed_gm_h = _make_user(db, "gm_renamed_from_old_fin", "GENERAL_MANAGER")
+        assert renamed_creator.username != "old_user"
+        assert renamed_gm.username != "old_fin"
+    finally:
+        db.close()
+
+    rr1 = client.post(
+        f"/api/v1/customs-clearance/adjustments/{p_id}/reject",
+        headers=renamed_creator_h,
+        json={"rejection_reason": "Reject legacy pending"},
+    )
+    assert rr1.status_code == 409
+    assert rr1.json()["detail"]["code"] == "CC_ADJUSTMENT_LEGACY_IDENTITY_UNMAPPED"
+
+    # 2) FINANCE_APPROVED with created_by_user_id=None
+    rr2 = client.post(
+        f"/api/v1/customs-clearance/adjustments/{fc_id}/reject",
+        headers=gm_h,
+        json={"rejection_reason": "Reject legacy fin no creator"},
+    )
+    assert rr2.status_code == 409
+    assert rr2.json()["detail"]["code"] == "CC_ADJUSTMENT_LEGACY_IDENTITY_UNMAPPED"
+
+    # 3) FINANCE_APPROVED with finance_approved_by_user_id=None (caller is renamed step-1 approver)
+    rr3 = client.post(
+        f"/api/v1/customs-clearance/adjustments/{ff_id}/reject",
+        headers=renamed_gm_h,
+        json={"rejection_reason": "Reject legacy fin no step1"},
+    )
+    assert rr3.status_code == 409
+    assert rr3.json()["detail"]["code"] == "CC_ADJUSTMENT_LEGACY_IDENTITY_UNMAPPED"
 
     # Read still works cleanly with null *_user_id
     lst = client.get("/api/v1/customs-clearance/adjustments/100", headers=viewer_h)
