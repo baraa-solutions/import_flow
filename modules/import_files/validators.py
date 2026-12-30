@@ -600,3 +600,259 @@ def validate_acid_tax_id_for_import_file(
     return finding
 
 
+def collect_split_group_files(
+    db: Session,
+    seed_file_id: Optional[int],
+    *,
+    parent_overrides: Optional[Dict[int, Optional[int]]] = None,
+    virtual_active_ids: Optional[Set[int]] = None,
+    virtual_inactive_ids: Optional[Set[int]] = None,
+) -> List[Any]:
+    """
+    Cycle-safe BFS returning the full connected component of active ImportFile rows
+    linked via ``parent_import_file_id``.
+
+    - ``parent_overrides`` maps ``import_file_id -> hypothetical parent_import_file_id`` so
+      pre-commit checks evaluate the graph AFTER a proposed reparent without mutating rows.
+    - ``virtual_active_ids`` allows treating a specific row (e.g. a file being restored) as
+      active during traversal.
+    - ``virtual_inactive_ids`` allows treating a specific row (e.g. a file being soft-deleted)
+      as inactive during traversal.
+    """
+    if not seed_file_id:
+        return []
+
+    from modules.import_files.model import ImportFile
+
+    overrides = parent_overrides or {}
+    v_active = virtual_active_ids or set()
+    v_inactive = virtual_inactive_ids or set()
+    visited_ids: Set[int] = set()
+    queue: List[int] = [int(seed_file_id)]
+    result: List[Any] = []
+
+    while queue:
+        current_id = queue.pop(0)
+        if current_id in visited_ids or current_id in v_inactive:
+            continue
+        visited_ids.add(current_id)
+
+        query = db.query(ImportFile).filter(ImportFile.import_file_id == current_id)
+        if current_id not in v_active:
+            query = query.filter(ImportFile.is_active.is_(True))
+        node = query.first()
+        if node is None:
+            continue
+        result.append(node)
+
+        eff_parent = overrides[current_id] if current_id in overrides else node.parent_import_file_id
+        if eff_parent and int(eff_parent) not in visited_ids:
+            queue.append(int(eff_parent))
+
+        children = (
+            db.query(ImportFile.import_file_id)
+            .filter(
+                ImportFile.parent_import_file_id == current_id,
+                ImportFile.is_active.is_(True),
+            )
+            .all()
+        )
+        for (child_id,) in children:
+            if child_id is None:
+                continue
+            cid = int(child_id)
+            if cid in overrides and overrides[cid] != current_id:
+                continue
+            if cid not in visited_ids:
+                queue.append(cid)
+
+        for ov_id, ov_parent in overrides.items():
+            if ov_parent is not None and int(ov_parent) == current_id and int(ov_id) not in visited_ids:
+                queue.append(int(ov_id))
+
+    return result
+
+
+def _raise_doc_acid_conflict(clean_acid: str, conflict_code: str) -> None:
+    from modules.common.acid_rules import mask_acid
+
+    masked = mask_acid(clean_acid)
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "DOC_ACID_CONFLICT",
+            "message": (
+                f"رقم الـ ACID ({masked}) مستخدم بالفعل في ملف استيراد نشط آخر غير مرتبط "
+                f"({conflict_code})."
+            ),
+            "acid_number": masked,
+            "current_acid_number": masked,
+            "import_file_code": conflict_code,
+        },
+    )
+
+
+def validate_no_duplicate_import_file_acid(
+    db: Session,
+    acid_number: Optional[str],
+    *,
+    current_file_id: Optional[int] = None,
+    parent_import_file_id: Optional[int] = None,
+    treat_current_as_active: bool = False,
+) -> None:
+    """
+    F32:13 — Prevents two active ImportFiles in DIFFERENT / unrelated connected components
+    (via ``parent_import_file_id``) from sharing the same normalized issued 19-digit ACID.
+
+    Rules:
+    - Placeholders ('', 'PENDING', 'REQUESTED', 'DRAFT', None) and non-19-digit values are skipped.
+    - Soft-deleted (is_active=False) ImportFiles are ignored both as conflict targets and as
+      graph bridges.
+    - Two active ImportFiles in the same split-shipment connected component (parent<->child,
+      sibling<->sibling, grandchild<->root) ARE allowed to share the same normalized ACID.
+    - Any collision across different components raises HTTP 409 DOC_ACID_CONFLICT with masked ACID.
+    """
+    from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+    from modules.import_files.model import ImportFile
+
+    clean_acid = normalize_acid_value(acid_number)
+    if not is_valid_issued_acid(clean_acid):
+        return
+
+    query = db.query(
+        ImportFile.import_file_id,
+        ImportFile.import_file_code,
+        ImportFile.custom_file_number,
+        ImportFile.acid_number,
+    ).filter(
+        ImportFile.is_active.is_(True),
+        ImportFile.acid_number.isnot(None),
+        ImportFile.acid_number != "",
+    )
+    if current_file_id is not None:
+        query = query.filter(ImportFile.import_file_id != current_file_id)
+
+    matches = [
+        row for row in query.all() if normalize_acid_value(row.acid_number) == clean_acid
+    ]
+    if not matches:
+        return
+
+    allowed_ids: Set[int] = set()
+    if current_file_id is not None:
+        overrides: Dict[int, Optional[int]] = {int(current_file_id): parent_import_file_id}
+        v_active = {int(current_file_id)} if treat_current_as_active else set()
+        group = collect_split_group_files(
+            db,
+            current_file_id,
+            parent_overrides=overrides,
+            virtual_active_ids=v_active,
+        )
+        allowed_ids = {int(f.import_file_id) for f in group}
+    elif parent_import_file_id:
+        group = collect_split_group_files(db, parent_import_file_id)
+        allowed_ids = {int(f.import_file_id) for f in group}
+
+    for row in matches:
+        if int(row.import_file_id) not in allowed_ids:
+            conflict_code = row.import_file_code or row.custom_file_number or f"IMP-{row.import_file_id}"
+            _raise_doc_acid_conflict(clean_acid, conflict_code)
+
+
+def _check_component_acid_connectivity(
+    db: Session,
+    by_acid: Dict[str, List[Any]],
+    *,
+    parent_overrides: Optional[Dict[int, Optional[int]]] = None,
+    virtual_inactive_ids: Optional[Set[int]] = None,
+) -> None:
+    for clean_acid, members in by_acid.items():
+        if len(members) <= 1:
+            continue
+        anchor = members[0]
+        reachable_ids = {
+            int(f.import_file_id)
+            for f in collect_split_group_files(
+                db,
+                anchor.import_file_id,
+                parent_overrides=parent_overrides,
+                virtual_inactive_ids=virtual_inactive_ids,
+            )
+        }
+        for other in members[1:]:
+            if int(other.import_file_id) not in reachable_ids:
+                conflict_code = other.import_file_code or other.custom_file_number or f"IMP-{other.import_file_id}"
+                _raise_doc_acid_conflict(clean_acid, conflict_code)
+
+
+def validate_reparent_acid_integrity(
+    db: Session,
+    existing_file: Any,
+    new_parent_import_file_id: Optional[int],
+    *,
+    acid_override: Optional[str] = ...,
+) -> None:
+    """
+    Prevents reparenting an ImportFile (e.g. detaching a child or moving a bridge node in
+    A <- B <- C) when doing so would separate two active ImportFiles that share the same
+    normalized issued 19-digit ACID into disconnected components.
+    """
+    from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+
+    old_parent_id = getattr(existing_file, "parent_import_file_id", None)
+    if new_parent_import_file_id == old_parent_id:
+        return
+
+    file_id = int(existing_file.import_file_id)
+    old_component = collect_split_group_files(db, file_id)
+    if len(old_component) <= 1:
+        return
+
+    by_acid: Dict[str, List[Any]] = {}
+    for member in old_component:
+        raw_acid = (
+            acid_override
+            if (int(member.import_file_id) == file_id and acid_override is not ...)
+            else member.acid_number
+        )
+        clean_acid = normalize_acid_value(raw_acid)
+        if not is_valid_issued_acid(clean_acid):
+            continue
+        by_acid.setdefault(clean_acid, []).append(member)
+
+    _check_component_acid_connectivity(
+        db,
+        by_acid,
+        parent_overrides={file_id: new_parent_import_file_id},
+    )
+
+
+def validate_soft_delete_acid_integrity(db: Session, existing_file: Any) -> None:
+    """
+    Prevents soft-deleting an intermediate bridge ImportFile (e.g. B in A <- B <- C)
+    when doing so would leave two remaining active ImportFiles sharing the same
+    normalized issued 19-digit ACID in disconnected components.
+    """
+    from modules.common.acid_rules import is_valid_issued_acid, normalize_acid_value
+
+    file_id = int(existing_file.import_file_id)
+    old_component = collect_split_group_files(db, file_id)
+    if len(old_component) <= 2:
+        return
+
+    by_acid: Dict[str, List[Any]] = {}
+    for member in old_component:
+        if int(member.import_file_id) == file_id:
+            continue
+        clean_acid = normalize_acid_value(member.acid_number)
+        if not is_valid_issued_acid(clean_acid):
+            continue
+        by_acid.setdefault(clean_acid, []).append(member)
+
+    _check_component_acid_connectivity(
+        db,
+        by_acid,
+        virtual_inactive_ids={file_id},
+    )
+
+

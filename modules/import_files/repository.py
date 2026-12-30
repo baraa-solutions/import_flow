@@ -324,6 +324,19 @@ def get_import_file_by_code(
 
 
 def create_import_file(db: Session, obj_data: dict) -> ImportFile:
+    from modules.common.acid_rules import normalize_acid_value
+    from modules.import_files.validators import validate_no_duplicate_import_file_acid
+
+    if "acid_number" in obj_data and obj_data["acid_number"] is not None:
+        obj_data["acid_number"] = normalize_acid_value(obj_data["acid_number"]) or None
+    if obj_data.get("is_active", True):
+        validate_no_duplicate_import_file_acid(
+            db,
+            obj_data.get("acid_number"),
+            current_file_id=None,
+            parent_import_file_id=obj_data.get("parent_import_file_id"),
+        )
+
     auto_code = not bool(obj_data.get("import_file_code"))
 
     for attempt in range(3):
@@ -351,6 +364,46 @@ def update_import_file(db: Session, import_file_id: int, update_data: dict) -> O
     if not db_obj:
         return None
 
+    from modules.common.acid_rules import normalize_acid_value
+    from modules.import_files.validators import (
+        validate_no_duplicate_import_file_acid,
+        validate_reparent_acid_integrity,
+    )
+
+    if "acid_number" in update_data and update_data["acid_number"] is not None:
+        update_data["acid_number"] = normalize_acid_value(update_data["acid_number"]) or None
+
+    eff_acid = update_data.get("acid_number", db_obj.acid_number)
+    eff_parent_id = (
+        update_data["parent_import_file_id"]
+        if "parent_import_file_id" in update_data
+        else db_obj.parent_import_file_id
+    )
+    if update_data.get("is_active", db_obj.is_active):
+        if "acid_number" in update_data or (
+            "is_active" in update_data and update_data["is_active"] and not db_obj.is_active
+        ):
+            validate_no_duplicate_import_file_acid(
+                db,
+                eff_acid,
+                current_file_id=import_file_id,
+                parent_import_file_id=eff_parent_id,
+            )
+        if (
+            "parent_import_file_id" in update_data
+            and update_data["parent_import_file_id"] != db_obj.parent_import_file_id
+        ):
+            validate_reparent_acid_integrity(
+                db,
+                db_obj,
+                eff_parent_id,
+                acid_override=eff_acid,
+            )
+    elif db_obj.is_active:
+        from modules.import_files.validators import validate_soft_delete_acid_integrity
+
+        validate_soft_delete_acid_integrity(db, db_obj)
+
     for key, value in update_data.items():
         if hasattr(db_obj, key):
             setattr(db_obj, key, value)
@@ -365,6 +418,10 @@ def soft_delete_import_file(db: Session, import_file_id: int) -> bool:
     db_obj = get_import_file_by_id(db, import_file_id)
     if not db_obj:
         return False
+
+    from modules.import_files.validators import validate_soft_delete_acid_integrity
+
+    validate_soft_delete_acid_integrity(db, db_obj)
 
     db_obj.is_active = False
     db_obj.updated_at = datetime.now(timezone.utc)

@@ -193,6 +193,14 @@ def _sync_acid_to_import_file(
         return None
 
     _check_acid_conflict(db, db_item.import_file_id, acid_num)
+    from modules.import_files.validators import validate_no_duplicate_import_file_acid
+
+    validate_no_duplicate_import_file_acid(
+        db,
+        acid_num,
+        current_file_id=imp.import_file_id,
+        parent_import_file_id=imp.parent_import_file_id,
+    )
 
     imp.acid_number = acid_num
     if db_item.requested_date:

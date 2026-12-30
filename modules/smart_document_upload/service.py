@@ -1035,6 +1035,14 @@ def apply_extracted_invoice_service(db: Session, payload: ApplyInvoiceRequest, u
         )
 
     if acid:
+        from modules.import_files.validators import validate_no_duplicate_import_file_acid
+
+        validate_no_duplicate_import_file_acid(
+            db,
+            acid,
+            current_file_id=file_record.import_file_id,
+            parent_import_file_id=file_record.parent_import_file_id,
+        )
         file_record.acid_number = acid
     if incoterm:
         file_record.incoterm_code = incoterm

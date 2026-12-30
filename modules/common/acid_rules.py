@@ -122,6 +122,14 @@ def is_valid_issued_acid(value: Optional[str]) -> bool:
     return bool(value) and len(value) == 19 and value.isascii() and value.isdigit()
 
 
+def mask_acid(value: Optional[str]) -> str:
+    """Mask an ACID value for safe error messages (matches F32:13 migration convention: '5281***0014')."""
+    s = normalize_acid_value(value)
+    if len(s) <= 8:
+        return "***"
+    return f"{s[:4]}***{s[-4:]}"
+
+
 def get_acid_tax_mismatch_severity() -> str:
     """
     Returns the configured severity for ACID tax ID mismatch.
