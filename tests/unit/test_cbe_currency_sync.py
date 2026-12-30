@@ -224,7 +224,8 @@ class TestCbeCurrencyServiceSync:
         jpy_latest = svc.repo.get_latest_rate(jpy.currency_id, target_date=date(2026, 11, 11))
         assert float(jpy_latest.commercial_rate) == 0.3371
         assert float(jpy_latest.customs_rate) == 0.3371
-        assert resp2.synced_count == 2
+        assert resp2.synced_count == 0
+        assert active_usd_rates[0].version == 1
 
     def test_import_cbe_excel_saves_sell_rates_and_rejects_invalid_bytes(self, db_session):
         svc = _seed_currencies(db_session)

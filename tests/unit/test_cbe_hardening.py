@@ -399,10 +399,10 @@ class TestPreviewDryRun:
             assert body["has_manual_conflicts"] is True
             by_code = {item["currency_code"]: item for item in body["preview"]}
             assert by_code["USD"]["action"] == "conflict"
-            assert by_code["USD"]["old_commercial_rate"] == "50.5000"
+            assert Decimal(by_code["USD"]["old_commercial_rate"]) == Decimal("50.5")
             assert by_code["USD"]["new_commercial_rate"] == "53.6246"
-            assert by_code["USD"]["old_customs_rate"] == "48.0000"
-            assert by_code["USD"]["new_customs_rate"] == "48.0000"
+            assert Decimal(by_code["USD"]["old_customs_rate"]) == Decimal("48")
+            assert Decimal(by_code["USD"]["new_customs_rate"]) == Decimal("48")
             assert by_code["USD"]["existing_created_by"] == "manual_user"
             assert by_code["USD"]["is_manual_override_required"] is True
             assert by_code["EUR"]["action"] == "insert"
@@ -694,3 +694,302 @@ class TestCacheInvalidation:
         assert svc._get_rate_to_egp("USD", rate_type="commercial", as_of_date=eff)[0] == 53.6246
         fresh_list = svc.get_all_currencies()
         assert next(c for c in fresh_list if c.currency_code == "USD").latest_commercial_rate == 53.6246
+
+
+# ── Round 1 review regressions (#1 - #8 + #10) ───────────────────────────────
+
+
+class TestRound1ReviewFindings:
+    # HIGH #1: _parse_cbe_date strict DMY/ISO & anchored regexes
+    @pytest.mark.parametrize(
+        "bad_date",
+        ["115/11/2026", "15/11/20269", "05/13/2026", "12/31/2026", "2026-13-05", "32/01/2026"],
+    )
+    def test_h1_parse_cbe_date_rejects_mdy_and_unanchored_dates(self, bad_date):
+        from modules.integrations.cbe_client import _parse_cbe_date
+
+        assert _parse_cbe_date(bad_date) is None
+
+    def test_h1_csv_with_mdy_date_rejected_with_missing_date_error(self):
+        csv_bytes = b"Date,Currency,Buy,Sell\n12/31/2026,USD,53.4869,53.6246\n"
+        with pytest.raises(CbeFetchError) as exc:
+            parse_cbe_excel(csv_bytes, filename="mdy.csv")
+        assert getattr(exc.value, "code", None) == "CBE_EFFECTIVE_DATE_MISSING"
+
+    def test_h1_csv_with_valid_dmy_and_iso_dates_still_parse(self):
+        from modules.integrations.cbe_client import _parse_cbe_date
+
+        assert _parse_cbe_date("15/11/2026") == date(2026, 11, 15)
+        assert _parse_cbe_date("2026-11-15") == date(2026, 11, 15)
+
+    # HIGH #2: unattributed rates (None / "" / whitespace) fail closed as manual
+    @pytest.mark.parametrize("unattributed_actor", [None, "", "   "])
+    def test_h2_unattributed_rate_is_protected_as_manual(self, db_session, unattributed_actor):
+        from sqlalchemy import text
+
+        svc, usd, _, _ = _seed_currencies(db_session)
+        eff = date(2026, 11, 15)
+        row = ExchangeRate(
+            currency_id=usd.currency_id,
+            commercial_rate=Decimal("50.0000"),
+            customs_rate=Decimal("48.0000"),
+            effective_date=eff,
+            created_by=unattributed_actor if unattributed_actor is not None else "PLACEHOLDER",
+            is_active=True,
+        )
+        db_session.add(row)
+        db_session.commit()
+        if unattributed_actor is None:
+            # ExchangeRate.created_by has ORM default="System"; force a true SQL NULL
+            # to simulate a legacy/corrupt unattributed row.
+            db_session.execute(
+                text("UPDATE exchange_rates SET created_by = NULL WHERE rate_id = :rid"),
+                {"rid": row.rate_id},
+            )
+            db_session.commit()
+            db_session.expire_all()
+
+        csv_bytes = b"Date,Currency,Buy,Sell\n15/11/2026,USD,53.4869,53.6246\n"
+        preview = svc.import_cbe_excel(csv_bytes, filename="unattr.csv", dry_run=True)
+        assert preview.has_manual_conflicts is True
+        assert preview.preview[0].action == "conflict"
+        assert preview.preview[0].is_manual_override_required is True
+
+        with pytest.raises(HTTPException) as exc:
+            svc.import_cbe_excel(csv_bytes, filename="unattr.csv", confirm_overwrite_manual=False)
+        assert exc.value.status_code == 409
+        assert exc.value.detail["code"] == "CBE_MANUAL_RATE_CONFLICT"
+
+        still = svc.repo.get_latest_rate(usd.currency_id, target_date=eff)
+        assert still.commercial_rate == Decimal("50.0000")
+
+    # HIGH #3: action="skip" skips non-manual writes & synced_count excludes skipped rows
+    def test_h3_unchanged_non_manual_rate_is_truly_skipped_without_db_write(self, db_session):
+        svc, usd, eur, _ = _seed_currencies(db_session)
+        eff = date(2026, 11, 15)
+        usd_row = ExchangeRate(
+            currency_id=usd.currency_id,
+            commercial_rate=Decimal("53.6246"),
+            customs_rate=Decimal("48.5000"),
+            effective_date=eff,
+            created_by="CBE_AUTO_SYNC",
+            is_active=True,
+        )
+        db_session.add(usd_row)
+        db_session.commit()
+        orig_usd_id = usd_row.rate_id
+        orig_usd_version = usd_row.version
+
+        csv_bytes = (
+            "Date,Currency,Buy,Sell\n"
+            "15/11/2026,USD,53.4869,53.6246\n"  # unchanged -> skip
+            "15/11/2026,EUR,59.5576,59.7217\n"  # new -> insert
+        ).encode("utf-8")
+        resp = svc.import_cbe_excel(csv_bytes, filename="mixed_skip.csv")
+
+        assert resp.status == "SUCCESS"
+        assert resp.synced_count == 1  # ONLY EUR inserted!
+        assert [r.currency_code for r in resp.rates] == ["EUR"]
+        assert "USD" in resp.skipped_codes
+        preview_by_code = {p.currency_code: p for p in resp.preview}
+        assert preview_by_code["USD"].action == "skip"
+        assert preview_by_code["EUR"].action == "insert"
+
+        # Existing USD row was NOT deactivated, NOT bumped, NOT duplicated
+        db_session.expire_all()
+        usd_rows = db_session.query(ExchangeRate).filter(ExchangeRate.currency_id == usd.currency_id).all()
+        assert len(usd_rows) == 1
+        assert usd_rows[0].rate_id == orig_usd_id
+        assert usd_rows[0].is_active is True
+        assert usd_rows[0].version == orig_usd_version
+
+    # MEDIUM #4: multi-table HTML & multi-sheet XLSX do not mask CbeMissingDateError
+    def test_m4_multitable_html_preserves_missing_date_error(self):
+        html = """
+        <!DOCTYPE html>
+        <html><body>
+          <table>
+            <thead><tr><th>Currency</th><th>Buy</th><th>Sell</th></tr></thead>
+            <tbody><tr><td>US Dollar</td><td>53.4869</td><td>53.6246</td></tr></tbody>
+          </table>
+          <table>
+            <tr><td>Footer</td><td>Notes</td></tr>
+          </table>
+        </body></html>
+        """
+        with pytest.raises(CbeFetchError) as exc:
+            parse_cbe_html(html)
+        assert getattr(exc.value, "code", None) == "CBE_EFFECTIVE_DATE_MISSING"
+
+    def test_m4_multisheet_xlsx_preserves_missing_date_error(self):
+        wb = openpyxl.Workbook()
+        ws1 = wb.active
+        ws1.title = "Rates"
+        ws1.append(["Currency", "Buy", "Sell"])
+        ws1.append(["US Dollar", "53.4869", "53.6246"])
+        ws2 = wb.create_sheet("Notes")
+        ws2.append(["Info", "Source"])
+        ws2.append(["CBE", "Portal"])
+        buf = io.BytesIO()
+        wb.save(buf)
+        wb.close()
+
+        with pytest.raises(CbeFetchError) as exc:
+            parse_cbe_excel(buf.getvalue(), filename="multi.xlsx")
+        assert getattr(exc.value, "code", None) == "CBE_EFFECTIVE_DATE_MISSING"
+
+    # MEDIUM #5: invalid explicit page date does not fall through to a later pattern/footer date
+    def test_m5_invalid_explicit_page_date_does_not_fall_through_to_footer(self):
+        html = """
+        <!DOCTYPE html>
+        <html><body>
+          <p>الأسعار لتاريخ: 32/13/2026</p>
+          <table>
+            <thead><tr><th>Currency</th><th>Buy</th><th>Sell</th></tr></thead>
+            <tbody><tr><td>US Dollar</td><td>53.4869</td><td>53.6246</td></tr></tbody>
+          </table>
+          <footer>Date: 01/01/2020</footer>
+        </body></html>
+        """
+        with pytest.raises(CbeFetchError) as exc:
+            parse_cbe_html(html)
+        assert getattr(exc.value, "code", None) == "CBE_EFFECTIVE_DATE_MISSING"
+
+    # MEDIUM #6: soft-deleted currency + create_missing=True does not crash or mismatch preview
+    def test_m6_inactive_currency_with_create_missing_skips_in_preview_and_apply(self, db_session):
+        svc, _, _, _ = _seed_currencies(db_session)
+        gbp = svc.create_currency(
+            CurrencyCreate(
+                currency_code="GBP",
+                currency_name="British Pound",
+                currency_symbol="£",
+                is_base_currency=False,
+                decimal_places=2,
+            )
+        )
+        svc.soft_delete_currency(gbp.currency_id)
+
+        csv_bytes = (
+            "Date,Currency,Buy,Sell\n"
+            "15/11/2026,GBP,71.1803,71.3797\n"
+            "15/11/2026,USD,53.4869,53.6246\n"
+        ).encode("utf-8")
+
+        preview = svc.import_cbe_excel(csv_bytes, filename="inactive.csv", create_missing=True, dry_run=True)
+        prev_by_code = {p.currency_code: p for p in preview.preview}
+        assert prev_by_code["GBP"].action == "skip"
+        assert "GBP" in preview.skipped_codes
+        assert prev_by_code["USD"].action == "insert"
+
+        applied = svc.import_cbe_excel(csv_bytes, filename="inactive.csv", create_missing=True, dry_run=False)
+        assert applied.status == "SUCCESS"
+        assert applied.synced_count == 1
+        assert [r.currency_code for r in applied.rates] == ["USD"]
+        assert "GBP" in applied.skipped_codes
+        assert svc.repo.get_currency_by_code("GBP").is_active is False
+        assert db_session.query(ExchangeRate).filter(ExchangeRate.currency_id == gbp.currency_id).count() == 0
+
+    # MEDIUM #7: create_missing=True rolls back new currencies if batch upsert fails
+    def test_m7_create_missing_rolls_back_currency_when_upsert_fails(self, db_session):
+        svc, _, _, _ = _seed_currencies(db_session)
+        csv_bytes = b"Date,Currency,Buy,Sell\n15/11/2026,GBP,71.1803,71.3797\n"
+
+        with patch.object(
+            svc.repo,
+            "upsert_exchange_rates_batch",
+            side_effect=RuntimeError("simulated batch failure"),
+        ):
+            with pytest.raises(RuntimeError, match="simulated batch failure"):
+                svc.import_cbe_excel(csv_bytes, filename="fail_atomic.csv", create_missing=True)
+
+        assert svc.repo.get_currency_by_code("GBP") is None
+        assert db_session.query(ExchangeRate).count() == 0
+
+    # MEDIUM #8: exact raw stored comparison avoids false 409 on >4-decimal identical re-import
+    def test_m8_high_precision_manual_rate_reimport_identical_is_not_false_conflict(self):
+        tmp_dir = Path("F:/wt/tmp/cbe-hardening")
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        db_file = tmp_dir / "test_cbe_m8_exact.db"
+        if db_file.exists():
+            db_file.unlink()
+
+        engine = create_engine(f"sqlite:///{db_file.as_posix()}", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(engine)
+        SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+        session = SessionLocal()
+        try:
+            svc, usd, _, _ = _seed_currencies(session)
+            eff = date(2026, 11, 15)
+            session.add(
+                ExchangeRate(
+                    currency_id=usd.currency_id,
+                    commercial_rate=Decimal("53.624678"),
+                    customs_rate=Decimal("48.123456"),
+                    effective_date=eff,
+                    created_by="treasury_manual",
+                    is_active=True,
+                )
+            )
+            session.commit()
+
+            csv_bytes = b"Date,Currency,Buy,Sell\n15/11/2026,USD,53.486912,53.624678\n"
+
+            # Preview must recognize exact equality -> skip, NOT conflict!
+            preview = svc.import_cbe_excel(csv_bytes, filename="same_prec.csv", dry_run=True)
+            assert preview.has_manual_conflicts is False
+            assert preview.preview[0].action == "skip"
+            assert preview.preview[0].old_commercial_rate == Decimal("53.624678")
+            assert preview.preview[0].old_customs_rate == Decimal("48.123456")
+            assert preview.preview[0].new_customs_rate == Decimal("48.123456")
+
+            # Apply must succeed with 0 writes and preserve manual attribution!
+            applied = svc.import_cbe_excel(csv_bytes, filename="same_prec.csv", dry_run=False)
+            assert applied.status == "SUCCESS"
+            assert applied.synced_count == 0
+            assert "USD" in applied.skipped_codes
+            assert session.query(ExchangeRate).filter(ExchangeRate.currency_id == usd.currency_id).count() == 1
+            assert session.query(ExchangeRate).first().created_by == "treasury_manual"
+        finally:
+            session.close()
+            engine.dispose()
+            if db_file.exists():
+                db_file.unlink()
+
+    # LOW #10: check ALL active rows on (currency_id, effective_date), not just the newest
+    def test_l10_older_active_manual_row_on_same_date_still_triggers_conflict(self, db_session):
+        svc, usd, _, _ = _seed_currencies(db_session)
+        eff = date(2026, 11, 15)
+        from datetime import datetime, timezone, timedelta
+
+        older_manual = ExchangeRate(
+            currency_id=usd.currency_id,
+            commercial_rate=Decimal("50.0000"),
+            customs_rate=Decimal("48.0000"),
+            effective_date=eff,
+            created_by="treasury_manual",
+            created_at=datetime.now(timezone.utc) - timedelta(hours=2),
+            is_active=True,
+        )
+        newer_sync = ExchangeRate(
+            currency_id=usd.currency_id,
+            commercial_rate=Decimal("51.0000"),
+            customs_rate=Decimal("48.0000"),
+            effective_date=eff,
+            created_by="CBE_AUTO_SYNC",
+            created_at=datetime.now(timezone.utc),
+            is_active=True,
+        )
+        db_session.add_all([older_manual, newer_sync])
+        db_session.commit()
+
+        csv_bytes = b"Date,Currency,Buy,Sell\n15/11/2026,USD,53.4869,53.6246\n"
+        preview = svc.import_cbe_excel(csv_bytes, filename="dual_active.csv", dry_run=True)
+        assert preview.has_manual_conflicts is True
+        assert preview.preview[0].action == "conflict"
+        assert preview.preview[0].existing_created_by == "treasury_manual"
+
+        with pytest.raises(HTTPException) as exc:
+            svc.import_cbe_excel(csv_bytes, filename="dual_active.csv", confirm_overwrite_manual=False)
+        assert exc.value.status_code == 409
+        assert exc.value.detail["code"] == "CBE_MANUAL_RATE_CONFLICT"
+

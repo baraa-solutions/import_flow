@@ -237,42 +237,49 @@ def _parse_cbe_date(value: Any) -> Optional[date]:
     if not s:
         return None
 
-    # Match YYYY-MM-DD or YYYY/MM/DD
-    iso_m = re.search(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})", s)
+    # Match YYYY-MM-DD or YYYY/MM/DD (strictly anchored — no partial digit matches)
+    iso_m = re.search(r"(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)", s)
     if iso_m:
         try:
             return date(int(iso_m.group(1)), int(iso_m.group(2)), int(iso_m.group(3)))
         except ValueError:
-            pass
+            return None
 
-    # CBE uses DD/MM/YYYY
-    dmy_m = re.search(r"(\d{1,2})[-/](\d{1,2})[-/](\d{4})", s)
+    # CBE strictly uses DD/MM/YYYY — never flip invalid DMY dates into MDY
+    dmy_m = re.search(r"(?<!\d)(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?!\d)", s)
     if dmy_m:
         day, month, year = int(dmy_m.group(1)), int(dmy_m.group(2)), int(dmy_m.group(3))
         try:
             return date(year, month, day)
         except ValueError:
-            try:
-                return date(year, day, month)
-            except ValueError:
-                return None
+            return None
 
     return None
 
 
 def _extract_page_date(text: str) -> Optional[date]:
+    """Extracts an explicit labeled page date.
+
+    If a labeled date pattern matches a date-shaped token that is invalid,
+    raise CbeMissingDateError immediately instead of falling through to a
+    different date elsewhere on the page (e.g. a footer).
+    """
     normalized = text.translate(_ARABIC_INDIC_TRANS)
     patterns = [
-        r"Rates\s+for\s+Date\s*:\s*(\d{1,4}[-/]\d{1,2}[-/]\d{1,4})",
-        r"الأسعار\s+لتاريخ\s*:\s*(\d{1,4}[-/]\d{1,2}[-/]\d{1,4})",
-        r"Date\s*:\s*(\d{1,4}[-/]\d{1,2}[-/]\d{1,4})",
+        r"Rates\s+for\s+Date\s*:\s*([0-9]+[-/][0-9]+[-/][0-9]+)",
+        r"الأسعار\s+لتاريخ\s*:\s*([0-9]+[-/][0-9]+[-/][0-9]+)",
+        r"Date\s*:\s*([0-9]+[-/][0-9]+[-/][0-9]+)",
     ]
     for pat in patterns:
         m = re.search(pat, normalized, re.IGNORECASE)
         if m:
-            parsed = _parse_cbe_date(m.group(1))
-            if parsed:
-                return parsed
+            raw = m.group(1)
+            parsed = _parse_cbe_date(raw)
+            if parsed is None:
+                raise CbeMissingDateError(
+                    f"تاريخ السريان المعلن في صفحة البنك المركزي غير صالح: '{raw}'."
+                )
+            return parsed
     return None
 
 
@@ -411,6 +418,7 @@ def parse_cbe_html(html_text: str, source: str = "CBE_LIVE") -> CbeFetchResult:
         )
 
     page_date = _extract_page_date(html_text)
+    missing_date_error: Optional[CbeMissingDateError] = None
     last_error: Optional[Exception] = None
 
     for table_html in tables:
@@ -424,10 +432,14 @@ def parse_cbe_html(html_text: str, source: str = "CBE_LIVE") -> CbeFetchResult:
             continue
         try:
             return _parse_table_rows(parsed_rows, fallback_date=page_date, source=source)
+        except CbeMissingDateError as exc:
+            if missing_date_error is None:
+                missing_date_error = exc
+            last_error = exc
         except CbeFetchError as exc:
             last_error = exc
 
-    raise last_error or CbeFetchError("تعذر قراءة جدول أسعار الصرف من صفحة البنك المركزي.")
+    raise missing_date_error or last_error or CbeFetchError("تعذر قراءة جدول أسعار الصرف من صفحة البنك المركزي.")
 
 
 def fetch_live_rates(timeout: float = 15.0) -> CbeFetchResult:
@@ -479,6 +491,7 @@ def parse_cbe_excel(file_bytes: bytes, filename: str = "") -> CbeFetchResult:
         except Exception as exc:
             raise CbeFetchError(f"تعذر فتح ملف الإكسل (.xlsx): {exc}") from exc
 
+        missing_date_error: Optional[CbeMissingDateError] = None
         last_error: Optional[Exception] = None
         try:
             for ws in wb.worksheets:
@@ -487,12 +500,16 @@ def parse_cbe_excel(file_bytes: bytes, filename: str = "") -> CbeFetchResult:
                     continue
                 try:
                     return _parse_table_rows(rows, fallback_date=None, source="CBE_EXCEL")
+                except CbeMissingDateError as exc:
+                    if missing_date_error is None:
+                        missing_date_error = exc
+                    last_error = exc
                 except CbeFetchError as exc:
                     last_error = exc
         finally:
             wb.close()
 
-        raise last_error or CbeFetchError(
+        raise missing_date_error or last_error or CbeFetchError(
             "ملف الإكسل لا يحتوي على جدول أسعار بنك مركزي صالح (الأعمدة المطلوبة: العملة / بيع)."
         )
 
