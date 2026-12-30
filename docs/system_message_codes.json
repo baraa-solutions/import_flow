@@ -6673,6 +6673,17 @@
       "note"
     ]
   },
+  "SETTLEMENT_FX_RATE_CHANGED": {
+    "params": [
+      "confirmed_rate",
+      "currency",
+      "live_rate",
+      "on_date"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "SETTLEMENT_FX_RATE_MISSING": {
     "params": [
       "currency",

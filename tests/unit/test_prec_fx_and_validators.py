@@ -171,7 +171,9 @@ def test_alembic_exchange_rates_roundtrip_preserves_data_fk_and_sequence(tmp_pat
     cfg = Config(str(REPO_ROOT / "alembic.ini"))
     cfg.set_main_option("script_location", str(REPO_ROOT / "alembic"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == [NEW_REV]
+    heads = script.get_heads()
+    assert len(heads) == 1
+    assert NEW_REV in {rev.revision for rev in script.walk_revisions(head=heads[0])}
     assert script.get_revision(NEW_REV).down_revision == PREV_REV
 
     db_path = tmp_path / "fx_mig.db"

@@ -1865,6 +1865,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "SETTLEMENT_FX_RATE_MISSING": {
         "note": "No exchange rate registered for {currency} on {on_date}. Enter the exchange rate in the Currencies screen before calculating the settlement.",
     },
+    "SETTLEMENT_FX_RATE_CHANGED": {
+        "note": "Exchange rate for {currency} on {on_date} changed since confirmation (confirmed {confirmed_rate}, live {live_rate}). Re-confirm invoices settlement before approving.",
+    },
     "SETTLEMENT_NOT_EDITABLE": {
         "note": "Settlement {settlement_code} is {status} and cannot be edited or recalculated.",
     },

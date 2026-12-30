@@ -236,6 +236,7 @@ class ImportFile(Base):
     financial_settlement_date = Column(Date, nullable=True)
     financial_settlement_invoices_count = Column(Integer, default=0, nullable=True)
     financial_settlement_total_egp = Column(Float, default=0.0, nullable=True)
+    financial_settlement_fx_snapshot = Column(JSON, nullable=True)  # Confirmed CLO-01 FX rates (exact Decimal strings)
     actual_landed_cost_total_egp = Column(Float, default=0.0, nullable=True)
     actual_landed_cost_markup_factor = Column(Float, default=None, nullable=True)
     actual_landed_cost_variance_egp = Column(Float, default=0.0, nullable=True)

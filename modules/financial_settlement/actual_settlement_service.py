@@ -3,7 +3,7 @@ from modules.purchase_orders.display import display_description
 import logging
 import math
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 from typing import List, Optional, Dict, Any, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy.orm import Session
@@ -62,6 +62,7 @@ from .validators import (
     SETTLEMENT_ACTUAL_FOB_MISSING,
     SETTLEMENT_CUSTOMS_COMPONENTS_INCOMPLETE,
     SETTLEMENT_DUPLICATE_ACTIVE,
+    SETTLEMENT_FX_RATE_CHANGED,
     SETTLEMENT_FX_RATE_MISSING,
     coded_error,
     customs_components_mismatch_info,
@@ -76,6 +77,7 @@ from .validators import (
     ensure_no_other_active_settlement,
     ensure_no_client_adjustment_rows,
     ensure_settlement_editable,
+    fx_rate_changed_error,
     fx_rate_missing_error,
     currency_missing_error,
     validate_expense_invoice,
@@ -243,6 +245,8 @@ def aggregate_shipment_invoices_service(
     import_file_id: int,
     *,
     preview: bool = False,
+    fx: Optional[SettlementFx] = None,
+    bypass_fx_cache: bool = False,
 ) -> InvoicesAggregationResponse:
     """
     CLO-01: Multi-Source Invoice Aggregation Engine.
@@ -261,7 +265,8 @@ def aggregate_shipment_invoices_service(
     from modules.demurrage_detention.model import DemurrageTracking
 
     imp = require_active(db, ImportFile, import_file_id, IMPORT_FILE_LABEL_AR, status_code=404)
-    fx = SettlementFx(db, "commercial")
+    if fx is None:
+        fx = SettlementFx(db, "commercial", bypass_cache=bypass_fx_cache)
 
     currency: Optional[str] = None
     messages: List[SettlementMessage] = []
@@ -792,7 +797,8 @@ def confirm_invoices_settlement_service(
     ensure_file_open(imp)
     ensure_invoices_not_settled(imp)
 
-    agg = aggregate_shipment_invoices_service(db, payload.import_file_id)
+    fx = SettlementFx(db, "commercial", bypass_cache=True)
+    agg = aggregate_shipment_invoices_service(db, payload.import_file_id, fx=fx, bypass_fx_cache=True)
     invoices = agg.invoices
 
     unpaid_count = sum(1 for inv in invoices if inv.payment_status != "PAID")
@@ -814,12 +820,17 @@ def confirm_invoices_settlement_service(
         "rows": int(imp.financial_settlement_invoices_count or 0),
     }
 
-    # 1. Update ImportFile (with the FOB valuation snapshot the settled ledger was built on, qJZNzixC)
-    snapshot_fob_valuation(imp, resolve_fob_valuation(db, imp.import_file_id), actor)
+    # 1. Update ImportFile (with the FOB valuation snapshot and confirmed FX rate snapshot)
+    snapshot_fob_valuation(imp, resolve_fob_valuation(db, imp.import_file_id, fx=fx), actor)
     imp.financial_settlement_status = "INVOICES_SETTLED"
     imp.financial_settlement_date = today_date
     imp.financial_settlement_invoices_count = len(invoices)
     imp.financial_settlement_total_egp = total_settled_egp
+    imp.financial_settlement_fx_snapshot = {
+        "rates": fx.snapshot_rates(),
+        "confirmed_at": datetime.now(timezone.utc).isoformat(),
+        "confirmed_by": actor,
+    }
     current_progress = float(imp.progress_percent or 0.0)
     imp.progress_percent = max(current_progress, 98.5)
     imp.current_stage = "Stage 9: Landed Cost & File Closure"
@@ -1003,13 +1014,14 @@ def _calculate_actual_landed_cost(
     request: Optional[ActualLandedCostCalculationRequest] = None,
     *,
     preview: bool = False,
+    bypass_fx_cache: bool = False,
 ) -> Tuple[ActualLandedCostCalculationResponse, List[AggregatedInvoiceItemSchema]]:
     """The CLO-02 calculation plus the aggregated expense invoices it allocated (approve stores them)."""
     imp = require_active(db, ImportFile, import_file_id, IMPORT_FILE_LABEL_AR, status_code=404)
 
     req = request or ActualLandedCostCalculationRequest()
     pref = req.allocation_preference or "Value-Based"
-    fx = SettlementFx(db, "commercial")
+    fx = SettlementFx(db, "commercial", bypass_cache=bypass_fx_cache)
     messages: List[SettlementMessage] = []
     unit_tol = get_float_parameter(db, PARAM_VARIANCE_UNIT_TOLERANCE_EGP, DEFAULT_VARIANCE_UNIT_TOLERANCE_EGP)
     file_tol = get_float_parameter(db, PARAM_VARIANCE_FILE_TOLERANCE_EGP, DEFAULT_VARIANCE_FILE_TOLERANCE_EGP)
@@ -1025,7 +1037,13 @@ def _calculate_actual_landed_cost(
         sim = None
 
     # 2. Fetch all aggregated actual invoices
-    agg = aggregate_shipment_invoices_service(db, import_file_id, preview=preview)
+    agg = aggregate_shipment_invoices_service(
+        db,
+        import_file_id,
+        preview=preview,
+        fx=fx,
+        bypass_fx_cache=bypass_fx_cache,
+    )
     messages.extend(agg.messages)
     all_invoices = agg.invoices
     currency = agg.currency
@@ -1621,6 +1639,67 @@ def settlement_item_row(line: ActualLandedCostItemLine) -> Dict[str, Any]:
     return {**line.model_dump(), **canonical}
 
 
+def ensure_confirmed_fx_rates_match(db: Session, imp: ImportFile) -> None:
+    """Verify every FX rate locked at CLO-01 confirmation still matches the live database.
+
+    Reads directly from the database (bypassing the in-memory currency cache) and
+    compares exact ``Decimal`` values to avoid float drift. Missing/deactivated
+    rates fail with 409 ``SETTLEMENT_FX_RATE_MISSING``; changed rates fail with
+    409 ``SETTLEMENT_FX_RATE_CHANGED``. Legacy confirmations without a stored
+    snapshot are skipped here (approval still runs with ``bypass_fx_cache=True``).
+    """
+    snapshot = getattr(imp, "financial_settlement_fx_snapshot", None)
+    if not isinstance(snapshot, dict):
+        return
+    entries = snapshot.get("rates")
+    if not isinstance(entries, list) or not entries:
+        return
+
+    from modules.currencies.service import CurrencyService
+
+    currency_svc = CurrencyService(db)
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        currency = str(entry.get("currency") or "").upper().strip()
+        if not currency or currency == "EGP":
+            continue
+        rate_type = str(entry.get("rate_type") or "commercial").lower().strip()
+        on_date = _as_date(entry.get("on_date")) or cairo_today()
+        item_ref = entry.get("item_ref")
+        raw_confirmed = entry.get("rate")
+        if raw_confirmed is None:
+            raise fx_rate_missing_error(currency, on_date, item_ref=item_ref)
+        try:
+            confirmed_rate = Decimal(str(raw_confirmed))
+        except InvalidOperation as exc:
+            raise fx_rate_missing_error(currency, on_date, item_ref=item_ref) from exc
+        if not confirmed_rate.is_finite() or confirmed_rate <= _DEC_ZERO:
+            raise fx_rate_missing_error(currency, on_date, item_ref=item_ref)
+
+        try:
+            live_rate, _, live_rate_id = currency_svc.get_exact_rate_to_egp(
+                currency,
+                rate_type=rate_type,
+                as_of_date=on_date,
+                bypass_cache=True,
+            )
+        except HTTPException as exc:
+            if exc.status_code in (404, 409):
+                raise fx_rate_missing_error(currency, on_date, item_ref=item_ref) from exc
+            raise
+        if live_rate_id is None or live_rate <= _DEC_ZERO:
+            raise fx_rate_missing_error(currency, on_date, item_ref=item_ref)
+        if live_rate != confirmed_rate:
+            raise fx_rate_changed_error(
+                currency,
+                on_date,
+                confirmed_rate=confirmed_rate,
+                live_rate=live_rate,
+                item_ref=item_ref,
+            )
+
+
 def approve_actual_landed_cost_service(
     db: Session,
     payload: ApproveActualLandedCostRequest,
@@ -1642,13 +1721,19 @@ def approve_actual_landed_cost_service(
     ensure_file_open(imp)
     ensure_cost_not_approved(imp, get_settlement_by_import_file_id(db, imp.import_file_id))
     ensure_invoices_settled(imp)
+    ensure_confirmed_fx_rates_match(db, imp)
 
-    # Run calculation
+    # Run calculation with live DB FX lookups (never stale in-memory cache)
     calc_req = ActualLandedCostCalculationRequest(
         allocation_preference=payload.allocation_preference,
         custom_category_allocation=payload.custom_category_allocation,
     )
-    calc, expense_invoices = _calculate_actual_landed_cost(db, payload.import_file_id, calc_req)
+    calc, expense_invoices = _calculate_actual_landed_cost(
+        db,
+        payload.import_file_id,
+        calc_req,
+        bypass_fx_cache=True,
+    )
     if calc.fob_basis == "ESTIMATE":
         raise coded_error(
             status.HTTP_409_CONFLICT,
@@ -1758,7 +1843,15 @@ def approve_actual_landed_cost_service(
     MasterItemService.update_landed_costs_from_settlement(db, imp.import_file_id, items_json)
 
     # 2. Update ImportFile (FOB valuation snapshot of the approved landed cost, qJZNzixC)
-    snapshot_fob_valuation(imp, resolve_fob_valuation(db, imp.import_file_id), actor)
+    snapshot_fob_valuation(
+        imp,
+        resolve_fob_valuation(
+            db,
+            imp.import_file_id,
+            fx=SettlementFx(db, "commercial", bypass_cache=True),
+        ),
+        actor,
+    )
     imp.financial_settlement_status = "COST_ALLOCATED"
     imp.actual_landed_cost_total_egp = calc.actual_total_landed_cost_egp
     imp.actual_landed_cost_markup_factor = calc.actual_markup_factor

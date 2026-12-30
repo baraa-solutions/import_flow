@@ -714,10 +714,57 @@ class SettlementFx:
     hard-coded number, so it is refused with 409 ``SETTLEMENT_FX_RATE_MISSING`` (currency, on_date).
     Rate type (Q2): commercial for actual invoices, customs for the customs estimate."""
 
-    def __init__(self, db: Session, rate_type: str = "commercial"):
+    def __init__(self, db: Session, rate_type: str = "commercial", *, bypass_cache: bool = False):
         self.db = db
         self.rate_type = rate_type
+        self.bypass_cache = bypass_cache
         self._cache: Dict[Tuple[str, str, date], float] = {}
+        self._decimal_cache: Dict[Tuple[str, str, date], Decimal] = {}
+        self._lookups: Dict[Tuple[str, str, date], Dict[str, Any]] = {}
+
+    def rate_decimal(
+        self,
+        currency: Optional[str],
+        on_date: Optional[date] = None,
+        rate_type: Optional[str] = None,
+        item_ref: Optional[str] = None,
+    ) -> Decimal:
+        from modules.currencies.service import CurrencyService
+
+        code = (currency or "").upper().strip()
+        day = on_date or cairo_today()
+        if code == "EGP":
+            return Decimal("1")
+        rtype = (rate_type or self.rate_type).lower().strip()
+        key = (code, rtype, day)
+        if key in self._decimal_cache:
+            return self._decimal_cache[key]
+        rate_dec, eff_date, rate_id = _DEC_ZERO, None, None
+        if code:
+            try:
+                rate_dec, eff_date, rate_id = CurrencyService(self.db).get_exact_rate_to_egp(
+                    code,
+                    rate_type=rtype,
+                    as_of_date=day,
+                    bypass_cache=self.bypass_cache,
+                )
+            except HTTPException as exc:
+                if exc.status_code not in (404, 409):  # unregistered currency or missing rate -> coded 409 below
+                    raise
+        if rate_id is None or rate_dec <= _DEC_ZERO:
+            raise fx_rate_missing_error(code or None, day, item_ref=item_ref)
+        self._decimal_cache[key] = rate_dec
+        self._cache[key] = float(rate_dec)
+        self._lookups[key] = {
+            "currency": code,
+            "rate_type": rtype,
+            "on_date": day.isoformat(),
+            "rate": str(rate_dec),
+            "rate_id": rate_id,
+            "effective_date": eff_date.isoformat() if eff_date is not None else None,
+            "item_ref": item_ref,
+        }
+        return rate_dec
 
     def rate(
         self,
@@ -726,27 +773,11 @@ class SettlementFx:
         rate_type: Optional[str] = None,
         item_ref: Optional[str] = None,
     ) -> float:
-        from modules.currencies.service import CurrencyService
+        return float(self.rate_decimal(currency, on_date, rate_type=rate_type, item_ref=item_ref))
 
-        code = (currency or "").upper().strip()
-        day = on_date or cairo_today()
-        if code == "EGP":
-            return 1.0
-        rtype = rate_type or self.rate_type
-        key = (code, rtype, day)
-        if key in self._cache:
-            return self._cache[key]
-        rate_val, rate_id = 0.0, None
-        if code:
-            try:
-                rate_val, _, rate_id = CurrencyService(self.db)._get_rate_to_egp(code, rate_type=rtype, as_of_date=day)
-            except HTTPException as exc:
-                if exc.status_code not in (404, 409):  # unregistered currency or missing rate -> coded 409 below
-                    raise
-        if rate_id is None or not rate_val or float(rate_val) <= 0:
-            raise fx_rate_missing_error(code or None, day, item_ref=item_ref)
-        self._cache[key] = float(rate_val)
-        return float(rate_val)
+    def snapshot_rates(self) -> List[Dict[str, Any]]:
+        """Confirmed FX lookup entries in deterministic key order with exact Decimal strings."""
+        return [dict(self._lookups[k]) for k in sorted(self._lookups)]
 
     def rate_or_none(
         self,

@@ -251,26 +251,37 @@ class CurrencyService:
 
     # ─── Multi-Currency Conversion Engine Methods ─────────────────────────────
 
-    def _get_rate_to_egp(
-        self, currency_code: str, rate_type: str = "commercial", as_of_date: Optional[date] = None
-    ) -> tuple[float, Optional[date], Optional[int]]:
+    def get_exact_rate_to_egp(
+        self,
+        currency_code: str,
+        rate_type: str = "commercial",
+        as_of_date: Optional[date] = None,
+        *,
+        bypass_cache: bool = False,
+    ) -> tuple[Decimal, Optional[date], Optional[int]]:
+        """Return the unrounded Decimal rate to EGP, effective date, and rate_id.
+
+        When ``bypass_cache=True``, reads directly from the database without
+        reading or populating ``_RATE_CACHE``.
+        """
         code = currency_code.upper().strip()
         ref_date = as_of_date or cairo_today()
         if code == "EGP":
-            return 1.0, ref_date, None
+            return Decimal("1"), ref_date, None
 
         rtype = (rate_type or "commercial").lower().strip()
         cache_key = (code, rtype, ref_date)
         now = time.time()
-        with _CURRENCY_CACHE_LOCK:
-            cached_rate = _RATE_CACHE.get(cache_key)
-            if cached_rate is not None:
-                cached_time, rate_val, eff_date, rate_id = cached_rate
-                if now - cached_time < _CURRENCY_CACHE_TTL:
-                    return rate_val, eff_date, rate_id
+        if not bypass_cache:
+            with _CURRENCY_CACHE_LOCK:
+                cached_rate = _RATE_CACHE.get(cache_key)
+                if cached_rate is not None:
+                    cached_time, rate_val, eff_date, rate_id = cached_rate
+                    if now - cached_time < _CURRENCY_CACHE_TTL:
+                        return _to_exact_decimal(rate_val), eff_date, rate_id
 
         currency = self.repo.get_currency_by_code(code)
-        if not currency:
+        if not currency or not currency.is_active:
             raise CodedHTTPException(
                 status.HTTP_404_NOT_FOUND,
                 "CURRENCY_NOT_FOUND",
@@ -278,8 +289,8 @@ class CurrencyService:
                 currency=code,
             )
 
-        rate_obj = self.repo.get_latest_rate(currency.currency_id, target_date=ref_date)
-        if not rate_obj:
+        exact_row = self.repo.get_latest_rate_exact(currency.currency_id, target_date=ref_date)
+        if not exact_row:
             as_of_str = ref_date.isoformat() if isinstance(ref_date, (date, datetime)) else str(ref_date)
             raise CodedHTTPException(
                 status.HTTP_409_CONFLICT,
@@ -290,10 +301,29 @@ class CurrencyService:
                 as_of_date=as_of_str,
             )
 
-        rate_val = float(rate_obj.commercial_rate) if rtype == "commercial" else float(rate_obj.customs_rate)
-        with _CURRENCY_CACHE_LOCK:
-            _RATE_CACHE[cache_key] = (now, rate_val, rate_obj.effective_date, rate_obj.rate_id)
-        return rate_val, rate_obj.effective_date, rate_obj.rate_id
+        rate_dec = exact_row.commercial_rate if rtype == "commercial" else exact_row.customs_rate
+        eff_date = exact_row.rate.effective_date
+        rate_id = exact_row.rate.rate_id
+        if not bypass_cache:
+            with _CURRENCY_CACHE_LOCK:
+                _RATE_CACHE[cache_key] = (now, float(rate_dec), eff_date, rate_id)
+        return rate_dec, eff_date, rate_id
+
+    def _get_rate_to_egp(
+        self,
+        currency_code: str,
+        rate_type: str = "commercial",
+        as_of_date: Optional[date] = None,
+        *,
+        bypass_cache: bool = False,
+    ) -> tuple[float, Optional[date], Optional[int]]:
+        rate_dec, eff_date, rate_id = self.get_exact_rate_to_egp(
+            currency_code,
+            rate_type=rate_type,
+            as_of_date=as_of_date,
+            bypass_cache=bypass_cache,
+        )
+        return float(rate_dec), eff_date, rate_id
 
     def convert_currency(
         self,
