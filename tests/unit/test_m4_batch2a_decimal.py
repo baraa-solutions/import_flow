@@ -3,7 +3,7 @@
 - Non-financial quantity column (logistics_invoice_lines.quantity) remains Float
 - ORM roundtrip preserves exact Decimal precision (no IEEE-754 float drift)
 - Service math uses pure Decimal + explicit ROUND_HALF_UP (no Decimal/float TypeError)
-- Alembic b1d3f5a7c9e1 roundtrip: a9c1e3f5b7d9 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
+- Alembic b1d3f5a7c9e1 roundtrip: b1d2e3f4a5c6 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
   with PRAGMA foreign_keys=ON, row counts, exact per-currency totals, indexes, triggers,
   sqlite_sequence, integrity_check=ok, and foreign_key_check=[]
 """
@@ -66,7 +66,7 @@ from modules.logistics_invoices.schemas import (
 from modules.logistics_invoices.service import LogisticsInvoicesService
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OLD_REV = "a9c1e3f5b7d9"
+OLD_REV = "b1d2e3f4a5c6"
 NEW_REV = "b1d3f5a7c9e1"
 
 EXPECTED_TARGET_COLUMNS: dict[str, list[tuple[str, int, int]]] = {

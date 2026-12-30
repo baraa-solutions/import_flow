@@ -443,9 +443,11 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> e7f9a1b3c5d8 (FIX-03 stable user_id FKs, role_code snapshots, and SoD/role CHECKs on customs_declaration_adjustments)
     # -> f8a0b2c4d6e9 (M4 Phase 1 migrate 126 core financial Float columns to Numeric(20,6) / Numeric(20,8))
     # -> a9c1e3f5b7d9 (upgrade exchange_rates.commercial_rate & customs_rate from Numeric(12,4) to Numeric(20,8))
+    # -> b1d2e3f4a5c6 (FX-APPROVAL-GUARD add financial_settlement_fx_snapshot JSON column to import_files)
     # -> b1d3f5a7c9e1 (M4-BATCH2A migrate 52 RELEASE_BLOCKER Float columns across 11 tables to Numeric(20,6)/(20,8))
     assert HEAD_REVISION == "b1d3f5a7c9e1"
-    assert script.get_revision(HEAD_REVISION).down_revision == "a9c1e3f5b7d9"
+    assert script.get_revision(HEAD_REVISION).down_revision == "b1d2e3f4a5c6"
+    assert script.get_revision("b1d2e3f4a5c6").down_revision == "a9c1e3f5b7d9"
     assert script.get_revision("a9c1e3f5b7d9").down_revision == "f8a0b2c4d6e9"
     assert script.get_revision("f8a0b2c4d6e9").down_revision == "e7f9a1b3c5d8"
     assert script.get_revision("e7f9a1b3c5d8").down_revision == "d6e8f0a2b4c7"
