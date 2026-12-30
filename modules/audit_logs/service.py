@@ -1,4 +1,7 @@
 import json
+import math
+import re
+from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
 from fastapi import Response, status
 from sqlalchemy import or_
@@ -24,6 +27,46 @@ AUDIT_LOG_SORT_MAP = {
     "import_file_id": AuditLog.import_file_id,
     "reason_code": AuditLog.reason_code,
 }
+
+
+_STRICT_DECIMAL_LITERAL_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$")
+
+
+def _as_strict_decimal(val: Any) -> Optional[Decimal]:
+    """Parse finite numeric values (excluding bool) or strict decimal literals to Decimal."""
+    if isinstance(val, bool) or val is None:
+        return None
+    if isinstance(val, Decimal):
+        return val if val.is_finite() else None
+    if isinstance(val, int):
+        return Decimal(val)
+    if isinstance(val, float):
+        return Decimal(str(val)) if math.isfinite(val) else None
+    if isinstance(val, str) and _STRICT_DECIMAL_LITERAL_RE.match(val):
+        try:
+            dec = Decimal(val)
+        except InvalidOperation:
+            return None
+        return dec if dec.is_finite() else None
+    return None
+
+
+def _values_equal_for_audit(old_val: Any, new_val: Any) -> bool:
+    """Compare audit values without false-positive Decimal vs float/decimal-string diffs.
+
+    Preserves distinctions for booleans vs ints/Decimals, None vs 0, real numeric deltas,
+    and arbitrary strings (e.g. '001' vs '1', 'abc' vs 'def', 10 vs '10').
+    """
+    if isinstance(old_val, bool) != isinstance(new_val, bool):
+        return False
+    if old_val == new_val:
+        return True
+    if isinstance(old_val, Decimal) or isinstance(new_val, Decimal):
+        old_dec = _as_strict_decimal(old_val)
+        new_dec = _as_strict_decimal(new_val)
+        if old_dec is not None and new_dec is not None:
+            return old_dec == new_dec
+    return False
 
 
 class AuditLogService:
@@ -81,7 +124,7 @@ class AuditLogService:
                 changes_summary = f"Reactivated {entity_type} record"
             elif action == "UPDATE" and old_data and new_data:
                 for key, new_val in new_data.items():
-                    if key in old_data and old_data[key] != new_val:
+                    if key in old_data and not _values_equal_for_audit(old_data[key], new_val):
                         changes.append(f"{key}: '{old_data[key]}' -> '{new_val}'")
                 changes_summary = "Updated fields: " + (", ".join(changes) if changes else "No field values changed")
             else:

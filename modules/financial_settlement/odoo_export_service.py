@@ -1,4 +1,5 @@
 from datetime import datetime, date
+from decimal import Decimal
 from typing import Optional, Dict, Any, List
 import io
 import csv
@@ -140,31 +141,32 @@ def generate_odoo_journal_entry_service(
 
     expense_invoices = settlement.expense_invoices or []
 
-    # ACC2-T13: Calculate tax aggregates for tax-aware accounting
-    total_customs_vat_egp = 0.0
-    total_vendor_vat_egp = 0.0
+    # ACC2-T13: Calculate tax aggregates for tax-aware accounting (pure Decimal + ROUND_HALF_UP)
+    total_customs_vat_dec = Decimal("0")
+    total_vendor_vat_dec = Decimal("0")
     if config.import_vat_recoverable:
         for exp in expense_invoices:
             if is_seller_paid_expense(exp, incoterm=settlement.incoterm_code):
                 continue
             from .service import row_amount_egp  # no fabricated 1.0 rate for foreign-currency rows
 
-            amt = row_amount_egp(exp)
-            if amt == 0:
+            amt_dec = to_decimal(row_amount_egp(exp))
+            if amt_dec == 0:
                 continue
             duty_comp = exp.get("duty_component")
             # Schedule Tax (ضريبة الجدول) is non-recoverable; only customs VAT (vat_amount)
             # is recoverable customs input VAT, and must not also add vat_amount_egp.
             if duty_comp == "vat_amount":
-                total_customs_vat_egp += amt
+                total_customs_vat_dec += amt_dec
             elif duty_comp == "schedule_tax_amount":
                 continue
             else:
-                v_vat = float(exp.get("vat_amount_egp") or 0.0)
-                if v_vat > 0:
-                    total_vendor_vat_egp += v_vat
+                v_vat_dec = to_decimal(exp.get("vat_amount_egp"))
+                if v_vat_dec > 0:
+                    total_vendor_vat_dec += v_vat_dec
 
-    total_vat_input = round(total_customs_vat_egp + total_vendor_vat_egp, 2)
+    total_vat_input_dec = q_money(total_customs_vat_dec + total_vendor_vat_dec)
+    total_vat_input = float(total_vat_input_dec)
 
     # 1. DEBIT: Total Landed Cost (net of recoverable VAT if flagged) -> Inventory Valuation Account
     # EPIC-CUST-VAL: Check for Customs Valuation Uplift
@@ -174,26 +176,39 @@ def generate_odoo_journal_entry_service(
         CustomsClearanceRecord.is_active == True,
     ).order_by(CustomsClearanceRecord.customs_clearance_id.desc()).first()
 
-    uplift_duty_addition = 0.0
+    uplift_duty_addition_dec = Decimal("0")
     if clearance and getattr(clearance, "is_valuation_uplifted", False):
-        assessed_cif = float(getattr(clearance, "customs_assessed_cif_egp", 0.0) or getattr(clearance, "cif_base_amount", 0.0) or 0.0)
-        uplift_amt = float(getattr(clearance, "valuation_uplift_amount_egp", 0.0) or 0.0)
-        if assessed_cif > 0 and uplift_amt > 0:
+        assessed_cif_dec = (
+            to_decimal(getattr(clearance, "customs_assessed_cif_egp", None))
+            or to_decimal(getattr(clearance, "cif_base_amount", None))
+        )
+        uplift_amt_dec = to_decimal(getattr(clearance, "valuation_uplift_amount_egp", None))
+        if assessed_cif_dec > 0 and uplift_amt_dec > 0:
             from .service import row_amount_egp
-            total_customs_exp = sum(
-                row_amount_egp(exp) for exp in expense_invoices
-                if not is_seller_paid_expense(exp, incoterm=settlement.incoterm_code)
-                and classify_odoo_cost_category(exp.get("category") or "") == "Customs"
+            total_customs_exp_dec = sum(
+                (
+                    to_decimal(row_amount_egp(exp))
+                    for exp in expense_invoices
+                    if not is_seller_paid_expense(exp, incoterm=settlement.incoterm_code)
+                    and classify_odoo_cost_category(exp.get("category") or "") == "Customs"
+                ),
+                Decimal("0"),
             )
-            net_customs_in_landed = total_customs_exp - (total_customs_vat_egp if config.import_vat_recoverable else 0.0)
-            if net_customs_in_landed > 0:
-                uplift_ratio = min(1.0, uplift_amt / assessed_cif)
-                uplift_duty_addition = round(net_customs_in_landed * uplift_ratio, 2)
+            net_customs_in_landed_dec = total_customs_exp_dec - (
+                total_customs_vat_dec if config.import_vat_recoverable else Decimal("0")
+            )
+            if net_customs_in_landed_dec > 0:
+                uplift_ratio_dec = min(Decimal("1"), uplift_amt_dec / assessed_cif_dec)
+                uplift_duty_addition_dec = q_money(net_customs_in_landed_dec * uplift_ratio_dec)
 
-    total_landed_cost = float(q_money(settlement.total_landed_cost_egp))
-    inventory_debit = float(q_money(to_decimal(total_landed_cost) - (to_decimal(total_vat_input) if config.import_vat_recoverable else to_decimal(0))))
-    if uplift_duty_addition > 0 and inventory_debit > uplift_duty_addition:
-        base_inventory_debit = round(inventory_debit - uplift_duty_addition, 2)
+    total_landed_cost_dec = q_money(settlement.total_landed_cost_egp)
+    inventory_debit_dec = q_money(
+        total_landed_cost_dec - (total_vat_input_dec if config.import_vat_recoverable else Decimal("0"))
+    )
+    inventory_debit = float(inventory_debit_dec)
+    uplift_duty_addition = float(uplift_duty_addition_dec)
+    if uplift_duty_addition_dec > 0 and inventory_debit_dec > uplift_duty_addition_dec:
+        base_inventory_debit = float(q_money(inventory_debit_dec - uplift_duty_addition_dec))
         lines.append(
             OdooJournalLineItem(
                 account_code=config.inventory_account_code,
@@ -281,19 +296,28 @@ def generate_odoo_journal_entry_service(
         inv_no = (exp.get("invoice_no") or "N/A").strip()
         from .service import row_amount_egp  # no fabricated 1.0 rate for foreign-currency rows
 
-        amount_egp = row_amount_egp(exp)
+        amount_egp_dec = to_decimal(row_amount_egp(exp))
 
-        if amount_egp == 0:
+        if amount_egp_dec == 0:
             continue
 
-        wht_amt = round(float(exp.get("wht_amount_egp") or 0.0), 2)
+        wht_amt_dec = q_money(exp.get("wht_amount_egp"))
         # A negative row (downward recalculation adjustment) reduces the payable: posted as a debit.
-        debit_egp = -amount_egp if amount_egp < 0 else 0.0
-        if wht_amt > 0 and amount_egp > 0:
-            net_payable = round(float(exp.get("net_payable_egp") or (amount_egp - wht_amt)), 2)
-            credit_egp = net_payable
+        debit_egp_dec = -amount_egp_dec if amount_egp_dec < 0 else Decimal("0")
+        if wht_amt_dec > 0 and amount_egp_dec > 0:
+            raw_net = exp.get("net_payable_egp")
+            net_payable_dec = (
+                q_money(raw_net)
+                if raw_net is not None and to_decimal(raw_net) != 0
+                else q_money(amount_egp_dec - wht_amt_dec)
+            )
+            credit_egp_dec = net_payable_dec
         else:
-            credit_egp = amount_egp if amount_egp > 0 else 0.0
+            credit_egp_dec = amount_egp_dec if amount_egp_dec > 0 else Decimal("0")
+
+        debit_egp = float(debit_egp_dec)
+        credit_egp = float(credit_egp_dec)
+        wht_amt = float(wht_amt_dec)
 
         cost_cat = classify_odoo_cost_category(category)
         if cost_cat == "Freight":
@@ -331,8 +355,12 @@ def generate_odoo_journal_entry_service(
         # amount_currency is the foreign amount: the currency column names that currency (Odoo semantics).
         inv_currency = (exp.get("currency") or "EGP").upper()
         # Odoo: amount_currency carries the sign of the line balance (credit = negative, debit = positive).
-        fx_abs = abs(round(exp.get("amount_fx") or 0.0, 2))
-        amount_currency = (fx_abs if debit_egp > 0 else -fx_abs) if inv_currency != "EGP" and fx_abs else None
+        fx_abs_dec = abs(q_money(exp.get("amount_fx")))
+        amount_currency = (
+            float(fx_abs_dec if debit_egp_dec > 0 else -fx_abs_dec)
+            if inv_currency != "EGP" and fx_abs_dec
+            else None
+        )
         lines.append(
             OdooJournalLineItem(
                 account_code=acct_code,
@@ -363,11 +391,14 @@ def generate_odoo_journal_entry_service(
                 )
             )
 
-    # Balance Calculation
-    total_debit = round(sum(l.debit for l in lines), 2)
-    total_credit = round(sum(l.credit for l in lines), 2)
-    diff = round(abs(total_debit - total_credit), 2)
-    is_balanced = (diff <= JOURNAL_BALANCE_TOLERANCE_EGP)
+    # Balance Calculation (pure Decimal + ROUND_HALF_UP)
+    total_debit_dec = q_money(sum((to_decimal(l.debit) for l in lines), Decimal("0")))
+    total_credit_dec = q_money(sum((to_decimal(l.credit) for l in lines), Decimal("0")))
+    diff_dec = q_money(abs(total_debit_dec - total_credit_dec))
+    total_debit = float(total_debit_dec)
+    total_credit = float(total_credit_dec)
+    diff = float(diff_dec)
+    is_balanced = (diff_dec <= to_decimal(JOURNAL_BALANCE_TOLERANCE_EGP))
 
     return OdooJournalEntryResponse(
         settlement_id=settlement.settlement_id,
@@ -387,10 +418,18 @@ def generate_odoo_journal_entry_service(
         items_breakdown=settlement.item_landed_costs or [],
     )
 
-def export_odoo_csv_service(db: Session, settlement_id: int) -> str:
+def export_odoo_csv_service(
+    db: Session,
+    settlement_id: int,
+    config: Optional[OdooExportConfig] = None,
+) -> str:
     """
     Exports a clean CSV file strictly formatted for Odoo 15/16/17/18 `account.move` and `account.move.line` import.
     """
+    if config is None:
+        config = OdooExportConfig()
+    journal_code = config.journal_code or "MISC"
+
     settlement = get_settlement_by_id(db, settlement_id)
     if not settlement:
         raise HTTPException(status_code=404, detail="سجل التسوية المالية غير موجود.")
@@ -402,7 +441,7 @@ def export_odoo_csv_service(db: Session, settlement_id: int) -> str:
             raise build_customs_local_estimate_error(exp.get("invoice_no"), settlement.import_file_id)
     ensure_settlement_approved(settlement)
 
-    entry = generate_odoo_journal_entry_service(db, settlement_id)
+    entry = generate_odoo_journal_entry_service(db, settlement_id, config=config)
     ensure_journal_balanced(entry)
     output = io.StringIO()
     writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
@@ -431,7 +470,7 @@ def export_odoo_csv_service(db: Session, settlement_id: int) -> str:
             move_id_ref if idx == 0 else "",
             entry.entry_date if idx == 0 else "",
             entry.reference if idx == 0 else "",
-            "MISC" if idx == 0 else "",
+            journal_code if idx == 0 else "",
             line.account_code,
             line.partner_name,
             line.label,
@@ -444,7 +483,11 @@ def export_odoo_csv_service(db: Session, settlement_id: int) -> str:
 
     return output.getvalue()
 
-def export_odoo_excel_service(db: Session, settlement_id: int) -> bytes:
+def export_odoo_excel_service(
+    db: Session,
+    settlement_id: int,
+    config: Optional[OdooExportConfig] = None,
+) -> bytes:
     """
     Generates a beautifully formatted, bilingual Excel Workbook for Accounting and Audit.
     Contains:
@@ -452,6 +495,10 @@ def export_odoo_excel_service(db: Session, settlement_id: int) -> bytes:
     - Sheet 2: Accounting Journal Voucher (قيد اليومية المزدوج التفصيلي)
     - Sheet 3: Item Landed Cost Breakdown (تكلفة وصول الأصناف)
     """
+    if config is None:
+        config = OdooExportConfig()
+    journal_code = config.journal_code or "MISC"
+
     settlement = get_settlement_by_id(db, settlement_id)
     if not settlement:
         raise HTTPException(status_code=404, detail="سجل التسوية المالية غير موجود.")
@@ -463,7 +510,7 @@ def export_odoo_excel_service(db: Session, settlement_id: int) -> bytes:
             raise build_customs_local_estimate_error(exp.get("invoice_no"), settlement.import_file_id)
     ensure_settlement_approved(settlement)
 
-    entry = generate_odoo_journal_entry_service(db, settlement_id)
+    entry = generate_odoo_journal_entry_service(db, settlement_id, config=config)
     ensure_journal_balanced(entry)
     wb = openpyxl.Workbook()
 
@@ -512,7 +559,7 @@ def export_odoo_excel_service(db: Session, settlement_id: int) -> bytes:
             move_id_ref if idx == 0 else "",
             entry.entry_date if idx == 0 else "",
             entry.reference if idx == 0 else "",
-            "MISC" if idx == 0 else "",
+            journal_code if idx == 0 else "",
             line.account_code,
             line.partner_name,
             line.label,

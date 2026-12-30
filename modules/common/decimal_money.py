@@ -17,6 +17,23 @@ from typing import Any, List, Sequence
 MONEY_QUANTUM = Decimal("0.01")
 RATE_QUANTUM = Decimal("0.00000001")
 ZERO = Decimal("0")
+# Safe upper bound on |value / quantum| so quantization and integer conversion stay inside
+# Python's default 28-digit Decimal context (24 integer digits at quantum=0.01).
+MAX_ALLOCATION_SCALED_UNITS = Decimal("1e26")
+
+
+def _checked_scaled_units(value: Decimal, quantum: Decimal, label: str) -> Decimal:
+    try:
+        scaled = value / quantum
+    except InvalidOperation as exc:
+        raise ValueError(
+            f"{label} exceeds supported Decimal precision for quantum {quantum!r}: {value!r}"
+        ) from exc
+    if not scaled.is_finite() or abs(scaled) >= MAX_ALLOCATION_SCALED_UNITS:
+        raise ValueError(
+            f"{label} exceeds supported Decimal precision (max 24 integer digits / 1e24 at quantum 0.01): {value!r}"
+        )
+    return scaled
 
 
 def to_decimal(value: Any, default: Decimal = ZERO) -> Decimal:
@@ -82,10 +99,17 @@ def allocate_remainder_to_last(
         raise ValueError(f"quantum must be positive, got {quantum!r}")
 
     raw = [to_decimal(v) for v in raw_values]
-    target_q = q_money(target_total, quantum)
-    target_units = int((target_q / quantum).to_integral_value(rounding=ROUND_HALF_UP))
+    target_dec = to_decimal(target_total)
+    _checked_scaled_units(target_dec, quantum, "Allocation target")
+    try:
+        target_q = q_money(target_dec, quantum)
+    except InvalidOperation as exc:
+        raise ValueError(
+            f"Allocation target exceeds supported Decimal precision for quantum {quantum!r}: {target_total!r}"
+        ) from exc
+    target_units = int(_checked_scaled_units(target_q, quantum, "Allocation target").to_integral_value(rounding=ROUND_HALF_UP))
 
-    scaled = [v / quantum for v in raw]
+    scaled = [_checked_scaled_units(v, quantum, "Allocation share") for v in raw]
     base_units = [int(s.to_integral_value(rounding=ROUND_FLOOR)) for s in scaled]
     deficit = target_units - sum(base_units)
 

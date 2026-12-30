@@ -450,41 +450,67 @@ def aggregate_shipment_invoices_service(
                 "party_type_ar": inv.party_type_ar,
                 "party_name": inv.party_name,
                 "invoices_count": 0,
-                "total_egp": 0.0,
-                "paid_egp": 0.0,
-                "remaining_egp": 0.0,
-                "net_payable_egp": 0.0,
+                "total_egp": _DEC_ZERO,
+                "paid_egp": _DEC_ZERO,
+                "remaining_egp": _DEC_ZERO,
+                "net_payable_egp": _DEC_ZERO,
             }
         parties_map[pkey]["invoices_count"] += 1
         if inv.amount_egp is not None:
-            parties_map[pkey]["total_egp"] = round(parties_map[pkey]["total_egp"] + inv.amount_egp, 2)
-        parties_map[pkey]["paid_egp"] = round(parties_map[pkey]["paid_egp"] + (inv.paid_amount_egp or 0.0), 2)
+            parties_map[pkey]["total_egp"] += to_decimal(inv.amount_egp)
+        parties_map[pkey]["paid_egp"] += to_decimal(inv.paid_amount_egp)
         if inv.remaining_amount_egp is not None:
-            parties_map[pkey]["remaining_egp"] = round(parties_map[pkey]["remaining_egp"] + inv.remaining_amount_egp, 2)
+            parties_map[pkey]["remaining_egp"] += to_decimal(inv.remaining_amount_egp)
         net_egp = inv.net_payable_egp if inv.net_payable_egp is not None else inv.amount_egp
         if net_egp is not None:
-            parties_map[pkey]["net_payable_egp"] = round(parties_map[pkey].get("net_payable_egp", 0.0) + net_egp, 2)
+            parties_map[pkey]["net_payable_egp"] += to_decimal(net_egp)
 
-    parties_summary = [InvoicesPartySummary(**pdata) for pdata in parties_map.values()]
+    parties_summary = [
+        InvoicesPartySummary(
+            **{
+                **pdata,
+                "total_egp": float(pdata["total_egp"].quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)),
+                "paid_egp": float(pdata["paid_egp"].quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)),
+                "remaining_egp": float(pdata["remaining_egp"].quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)),
+                "net_payable_egp": float(pdata["net_payable_egp"].quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)),
+            }
+        )
+        for pdata in parties_map.values()
+    ]
 
     has_unpriced = any(inv.amount_egp is None for inv in invoices)
-    total_paid = round(sum(inv.paid_amount_egp or 0.0 for inv in invoices), 2)
-    total_wht = round(sum(inv.withholding_tax_amount_egp or 0.0 for inv in invoices), 2)
+    total_paid_dec = sum((to_decimal(inv.paid_amount_egp) for inv in invoices), _DEC_ZERO).quantize(
+        MONEY_QUANTUM, rounding=ROUND_HALF_UP
+    )
+    total_wht_dec = sum((to_decimal(inv.withholding_tax_amount_egp) for inv in invoices), _DEC_ZERO).quantize(
+        MONEY_QUANTUM, rounding=ROUND_HALF_UP
+    )
+    total_paid = float(total_paid_dec)
+    total_wht = float(total_wht_dec)
     if has_unpriced:
         total_amt: Optional[float] = None
         total_rem: Optional[float] = None
         total_net: Optional[float] = None
         readiness: Optional[float] = None
     else:
-        total_amt = round(sum(inv.amount_egp for inv in invoices), 2)
-        total_rem = round(sum(inv.remaining_amount_egp for inv in invoices), 2)
-        total_net = round(sum((inv.net_payable_egp if inv.net_payable_egp is not None else inv.amount_egp) for inv in invoices), 2)
-        rem_dec = Decimal(str(total_rem)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        if total_net <= 0 or rem_dec <= Decimal("0.01"):
+        total_amt_dec = sum((to_decimal(inv.amount_egp) for inv in invoices), _DEC_ZERO).quantize(
+            MONEY_QUANTUM, rounding=ROUND_HALF_UP
+        )
+        total_rem_dec = sum((to_decimal(inv.remaining_amount_egp) for inv in invoices), _DEC_ZERO).quantize(
+            MONEY_QUANTUM, rounding=ROUND_HALF_UP
+        )
+        total_net_dec = sum(
+            (to_decimal(inv.net_payable_egp if inv.net_payable_egp is not None else inv.amount_egp) for inv in invoices),
+            _DEC_ZERO,
+        ).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+        total_amt = float(total_amt_dec)
+        total_rem = float(total_rem_dec)
+        total_net = float(total_net_dec)
+        if total_net_dec <= _DEC_ZERO or total_rem_dec <= Decimal("0.01"):
             readiness = 100.0
         else:
-            raw_pct = (Decimal(str(total_paid)) / Decimal(str(total_net))) * Decimal("100")
-            trunc_pct = raw_pct.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+            raw_pct = (total_paid_dec / total_net_dec) * Decimal("100")
+            trunc_pct = raw_pct.quantize(MONEY_QUANTUM, rounding=ROUND_DOWN)
             readiness = float(min(Decimal("99.99"), max(Decimal("0.00"), trunc_pct)))
 
     warnings: List[str] = list(wht_warnings)

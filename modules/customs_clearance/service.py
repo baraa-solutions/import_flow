@@ -3162,8 +3162,9 @@ def record_clearance_invoice_service(
         )
 
     currency = (payload.currency or "EGP").strip() or "EGP"
-    amount_egp = payload.amount_egp
-    if amount_egp is None or amount_egp <= 0.0:
+    amount_egp_raw = payload.amount_egp
+    amount_fx_dec = to_decimal(payload.amount_fx)
+    if amount_egp_raw is None or to_decimal(amount_egp_raw) <= Decimal("0"):
         if currency.upper() != "EGP" and not payload.exchange_rate:
             raise coded_error(
                 status.HTTP_400_BAD_REQUEST,
@@ -3171,22 +3172,34 @@ def record_clearance_invoice_service(
                 "سعر الصرف مطلوب لفاتورة بعملة أجنبية.",
                 currency=currency,
             )
-        if payload.amount_fx > 0:
-            amount_egp = round(payload.amount_fx * (payload.exchange_rate or 1.0), 2)
+        if amount_fx_dec > Decimal("0"):
+            rate_dec = (
+                to_decimal(payload.exchange_rate)
+                if payload.exchange_rate is not None and to_decimal(payload.exchange_rate) != Decimal("0")
+                else Decimal("1")
+            )
+            amount_egp_dec = q_money(amount_fx_dec * rate_dec)
+        else:
+            amount_egp_dec = to_decimal(amount_egp_raw)
+    else:
+        amount_egp_dec = to_decimal(amount_egp_raw)
+    amount_egp = float(amount_egp_dec)
     # Stored rate: the given one; EGP = 1.0; a foreign invoice with only an EGP amount: implied rate or None.
     if payload.exchange_rate:
         stored_rate = payload.exchange_rate
     elif currency.upper() == "EGP":
         stored_rate = 1.0
-    elif payload.amount_fx and payload.amount_fx > 0 and amount_egp:
-        stored_rate = amount_egp / payload.amount_fx
+    elif amount_fx_dec > Decimal("0") and amount_egp_dec:
+        stored_rate = float(amount_egp_dec / amount_fx_dec)
     else:
         stored_rate = None
     # Q2: When vat_included=True, amount_egp already includes VAT — do not double-add vat_amount.
+    vat_dec = to_decimal(payload.vat_amount)
+    wht_dec = to_decimal(payload.wht_amount)
     if payload.vat_included:
-        net_payable = round(amount_egp - (payload.wht_amount or 0.0), 2)
+        net_payable = float(q_money(amount_egp_dec - wht_dec))
     else:
-        net_payable = round(amount_egp + (payload.vat_amount or 0.0) - (payload.wht_amount or 0.0), 2)
+        net_payable = float(q_money(amount_egp_dec + vat_dec - wht_dec))
 
     def write() -> ClearanceExpenseInvoice:
         invoice = ClearanceExpenseInvoice(
