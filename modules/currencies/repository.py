@@ -224,8 +224,7 @@ class CurrencyRepository:
 
         Precision note: rates are passed straight through without Python rounding
         or truncation. ExchangeRate.commercial_rate / customs_rate are declared as
-        Numeric(12, 4); SQLite stores the unrounded value as REAL while SQLAlchemy's
-        SQLite Numeric processor rounds ORM reads to 4 decimal places.
+        Numeric(20, 8) (matching M4-DECIMAL FX-rate precision standard).
         """
         if not items:
             return []

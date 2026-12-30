@@ -644,12 +644,12 @@ class TestDecimalNoRounding:
             assert raw_usd == 53.624678
             assert raw_jpy == 0.33707125
 
-            # Documented DB-column constraint: ExchangeRate.commercial_rate is Numeric(12, 4),
-            # so SQLAlchemy's SQLite processor rounds ORM reads to 4 decimal places.
+            # ExchangeRate.commercial_rate is now Numeric(20, 8),
+            # so ORM reads preserve full 8-decimal precision without rounding to 4 decimals.
             orm_usd = svc.repo.get_latest_rate(usd.currency_id, target_date=date(2026, 11, 15))
             orm_jpy = svc.repo.get_latest_rate(jpy.currency_id, target_date=date(2026, 11, 15))
-            assert orm_usd.commercial_rate == Decimal("53.6247")
-            assert orm_jpy.commercial_rate == Decimal("0.3371")
+            assert orm_usd.commercial_rate == Decimal("53.62467800")
+            assert orm_jpy.commercial_rate == Decimal("0.33707125")
         finally:
             session.close()
             engine.dispose()

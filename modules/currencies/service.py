@@ -12,6 +12,7 @@ from modules.common.errors import CodedHTTPException
 
 from modules.common.clock import cairo_today
 from modules.common.audit_stamp import SYSTEM_ACTOR, set_updated_info
+from modules.common.decimal_money import MONEY_QUANTUM, RATE_QUANTUM, q_money, to_decimal
 from modules.currencies.model import Currency, ExchangeRate
 from modules.currencies.repository import CurrencyRepository
 from modules.currencies.schemas import (
@@ -309,14 +310,19 @@ class CurrencyService:
         from_rate_egp, from_date, from_rate_id = self._get_rate_to_egp(from_code, rate_type=rate_type, as_of_date=as_of_date)
         to_rate_egp, _, _ = self._get_rate_to_egp(to_code, rate_type=rate_type, as_of_date=as_of_date)
 
-        base_egp = amount * from_rate_egp
-        converted_amount = base_egp / to_rate_egp
-        applied_rate = from_rate_egp / to_rate_egp
+        amount_dec = to_decimal(amount)
+        from_rate_dec = to_decimal(from_rate_egp)
+        to_rate_dec = to_decimal(to_rate_egp)
+        base_egp_dec = amount_dec * from_rate_dec
+        converted_dec = base_egp_dec / to_rate_dec
+        applied_rate_dec = q_money(from_rate_dec / to_rate_dec, RATE_QUANTUM)
+        converted_q = q_money(converted_dec, MONEY_QUANTUM)
+        base_egp_q = q_money(base_egp_dec, MONEY_QUANTUM)
 
         rate_type_label = "البنك التجاري" if rate_type == "commercial" else "الجمارك الرسمي"
         summary_ar = (
-            f"تم تحويل {amount:,.2f} {from_code} إلى {converted_amount:,.2f} {to_code} "
-            f"بسعر صرف {applied_rate:.4f} ({rate_type_label})"
+            f"تم تحويل {amount_dec:,.2f} {from_code} إلى {converted_dec:,.2f} {to_code} "
+            f"بسعر صرف {applied_rate_dec:.4f} ({rate_type_label})"
         )
 
         return CurrencyConversionResponse(
@@ -324,9 +330,9 @@ class CurrencyService:
             from_currency_code=from_code,
             to_currency_code=to_code,
             rate_type=rate_type,
-            applied_rate=round(applied_rate, 4),
-            converted_amount=round(converted_amount, 2),
-            base_currency_equivalent_egp=round(base_egp, 2),
+            applied_rate=float(applied_rate_dec),
+            converted_amount=float(converted_q),
+            base_currency_equivalent_egp=float(base_egp_q),
             rate_date=from_date,
             exchange_rate_id=from_rate_id,
             summary_ar=summary_ar,
@@ -422,17 +428,23 @@ class CurrencyService:
             )
 
         is_customs = rate_type.lower() == "customs"
-        rate_val = float(rate_obj.customs_rate) if is_customs else float(rate_obj.commercial_rate)
+        raw_rate = rate_obj.customs_rate if is_customs else rate_obj.commercial_rate
+        rate_dec = q_money(raw_rate, RATE_QUANTUM)
+        rate_str = (
+            f"{rate_dec:.4f}"
+            if rate_dec == rate_dec.quantize(Decimal("0.0001"))
+            else f"{rate_dec.normalize():f}"
+        )
         rate_type_label = "الجمركي الرسمي" if is_customs else "التجاري بالبنك"
         rate_type_label_en = "Official customs" if is_customs else "Commercial bank"
-        note_ar = f"السعر {rate_type_label} المعلن بتاريخ {rate_obj.effective_date}: 1 {clean_code} = {rate_val:.4f} ج.م"
-        note_en = f"{rate_type_label_en} rate effective {rate_obj.effective_date}: 1 {clean_code} = {rate_val:.4f} EGP"
+        note_ar = f"السعر {rate_type_label} المعلن بتاريخ {rate_obj.effective_date}: 1 {clean_code} = {rate_str} ج.م"
+        note_en = f"{rate_type_label_en} rate effective {rate_obj.effective_date}: 1 {clean_code} = {rate_str} EGP"
 
         return HistoricalRateResponse(
             currency_code=currency.currency_code,
             currency_name=currency.currency_name,
             rate_type=rate_type.lower(),
-            rate=round(rate_val, 4),
+            rate=float(rate_dec),
             effective_date=rate_obj.effective_date,
             as_of_date=target_date,
             rate_id=rate_obj.rate_id,
