@@ -442,8 +442,10 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> d6e8f0a2b4c7 (F32:13 partial unique index uq_acid_sessions_active_number on acid_registration_sessions)
     # -> e7f9a1b3c5d8 (FIX-03 stable user_id FKs, role_code snapshots, and SoD/role CHECKs on customs_declaration_adjustments)
     # -> f8a0b2c4d6e9 (M4 Phase 1 migrate 126 core financial Float columns to Numeric(20,6) / Numeric(20,8))
-    assert HEAD_REVISION == "f8a0b2c4d6e9"
-    assert script.get_revision(HEAD_REVISION).down_revision == "e7f9a1b3c5d8"
+    # -> a9c1e3f5b7d9 (upgrade exchange_rates.commercial_rate & customs_rate from Numeric(12,4) to Numeric(20,8))
+    assert HEAD_REVISION == "a9c1e3f5b7d9"
+    assert script.get_revision(HEAD_REVISION).down_revision == "f8a0b2c4d6e9"
+    assert script.get_revision("f8a0b2c4d6e9").down_revision == "e7f9a1b3c5d8"
     assert script.get_revision("e7f9a1b3c5d8").down_revision == "d6e8f0a2b4c7"
     assert script.get_revision("d6e8f0a2b4c7").down_revision == "c5d7e9f1a3b6"
     assert script.get_revision("c5d7e9f1a3b6").down_revision == "b4c6d8e0f2a5"

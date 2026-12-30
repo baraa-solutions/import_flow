@@ -222,8 +222,8 @@ class TestCbeCurrencyServiceSync:
 
         jpy = svc.repo.get_currency_by_code("JPY")
         jpy_latest = svc.repo.get_latest_rate(jpy.currency_id, target_date=date(2026, 11, 11))
-        assert float(jpy_latest.commercial_rate) == 0.3371
-        assert float(jpy_latest.customs_rate) == 0.3371
+        assert float(jpy_latest.commercial_rate) == 0.337071
+        assert float(jpy_latest.customs_rate) == 0.337071
         assert resp2.synced_count == 0
         assert active_usd_rates[0].version == 1
 

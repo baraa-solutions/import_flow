@@ -153,7 +153,7 @@ def test_cross_currency_conversion(db_session: Session):
         effective_date=date(2026, 10, 1),
     ))
 
-    # Convert 100 USD to EUR: 100 * 50.00 / 52.80 = 94.70, applied_rate = 50.00 / 52.80 = 0.947
+    # Convert 100 USD to EUR: 100 * 50.00 / 52.80 = 94.70, applied_rate = 50.00 / 52.80 = 0.9469697 (8 decimals)
     resp = service.convert_currency(
         amount=100.0,
         from_currency_code="USD",
@@ -162,7 +162,7 @@ def test_cross_currency_conversion(db_session: Session):
         as_of_date=date(2026, 10, 5),
     )
     assert resp.converted_amount == 94.70
-    assert resp.applied_rate == 0.947
+    assert resp.applied_rate == 0.9469697
 
 
 def test_rate_miss_is_not_cached(db_session: Session):

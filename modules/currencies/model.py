@@ -56,9 +56,9 @@ class ExchangeRate(Base):
     # Foreign Key
     currency_id = Column(Integer, ForeignKey("currencies.currency_id"), nullable=False, index=True)
 
-    # Rates against Base Currency (EGP)
-    commercial_rate = Column(Numeric(12, 4), nullable=False)  # Bank Commercial Rate (سعر البنك)
-    customs_rate = Column(Numeric(12, 4), nullable=False)     # Official Egyptian Customs Rate (سعر الصرف الجمركي)
+    # Rates against Base Currency (EGP) — Numeric(20, 8) matches M4-DECIMAL FX-rate precision standard
+    commercial_rate = Column(Numeric(20, 8), nullable=False)  # Bank Commercial Rate (سعر البنك)
+    customs_rate = Column(Numeric(20, 8), nullable=False)     # Official Egyptian Customs Rate (سعر الصرف الجمركي)
 
     effective_date = Column(Date, nullable=False, index=True)
     is_active = Column(Boolean, default=True, nullable=False)

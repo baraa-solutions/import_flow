@@ -14,6 +14,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from modules.common import enum_codes
+from modules.common.decimal_money import MONEY_QUANTUM, ZERO, q_money, to_decimal
 from modules.common.validators import require_active
 from modules.purchase_orders.model import PurchaseOrder
 from modules.suppliers.model import Supplier
@@ -559,13 +560,16 @@ def require_variance_reason(
         )
 
 
+_BUNDLED_TOLERANCE = Decimal("0.01")
+
+
 def is_our_commission_bundled(
     *,
     swift_charge_bearer: Optional[str],
-    swift_transferred_amount: Optional[float],
+    swift_transferred_amount: Any,
     swift_currency: Optional[str],
-    gross_transferred_amount: Optional[float],
-    our_bank_commission_amount: Optional[float],
+    gross_transferred_amount: Any,
+    our_bank_commission_amount: Any,
     our_bank_commission_currency: Optional[str],
 ) -> bool:
     """True when an ``OUR`` transfer bundles ``our_bank_commission_amount`` inside ``swift_transferred_amount``
@@ -574,19 +578,19 @@ def is_our_commission_bundled(
         return False
     if swift_transferred_amount is None or gross_transferred_amount is None or our_bank_commission_amount is None:
         return False
-    comm = float(our_bank_commission_amount)
-    if comm <= 0:
+    comm = to_decimal(our_bank_commission_amount)
+    if comm <= ZERO:
         return False
     transfer_ccy = (swift_currency or "").strip().upper()
     comm_ccy = (our_bank_commission_currency or transfer_ccy).strip().upper()
     if not transfer_ccy or comm_ccy != transfer_ccy:
         return False
-    gross = float(gross_transferred_amount)
-    transferred = float(swift_transferred_amount)
-    return gross > 0 and abs((gross + comm) - transferred) < 0.01
+    gross = to_decimal(gross_transferred_amount)
+    transferred = to_decimal(swift_transferred_amount)
+    return gross > ZERO and abs((gross + comm) - transferred) < _BUNDLED_TOLERANCE
 
 
-def payment_principal_foreign_amount(req: Any) -> float:
+def payment_principal_foreign_amount(req: Any) -> Decimal:
     """Foreign-currency principal transferred for the supplier (excluding bundled ``OUR`` bank commission)."""
     transferred = getattr(req, "swift_transferred_amount", None)
     if transferred is not None:
@@ -598,16 +602,17 @@ def payment_principal_foreign_amount(req: Any) -> float:
             our_bank_commission_amount=getattr(req, "our_bank_commission_amount", None),
             our_bank_commission_currency=getattr(req, "our_bank_commission_currency", None),
         ):
-            return float(getattr(req, "gross_transferred_amount"))
-        return float(transferred)
-    return float(getattr(req, "requested_amount", None) or 0.0)
+            return to_decimal(getattr(req, "gross_transferred_amount"))
+        return to_decimal(transferred)
+    return to_decimal(getattr(req, "requested_amount", None))
 
 
-def payment_principal_egp(req: Any) -> Optional[float]:
+def payment_principal_egp(req: Any) -> Optional[Decimal]:
     """Realised supplier principal in EGP (excluding bundled ``OUR`` bank commission).
     When ``is_our_commission_bundled`` is true and ``paid_exchange_rate > 0``, derives
-    ``gross_transferred_amount * paid_exchange_rate`` so both pre-FIX-06 (gross ``paid_amount_egp``)
-    and post-FIX-06 (principal ``paid_amount_egp``) rows produce the exact same value."""
+    ``gross_transferred_amount * paid_exchange_rate`` quantized with ``ROUND_HALF_UP`` so both
+    pre-FIX-06 (gross ``paid_amount_egp``) and post-FIX-06 (principal ``paid_amount_egp``) rows
+    produce the exact same value."""
     if is_our_commission_bundled(
         swift_charge_bearer=getattr(req, "swift_charge_bearer", None),
         swift_transferred_amount=getattr(req, "swift_transferred_amount", None),
@@ -617,9 +622,12 @@ def payment_principal_egp(req: Any) -> Optional[float]:
         our_bank_commission_currency=getattr(req, "our_bank_commission_currency", None),
     ):
         paid_rate = getattr(req, "paid_exchange_rate", None)
-        if paid_rate is not None and float(paid_rate) > 0:
-            return round(float(getattr(req, "gross_transferred_amount")) * float(paid_rate), 2)
+        if paid_rate is not None:
+            paid_rate_dec = to_decimal(paid_rate)
+            if paid_rate_dec > ZERO:
+                gross_dec = to_decimal(getattr(req, "gross_transferred_amount"))
+                return q_money(gross_dec * paid_rate_dec, MONEY_QUANTUM, rounding=ROUND_HALF_UP)
     paid_egp = getattr(req, "paid_amount_egp", None)
-    return float(paid_egp) if paid_egp is not None else None
+    return to_decimal(paid_egp) if paid_egp is not None else None
 
 
