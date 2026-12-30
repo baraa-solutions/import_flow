@@ -12,6 +12,11 @@ sources of truth, so nothing is entered twice:
 * DEBIT  ``ADVANCE_PAID``    a paid payment request on the ADVANCE_PAYMENT pathway (or typed "Advance Payment").
 * DEBIT  ``PAYMENT_SETTLED`` any other paid payment request, and an LC / CAD instrument settled by the bank
   (status SETTLED) for the part of the file payable not already covered by paid requests (no double debit).
+* CREDIT ``PAYMENT_SETTLED`` (``source_key = REF:{refund_id}``) an actually received cash/bank ``SupplierRefund``
+  (status ``RECEIVED`` with ``settlement_type = 'REFUND'``, or legacy ``CLOSED`` with ``settlement_type`` ``'REFUND'``
+  or ``NULL``, and finite ``received_amount > 0``). Reduces an overpaid/negative balance back toward 0 without
+  inflating ``billed_fx`` or ``open_payable_fx``. Non-cash D02 settlements (``CREDIT_NOTE``, ``CARRY_FORWARD``) and
+  unclassified ``RECEIVED`` rows (``settlement_type = NULL``) are excluded to avoid double-counting or premature posting.
 * MEMO   ``LC_COMMITTED`` / ``CAD_ACCEPTED`` the bank commitment of an issued LC / accepted CAD. Memo entries are
   shown on the statement but never change the balance (the liability is the invoice; the commitment is how it
   will be paid).
@@ -42,6 +47,7 @@ ADMIN creates the PO through the normal create with ``credit_limit_override_reas
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -96,6 +102,9 @@ MONEY_EPS = 0.005
 LEDGER_CODE_PREFIX = "SLE"
 WARNING_FILE_NOT_VALUED = "SUPPLIER_LEDGER_FILE_NOT_VALUED"
 WARNING_INSTRUMENT_FX_MISSING = "SUPPLIER_LEDGER_INSTRUMENT_FX_MISSING"
+WARNING_REFUND_FX_MISSING = "SUPPLIER_LEDGER_REFUND_FX_MISSING"
+_REFUND_INCLUDED_STATUSES = ("RECEIVED", "CLOSED")
+_REFUND_CASH_SETTLEMENT_TYPES = ("", "REFUND")
 
 _DIRECTION_ORDER = {CREDIT: 0, DEBIT: 1, MEMO: 2}
 # Explicit "N days" first (so "Plan 30 / 60 days" -> 60 and "T/T in 2 installments, 90 days" -> 90), then
@@ -247,7 +256,8 @@ def aging_bucket(days_past_due: int) -> str:
 
 
 def _invoice_sort_key(d: LedgerDraft) -> tuple:
-    return (d.due_date or d.entry_date, d.entry_date, d.source_key)
+    # Prioritize billed invoices before non-invoice credit refunds so refunds absorb overpayment remainders.
+    return (0 if d.entry_type == INVOICE_BILLED else 1, d.due_date or d.entry_date, d.entry_date, d.source_key)
 
 
 def allocate_payments(drafts: Sequence[LedgerDraft]) -> None:
@@ -324,8 +334,11 @@ def summarize_balances(
     for d in drafts:
         b = out.setdefault(d.currency, CurrencyBalance(currency=d.currency))
         if d.direction == CREDIT:
-            b.billed_fx = _r(b.billed_fx + d.amount_fx)
-            b.open_payable_fx = _r(b.open_payable_fx + d.open_amount_fx)
+            if d.entry_type == INVOICE_BILLED:
+                b.billed_fx = _r(b.billed_fx + d.amount_fx)
+                b.open_payable_fx = _r(b.open_payable_fx + d.open_amount_fx)
+            else:  # received cash refund reduces net paid without inflating billed invoices or open payable
+                b.paid_fx = _r(b.paid_fx - d.amount_fx)
             b.book_balance_egp = _r(b.book_balance_egp + d.amount_egp)
         elif d.direction == DEBIT:
             b.paid_fx = _r(b.paid_fx + d.amount_fx)
@@ -350,7 +363,7 @@ def build_aging(
         if d.direction == DEBIT and d.open_amount_fx > 0:
             a = out.setdefault(d.currency, CurrencyAging(currency=d.currency))
             a.unapplied_fx = _r(a.unapplied_fx + d.open_amount_fx)
-        if d.direction != CREDIT or d.open_amount_fx <= 0:
+        if d.direction != CREDIT or d.entry_type != INVOICE_BILLED or d.open_amount_fx <= 0:
             continue
         a = out.setdefault(d.currency, CurrencyAging(currency=d.currency))
         days = (as_of - (d.due_date or d.entry_date)).days
@@ -668,6 +681,116 @@ def _book_egp_payments_in_file_currency(payments, imp, lines, inst, fx, warnings
         p.description = f"{p.description} ({note})" if p.description else note
 
 
+def _refund_drafts(
+    db: Session,
+    supplier_id: int,
+    files_by_id: Dict[int, object],
+    payments: Sequence[LedgerDraft],
+    fx,
+    warnings: List[dict],
+) -> List[LedgerDraft]:
+    """Cash/bank supplier refunds actually received (status RECEIVED with settlement_type='REFUND', or legacy
+    CLOSED with settlement_type in ('REFUND', NULL), and finite received_amount > 0).
+    Under D02/FIX-05, RECEIVED with settlement_type=NULL is still open and may later close as CREDIT_NOTE or
+    CARRY_FORWARD, so it is excluded until classified. Non-cash D02 settlements are excluded to prevent
+    double-counting:
+    - CREDIT_NOTE adjusts the invoice side (supplier_invoices.invoice_role == 'CREDIT_NOTE').
+    - CARRY_FORWARD preserves the buyer's advance credit on the supplier account for the target import file.
+
+    In this payable sub-ledger CREDIT is +amount (increases payable / reduces negative prepayment balance)
+    and DEBIT is -amount, so a received cash refund posts as (entry_type=PAYMENT_SETTLED, direction=CREDIT,
+    amount_fx=received_amount > 0), bringing an overpaid -500.00 balance back to 0.00 while satisfying all
+    SupplierLedgerEntry check constraints without requiring a schema change.
+    """
+    from modules.supplier_refunds.model import SupplierRefund
+    from sqlalchemy import and_, or_
+
+    file_ids = list(files_by_id.keys())
+    cond = SupplierRefund.supplier_id == supplier_id
+    if file_ids:
+        cond = or_(
+            cond,
+            and_(
+                SupplierRefund.supplier_id.is_(None),
+                SupplierRefund.import_file_id.in_(file_ids),
+            ),
+        )
+    rows = (
+        db.query(SupplierRefund)
+        .filter(cond, SupplierRefund.is_active == True)  # noqa: E712
+        .order_by(SupplierRefund.refund_id.asc())
+        .all()
+    )
+    payments_by_id = {p.payment_id: p for p in payments if p.payment_id is not None}
+    drafts: List[LedgerDraft] = []
+    for ref in rows:
+        status = (ref.status or "").strip().upper()
+        stype = (ref.settlement_type or "").strip().upper()
+        if status == "RECEIVED":
+            if stype != "REFUND":
+                continue
+        elif status == "CLOSED":
+            if stype not in _REFUND_CASH_SETTLEMENT_TYPES:
+                continue
+        else:
+            continue
+        raw_received = ref.received_amount
+        if raw_received is None:
+            continue
+        received = float(raw_received)
+        if not math.isfinite(received) or received <= 0.0:
+            continue
+        amount = _r(received)
+        if amount <= MONEY_EPS:
+            continue
+        ccy = (ref.currency or "").strip().upper()
+        if not ccy:
+            continue
+        entry_date = _as_date(ref.received_date) or _as_date(ref.closed_date) or _as_date(ref.due_date) or _today()
+        imp = files_by_id.get(ref.import_file_id) if ref.import_file_id else None
+        if ccy == "EGP":
+            rate = 1.0
+        else:
+            rate = fx.rate_or_none(ccy, entry_date)
+            if not rate or rate <= 0:
+                linked_pay = payments_by_id.get(ref.payment_id) if ref.payment_id else None
+                if (
+                    linked_pay is not None
+                    and linked_pay.currency == ccy
+                    and linked_pay.amount_fx > 0
+                    and linked_pay.amount_egp > 0
+                ):
+                    rate = linked_pay.rate_used or (linked_pay.amount_egp / linked_pay.amount_fx)
+        if not rate or rate <= 0:
+            warnings.append({
+                "code": WARNING_REFUND_FX_MISSING,
+                "import_file_id": ref.import_file_id,
+                "import_file_code": getattr(imp, "import_file_code", None) if imp is not None else None,
+                "refund_id": ref.refund_id,
+                "currency": ccy,
+                "reason": "FX_RATE_MISSING",
+            })
+            continue
+        pathway = (getattr(imp, "payment_term", None) or "").upper() or None
+        drafts.append(LedgerDraft(
+            source_key=f"REF:{ref.refund_id}",
+            entry_type=PAYMENT_SETTLED,
+            direction=CREDIT,
+            currency=ccy,
+            amount_fx=amount,
+            amount_egp=_r(amount * float(rate)),
+            entry_date=entry_date,
+            due_date=entry_date,
+            import_file_id=ref.import_file_id,
+            payment_id=None,  # keep payment_id unique to PAY:{payment_id} rows
+            payment_pathway=pathway,
+            reference=ref.refund_code or ref.swift_reference_no,
+            description=f"Supplier refund {ref.refund_code}",
+            rate_used=float(rate),
+        ))
+    return drafts
+
+
 def collect_ledger_drafts(db: Session, supplier: Supplier) -> Tuple[List[LedgerDraft], List[dict]]:
     """All movements of the supplier from the sources of truth, allocated (open amounts / statuses set)."""
     from modules.financial_settlement.fob_valuation_service import BASIS_INVOICE, resolve_fob_valuation
@@ -798,6 +921,7 @@ def collect_ledger_drafts(db: Session, supplier: Supplier) -> Tuple[List[LedgerD
                 description=ins.issuing_bank,
             ))
 
+    drafts.extend(_refund_drafts(db, supplier.supplier_id, files_by_id, payments, fx, warnings))
     allocate_payments(drafts)
     return drafts, warnings
 
@@ -984,7 +1108,7 @@ def check_supplier_credit_limit(
     balances = {c: b.balance_fx for c, b in summarize_balances(drafts).items()}
     invoiced: Dict[Tuple[int, str], float] = {}
     for d in drafts:
-        if d.direction == CREDIT and d.import_file_id is not None:
+        if d.direction == CREDIT and d.entry_type == INVOICE_BILLED and d.import_file_id is not None:
             key = (d.import_file_id, d.currency)
             invoiced[key] = invoiced.get(key, 0.0) + d.amount_fx
     pos = _open_purchase_orders(db, supplier_id)
