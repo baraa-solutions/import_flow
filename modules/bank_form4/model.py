@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -9,6 +10,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    Numeric,
     String,
     Text,
     text,
@@ -37,7 +39,7 @@ class BankForm4Record(Base):
     # Financing & FX
     financing_mode = Column(String(50), nullable=False, default="CAD")  # CAD, LC, ADVANCE, OPEN_ACCOUNT
     currency = Column(String(10), nullable=False, default="USD")  # USD, EUR, EGP
-    fx_amount = Column(Float, nullable=False, default=0.0)
+    fx_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     fx_allotment_status = Column(String(50), nullable=False, default="PENDING")  # PENDING, ALLOTTED, TRANSFERRED
     swift_reference = Column(String(100), nullable=True, index=True)
 
@@ -48,8 +50,8 @@ class BankForm4Record(Base):
 
     # Financing Delay Tracking
     bank_delay_days = Column(Integer, default=0, nullable=False)
-    daily_financing_cost = Column(Float, default=0.0, nullable=False)
-    total_financing_delay_cost = Column(Float, default=0.0, nullable=False)
+    daily_financing_cost = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    total_financing_delay_cost = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     notes = Column(Text, nullable=True)
 

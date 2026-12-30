@@ -1,4 +1,5 @@
 from datetime import datetime, timezone, date
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -7,7 +8,7 @@ from sqlalchemy import (
     DateTime,
     Date,
     ForeignKey,
-    Float,
+    Numeric,
     Text,
     UniqueConstraint,
 )
@@ -31,14 +32,14 @@ class PortTerminalRate(Base):
     
     # Tiered Structure: Free days (1-3), Tier 1 (4-8), Tier 2 (9-15), Penal (16+)
     free_days = Column(Integer, default=3, nullable=False)
-    tier1_rate_per_day = Column(Float, default=0.0, nullable=False)  # Days 4-8
-    tier2_rate_per_day = Column(Float, default=0.0, nullable=False)  # Days 9-15
-    penal_rate_per_day = Column(Float, default=0.0, nullable=False)  # Days 16+
+    tier1_rate_per_day = Column(Numeric(20, 8), default=Decimal("0"), nullable=False)  # Days 4-8
+    tier2_rate_per_day = Column(Numeric(20, 8), default=Decimal("0"), nullable=False)  # Days 9-15
+    penal_rate_per_day = Column(Numeric(20, 8), default=Decimal("0"), nullable=False)  # Days 16+
     
     # Reefer & Terminal Specific Fees (EGP)
-    reefer_plugging_daily_fee = Column(Float, default=0.0, nullable=False)
-    xray_scan_fee = Column(Float, default=0.0, nullable=False)
-    scale_fee = Column(Float, default=0.0, nullable=False)
+    reefer_plugging_daily_fee = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    xray_scan_fee = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    scale_fee = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     currency = Column(String(10), default="EGP", nullable=False)
     
     effective_date = Column(Date, default=date.today, nullable=False, index=True)
@@ -78,17 +79,17 @@ class PortStorageAccrual(Base):
     # Days & Breakdown
     free_days_allowed = Column(Integer, default=3, nullable=False)
     chargeable_days = Column(Integer, default=0, nullable=False)
-    storage_charges_egp = Column(Float, default=0.0, nullable=False)
-    reefer_plugging_charges_egp = Column(Float, default=0.0, nullable=False)
-    xray_scan_fee_egp = Column(Float, default=0.0, nullable=False)
-    scale_fee_egp = Column(Float, default=0.0, nullable=False)
-    total_port_storage_egp = Column(Float, default=0.0, nullable=False)
+    storage_charges_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    reefer_plugging_charges_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    xray_scan_fee_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    scale_fee_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    total_port_storage_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     
     # Financial / Settlement Status (ESTIMATED / INVOICED / PAID)
     status = Column(String(50), default="ESTIMATED", nullable=False, index=True)
     invoice_number = Column(String(100), nullable=True)
     invoice_date = Column(Date, nullable=True)
-    paid_amount_egp = Column(Float, nullable=True)
+    paid_amount_egp = Column(Numeric(20, 6), nullable=True)
     payment_reference = Column(String(100), nullable=True)
     
     notes = Column(Text, nullable=True)

@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
+from modules.common.decimal_money import MONEY_QUANTUM, ZERO, q_money, to_decimal
 from .model import PortTerminalRate, PortStorageAccrual
 from .schemas import (
     PortStorageBreakdown,
@@ -234,15 +235,37 @@ def calculate_terminal_storage(
     tier2_days = min(max(0, total_days - 8), 7)
     penal_days = max(0, total_days - 15)
 
-    tier1_amount = round(tier1_days * tier1_rate, 2)
-    tier2_amount = round(tier2_days * tier2_rate, 2)
-    penal_amount = round(penal_days * penal_rate, 2)
-    storage_charges = round(tier1_amount + tier2_amount + penal_amount, 2)
+    t1_rate_d = to_decimal(tier1_rate)
+    t2_rate_d = to_decimal(tier2_rate)
+    penal_rate_d = to_decimal(penal_rate)
+    reefer_fee_d = to_decimal(reefer_plug_fee)
+    xray_fee_d = to_decimal(xray_fee)
+    scale_fee_d = to_decimal(scale_fee)
 
-    reefer_plugging_charges = round(total_days * reefer_plug_fee, 2) if is_reefer else 0.0
-    xray_charge = round(xray_fee, 2) if include_xray else 0.0
-    scale_charge = round(scale_fee, 2) if include_scale else 0.0
-    total_port_storage = round(storage_charges + reefer_plugging_charges + xray_charge + scale_charge, 2)
+    tier1_amount_d = q_money(to_decimal(tier1_days) * t1_rate_d, MONEY_QUANTUM)
+    tier2_amount_d = q_money(to_decimal(tier2_days) * t2_rate_d, MONEY_QUANTUM)
+    penal_amount_d = q_money(to_decimal(penal_days) * penal_rate_d, MONEY_QUANTUM)
+    storage_charges_d = q_money(tier1_amount_d + tier2_amount_d + penal_amount_d, MONEY_QUANTUM)
+
+    reefer_plugging_charges_d = q_money(to_decimal(total_days) * reefer_fee_d, MONEY_QUANTUM) if is_reefer else ZERO
+    xray_charge_d = q_money(xray_fee_d, MONEY_QUANTUM) if include_xray else ZERO
+    scale_charge_d = q_money(scale_fee_d, MONEY_QUANTUM) if include_scale else ZERO
+    total_port_storage_d = q_money(
+        storage_charges_d + reefer_plugging_charges_d + xray_charge_d + scale_charge_d,
+        MONEY_QUANTUM,
+    )
+
+    tier1_amount = float(tier1_amount_d)
+    tier2_amount = float(tier2_amount_d)
+    penal_amount = float(penal_amount_d)
+    storage_charges = float(storage_charges_d)
+    reefer_plugging_charges = float(reefer_plugging_charges_d)
+    xray_charge = float(xray_charge_d)
+    scale_charge = float(scale_charge_d)
+    total_port_storage = float(total_port_storage_d)
+    tier1_rate = float(t1_rate_d)
+    tier2_rate = float(t2_rate_d)
+    penal_rate = float(penal_rate_d)
 
     tier_details = [
         TierDetail(tier_name="Free Days (1-3)", days=min(total_days, free_days_allowed), rate_per_day=0.0, total_amount=0.0),
@@ -401,11 +424,15 @@ def create_storage_accrual_service(db: Session, payload: PortStorageAccrualCreat
     else:
         free_days = payload.free_days_allowed if payload.free_days_allowed is not None else 3
         chargeable_days = payload.chargeable_days or 0
-        storage_charges = payload.storage_charges_egp or 0.0
-        reefer_charges = payload.reefer_plugging_charges_egp or 0.0
-        xray_fee = payload.xray_scan_fee_egp or 0.0
-        scale_fee = payload.scale_fee_egp or 0.0
-        total_egp = payload.total_port_storage_egp or (storage_charges + reefer_charges + xray_fee + scale_fee)
+        storage_charges = q_money(to_decimal(payload.storage_charges_egp), MONEY_QUANTUM)
+        reefer_charges = q_money(to_decimal(payload.reefer_plugging_charges_egp), MONEY_QUANTUM)
+        xray_fee = q_money(to_decimal(payload.xray_scan_fee_egp), MONEY_QUANTUM)
+        scale_fee = q_money(to_decimal(payload.scale_fee_egp), MONEY_QUANTUM)
+        total_egp = (
+            q_money(to_decimal(payload.total_port_storage_egp), MONEY_QUANTUM)
+            if payload.total_port_storage_egp is not None and to_decimal(payload.total_port_storage_egp) != ZERO
+            else q_money(storage_charges + reefer_charges + xray_fee + scale_fee, MONEY_QUANTUM)
+        )
 
     accrual_status = validate_accrual_status(payload.status or "ESTIMATED")
 

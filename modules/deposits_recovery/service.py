@@ -7,6 +7,7 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.decimal_money import ZERO, to_decimal
 from modules.deposits_recovery.model import RefundableDeposit
 from modules.deposits_recovery.repository import RefundableDepositsRepository
 from modules.deposits_recovery.schemas import (
@@ -175,9 +176,9 @@ class RefundableDepositsService:
         item.deduction_amount = req.deduction_amount
         item.deduction_reason = req.deduction_reason
 
-        if req.refunded_amount > 0:
+        if to_decimal(req.refunded_amount) > ZERO:
             item.recovery_status = "REFUNDED"
-        elif req.deduction_amount >= item.deposit_amount:
+        elif to_decimal(req.deduction_amount) >= to_decimal(item.deposit_amount):
             item.recovery_status = "FORFEITED"
         else:
             item.recovery_status = "CLAIM_APPROVED"

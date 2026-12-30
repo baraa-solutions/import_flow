@@ -3,6 +3,7 @@ from typing import List, Optional, Tuple, Dict, Any
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 
+from modules.common.decimal_money import MONEY_QUANTUM, ZERO, q_money, to_decimal
 from .model import PortTerminalRate, PortStorageAccrual
 
 
@@ -189,10 +190,10 @@ class PortStorageRepository:
 
         rows = query.all()
         total_accruals = len(rows)
-        total_storage = sum(r.storage_charges_egp or 0.0 for r in rows)
-        total_reefer = sum(r.reefer_plugging_charges_egp or 0.0 for r in rows)
-        total_fees = sum((r.xray_scan_fee_egp or 0.0) + (r.scale_fee_egp or 0.0) for r in rows)
-        total_accrued = sum(r.total_port_storage_egp or 0.0 for r in rows)
+        total_storage = sum((to_decimal(r.storage_charges_egp) for r in rows), ZERO)
+        total_reefer = sum((to_decimal(r.reefer_plugging_charges_egp) for r in rows), ZERO)
+        total_fees = sum((to_decimal(r.xray_scan_fee_egp) + to_decimal(r.scale_fee_egp) for r in rows), ZERO)
+        total_accrued = sum((to_decimal(r.total_port_storage_egp) for r in rows), ZERO)
         
         estimated = sum(1 for r in rows if r.status == "ESTIMATED")
         invoiced = sum(1 for r in rows if r.status == "INVOICED")
@@ -200,10 +201,10 @@ class PortStorageRepository:
 
         return {
             "total_accruals": total_accruals,
-            "total_storage_charges_egp": round(total_storage, 2),
-            "total_reefer_charges_egp": round(total_reefer, 2),
-            "total_ancillary_fees_egp": round(total_fees, 2),
-            "total_port_storage_egp": round(total_accrued, 2),
+            "total_storage_charges_egp": float(q_money(total_storage, MONEY_QUANTUM)),
+            "total_reefer_charges_egp": float(q_money(total_reefer, MONEY_QUANTUM)),
+            "total_ancillary_fees_egp": float(q_money(total_fees, MONEY_QUANTUM)),
+            "total_port_storage_egp": float(q_money(total_accrued, MONEY_QUANTUM)),
             "estimated_count": estimated,
             "invoiced_count": invoiced,
             "paid_count": paid,

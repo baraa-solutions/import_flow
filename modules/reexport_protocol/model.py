@@ -1,4 +1,5 @@
 from datetime import datetime, timezone, date
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -7,8 +8,8 @@ from sqlalchemy import (
     DateTime,
     Date,
     ForeignKey,
-    Float,
     JSON,
+    Numeric,
     Text,
 )
 from sqlalchemy.orm import relationship
@@ -48,9 +49,9 @@ class ReexportDossier(Base):
 
     # Financial Settlements: Duty Drawback & Supplier Credit Note
     duty_drawback_status = Column(String(50), default="PENDING_APPLICATION", nullable=False)  # PENDING_APPLICATION, APPROVED_REFUNDED, EXEMPTION_SUSPENDED
-    duty_amount_refundable_egp = Column(Float, default=0.0, nullable=False)
+    duty_amount_refundable_egp = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     supplier_credit_note_status = Column(String(50), default="REQUESTED", nullable=False)  # REQUESTED, RECEIVED, ARBITRATION
-    credit_note_amount_usd = Column(Float, default=0.0, nullable=False)
+    credit_note_amount_usd = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     # Operational Status
     status = Column(String(50), default="MANDATED", nullable=False)  # MANDATED, BOOKING_CONFIRMED, CUSTOMS_INSPECTED, LADEN_ON_BOARD, COMPLETED_CLOSED

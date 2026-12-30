@@ -11,6 +11,7 @@ Covers:
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -22,6 +23,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Numeric,
     func,
     text,
 )
@@ -87,7 +89,7 @@ class CargoClaimAndReservation(Base):
         default="USD",
         server_default=text("'USD'"),
     )
-    settled_amount = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
+    settled_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"), server_default=text("0.0"))
     settlement_date = Column(Date, nullable=True)
 
     # Operational Notes

@@ -2,8 +2,10 @@
 Validation Rules for Refundable Deposits Ledger
 """
 
+from decimal import Decimal
 from typing import Optional
 from fastapi import HTTPException, status
+from modules.common.decimal_money import ZERO, to_decimal
 from modules.deposits_recovery.repository import RefundableDepositsRepository
 
 
@@ -25,12 +27,15 @@ def validate_amounts(
     refunded_amount: float,
     deduction_amount: float,
 ) -> None:
-    if deposit_amount < 0 or refunded_amount < 0 or deduction_amount < 0:
+    dep = to_decimal(deposit_amount)
+    ref = to_decimal(refunded_amount)
+    ded = to_decimal(deduction_amount)
+    if dep < ZERO or ref < ZERO or ded < ZERO:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Amounts cannot be negative.",
         )
-    if (refunded_amount + deduction_amount) > (deposit_amount + 0.01):
+    if (ref + ded) > (dep + Decimal("0.01")):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Sum of refunded ({refunded_amount}) and deducted ({deduction_amount}) cannot exceed total deposit ({deposit_amount}).",

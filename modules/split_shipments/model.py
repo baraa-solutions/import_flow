@@ -3,6 +3,7 @@ SQLAlchemy Model for Split Shipments & Multi-PO Allocations
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Numeric,
     func,
     text,
 )
@@ -55,10 +57,10 @@ class SplitShipmentAllocation(Base):
 
     allocated_quantity = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
     total_item_quantity = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
-    allocation_ratio = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
+    allocation_ratio = Column(Numeric(20, 8), nullable=False, default=Decimal("0"), server_default=text("0.0"))
 
-    prorated_customs_cost = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
-    prorated_freight_cost = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
+    prorated_customs_cost = Column(Numeric(20, 6), nullable=False, default=Decimal("0"), server_default=text("0.0"))
+    prorated_freight_cost = Column(Numeric(20, 6), nullable=False, default=Decimal("0"), server_default=text("0.0"))
     currency = Column(String(10), nullable=False, default="EGP", server_default=text("'EGP'"))
     notes = Column(Text, nullable=True)
 

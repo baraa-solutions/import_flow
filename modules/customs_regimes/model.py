@@ -10,6 +10,7 @@ Covers:
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -18,9 +19,9 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
-    Float,
     ForeignKey,
     Index,
+    Numeric,
     func,
     text,
 )
@@ -70,7 +71,7 @@ class CustomsSpecialRegime(Base):
     guarantee_type = Column(String(50), nullable=True)
     guarantee_reference = Column(String(100), nullable=True)
     guarantee_bank = Column(String(100), nullable=True)
-    guarantee_amount = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
+    guarantee_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"), server_default=text("0.0"))
     guarantee_currency = Column(
         String(10),
         nullable=False,
@@ -85,7 +86,7 @@ class CustomsSpecialRegime(Base):
     actual_re_export_date = Column(Date, nullable=True)
     re_export_export_declaration_no = Column(String(100), nullable=True)
     drawback_reconciliation_ref = Column(String(100), nullable=True)
-    drawback_refund_amount = Column(Float, nullable=False, default=0.0, server_default=text("0.0"))
+    drawback_refund_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"), server_default=text("0.0"))
     reconciled_date = Column(Date, nullable=True)
     is_settled = Column(Boolean, nullable=False, default=False, server_default=text("0"))
 
