@@ -208,11 +208,23 @@ def test_import_files_summary_and_repo_stats_handle_decimal():
         session.commit()
 
         summary = get_landed_cost_summary_service(session, 1)
-        assert summary["customs_duty"]["paid_amount_egp"] == Decimal("10000.50")
-        assert summary["clearance_expenses_egp"] == Decimal("5000.25")
-        assert summary["inland_transport"]["cost_egp"] == Decimal("2500.75")
-        assert summary["financial_settlement"]["total_settled_egp"] == Decimal("17501.50")
-        assert summary["financial_settlement"]["actual_landed_cost_total_egp"] == Decimal("117501.50")
+        # M1: every numeric value in the JSON dict has one consistent type (float, or None for nullable markup factor)
+        assert type(summary["customs_duty"]["paid_amount_egp"]) is float
+        assert summary["customs_duty"]["paid_amount_egp"] == 10000.5
+        assert type(summary["clearance_expenses_egp"]) is float
+        assert summary["clearance_expenses_egp"] == 5000.25
+        assert type(summary["inland_transport"]["cost_egp"]) is float
+        assert summary["inland_transport"]["cost_egp"] == 2500.75
+        assert type(summary["financial_settlement"]["total_settled_egp"]) is float
+        assert summary["financial_settlement"]["total_settled_egp"] == 17501.5
+        assert type(summary["financial_settlement"]["actual_landed_cost_total_egp"]) is float
+        assert summary["financial_settlement"]["actual_landed_cost_total_egp"] == 117501.5
+        assert type(summary["financial_settlement"]["actual_landed_cost_markup_factor"]) is float
+        assert summary["financial_settlement"]["actual_landed_cost_markup_factor"] == 1.175015
+        assert type(summary["financial_settlement"]["actual_landed_cost_variance_egp"]) is float
+        assert summary["financial_settlement"]["actual_landed_cost_variance_egp"] == 501.5
+        assert type(summary["financial_settlement"]["actual_landed_cost_variance_pct"]) is float
+        assert summary["financial_settlement"]["actual_landed_cost_variance_pct"] == 0.42863248
 
         stats = get_search_insights(session)
         assert stats["total_count"] == 1
@@ -579,3 +591,137 @@ def test_alembic_roundtrip_inline_checks_fk_seq_triggers_indexes(tmp_path):
             os.environ.pop("DATABASE_PATH", None)
         else:
             os.environ["DATABASE_PATH"] = prev_env
+
+
+def test_h1_experience_guide_find_similar_shipments_decimal_minus_float():
+    """H1: f.actual_landed_cost_total_egp (Decimal) - f.estimated_cost (float) must not raise TypeError."""
+    from modules.experience_guide.repository import ExperienceGuideRepository
+
+    engine, session = _make_session()
+    try:
+        target = ImportFile(
+            import_file_id=1,
+            import_file_code="IMP-H1-TARGET",
+            company_name="Sorour",
+            supplier_name="Shared Supplier Co",
+            hs_code="8471.30",
+            estimated_cost=100000.0,
+            is_active=True,
+        )
+        candidate = ImportFile(
+            import_file_id=2,
+            import_file_code="IMP-H1-CAND",
+            company_name="Sorour",
+            supplier_name="Shared Supplier Co",
+            hs_code="8471.30",
+            estimated_cost=100000.0,
+            actual_landed_cost_total_egp=Decimal("112500.50"),
+            actual_landed_cost_variance_pct=None,  # forces the fallback branch at repo line 603-605
+            is_active=True,
+        )
+        session.add_all([target, candidate])
+        session.flush()
+        # Explicitly NULL out actual_landed_cost_variance_pct (column default is Decimal("0"))
+        session.execute(
+            text("UPDATE import_files SET actual_landed_cost_variance_pct = NULL WHERE import_file_id = 2")
+        )
+        session.commit()
+
+        repo = ExperienceGuideRepository(session)
+        results = repo.find_similar_shipments(1, limit=5)
+        assert len(results) == 1
+        assert results[0]["import_file_code"] == "IMP-H1-CAND"
+        assert type(results[0]["cost_variance_pct"]) is float
+        assert results[0]["cost_variance_pct"] == 12.5
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_h2_autonomous_engine_cost_variance_patterns_json_serializable():
+    """H2: mine_cost_variance_patterns & run_pattern_scan must persist JSON with no Decimal TypeError."""
+    import json
+    from modules.experience_guide.autonomous_engine import AutonomousLearningEngine
+    from modules.experience_guide.model import GuideEntry
+
+    engine, session = _make_session()
+    try:
+        for i in range(3):
+            session.add(
+                ImportFile(
+                    import_file_id=i + 1,
+                    import_file_code=f"IMP-H2-{i + 1}",
+                    company_name="Sorour",
+                    supplier_name=f"Supp {i + 1}",
+                    port_of_discharge="Alexandria Port",
+                    estimated_cost=100000.0,
+                    actual_landed_cost_total_egp=Decimal("115000.25"),
+                    actual_landed_cost_variance_egp=Decimal("15000.25"),
+                    actual_landed_cost_variance_pct=Decimal("15.25000000"),
+                    is_active=True,
+                )
+            )
+        session.commit()
+
+        patterns = AutonomousLearningEngine.mine_cost_variance_patterns(session)
+        assert len(patterns) == 1
+        cand = patterns[0]
+        # Must be strictly JSON-serializable without default=str
+        dumped_files = json.dumps(cand.contributing_files, ensure_ascii=False)
+        assert "15000.25" in dumped_files
+        assert type(cand.contributing_files[0]["variance_egp"]) is float
+        assert type(cand.msg.params["avg_variance_pct"]) is float
+        json.dumps(cand.msg.params, ensure_ascii=False)
+
+        # Full DB write path (JSON column msg_params + contributing_files_json)
+        AutonomousLearningEngine.run_full_autonomous_cycle(session)
+        entries = session.query(GuideEntry).filter_by(pattern_category="COST_VARIANCE").all()
+        assert len(entries) == 1
+        assert type(entries[0].msg_params["avg_variance_pct"]) is float
+        assert entries[0].msg_params["avg_variance_pct"] == 15.2
+        parsed = json.loads(entries[0].contributing_files_json)
+        assert parsed[0]["variance_egp"] == 15000.25
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_h3_lifecycle_kanban_board_reads_decimal_cost_variance_pct():
+    """H3: Kanban Cost Variance KPI must accept Decimal (not silently drop to None)."""
+    from modules.lifecycle_board.lifecycle_kanban_service import get_board_summary_service
+    from modules.lifecycle_board.model import ShipmentStageActivity
+
+    engine, session = _make_session()
+    try:
+        imp = ImportFile(
+            import_file_id=1,
+            import_file_code="IMP-H3-KANBAN",
+            company_name="Sorour",
+            supplier_name="Supplier H3",
+            actual_landed_cost_variance_pct=Decimal("6.78901234"),
+            is_active=True,
+            status="In Progress",
+        )
+        session.add(imp)
+        session.flush()
+        session.add(
+            ShipmentStageActivity(
+                import_file_code="IMP-H3-KANBAN",
+                step_code="STEP_05",
+                status="In-Progress",
+                started_at=datetime.now(timezone.utc),
+            )
+        )
+        session.commit()
+
+        board = get_board_summary_service(session)
+        cards = [c for c in board.all_shipments if c.import_file_code == "IMP-H3-KANBAN"]
+        assert len(cards) == 1
+        assert cards[0].kpi_metrics is not None
+        assert cards[0].kpi_metrics.cost_variance_pct is not None
+        assert type(cards[0].kpi_metrics.cost_variance_pct) is float
+        assert cards[0].kpi_metrics.cost_variance_pct == 6.79
+        assert cards[0].kpi_metrics.risk_level == "CRITICAL"
+    finally:
+        session.close()
+        engine.dispose()

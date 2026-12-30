@@ -406,14 +406,22 @@ class AutonomousLearningEngine:
                     ImportFile.is_active == True,
                 ).count() or len(f_list)
 
-                variances = [f.actual_landed_cost_variance_pct for f in f_list if f.actual_landed_cost_variance_pct]
+                variances = [
+                    float(f.actual_landed_cost_variance_pct)
+                    for f in f_list
+                    if f.actual_landed_cost_variance_pct is not None
+                ]
                 avg_var = round(sum(variances) / len(variances), 1)
 
                 evidence_files = [{
                     "import_file_id": f.import_file_id,
                     "import_file_code": f.import_file_code,
-                    "metric_measured": f"+{f.actual_landed_cost_variance_pct:.1f}% Landed Cost Variance",
-                    "variance_egp": f.actual_landed_cost_variance_egp,
+                    "metric_measured": f"+{float(f.actual_landed_cost_variance_pct):.1f}% Landed Cost Variance",
+                    "variance_egp": (
+                        float(f.actual_landed_cost_variance_egp)
+                        if f.actual_landed_cost_variance_egp is not None
+                        else None
+                    ),
                     "status": f.status,
                 } for f in f_list]
 
