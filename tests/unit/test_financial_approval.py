@@ -92,7 +92,7 @@ class TestFinancialApprovalBackend:
         item = service.create_payment_request_service(db_session, payload)
 
         assert item.payment_id is not None
-        assert item.payment_code.startswith("PAY-2026-")
+        assert item.payment_code.startswith(f"PAY-{date.today().year}-")
         assert item.requested_amount == 15000.0
         assert item.requested_amount_egp == 750000.0
         assert item.status == "Draft"
@@ -144,7 +144,7 @@ class TestFinancialApprovalBackend:
         budget = service.create_import_budget_service(db_session, payload)
 
         assert budget.budget_id is not None
-        assert budget.budget_code.startswith("BGT-2026-")
+        assert budget.budget_code.startswith(f"BGT-{date.today().year}-")
         assert budget.total_budget_egp == 4050000.0
         assert budget.budget_status == "Pending Review"
 

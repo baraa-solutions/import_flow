@@ -74,7 +74,7 @@ class TestImportDocumentationBackend:
         res = service.create_acid_session_service(db_session, payload)
 
         assert res.acid_id is not None
-        assert res.acid_code.startswith("ACID-2026-")
+        assert res.acid_code.startswith(f"ACID-{date.today().year}-")
         assert res.acid_number == "1987654321098765432"
         assert res.status == "Verified"
         assert res.is_verified is True
@@ -110,7 +110,7 @@ class TestImportDocumentationBackend:
         doc = service.create_banking_document_service(db_session, payload)
 
         assert doc.bank_doc_id is not None
-        assert doc.bank_doc_code.startswith("FORM4-2026-")
+        assert doc.bank_doc_code.startswith(f"FORM4-{date.today().year}-")
         assert doc.amount == 50000.0
         assert doc.status in ["Received", "Form Issued", "Requested"]
 
@@ -147,7 +147,7 @@ class TestImportDocumentationBackend:
         dec = service.create_customs_declaration_service(db_session, payload)
 
         assert dec.declaration_id is not None
-        assert dec.declaration_code.startswith("DEC46-2026-")
+        assert dec.declaration_code.startswith(f"DEC46-{date.today().year}-")
         assert dec.declaration_status == "Draft Prepared"
 
     def test_soft_delete_acid_session(self, db_session):

@@ -93,6 +93,9 @@ class TestCommercialInvoiceExtractor:
 
             extractor = CommercialInvoiceExtractor()
             data = extractor.extract(SAMPLE_INVOICE_TEXT, {})
+            # Use a file-unique 19-digit ACID so shared xdist worker DBs never trigger cross-test 409 collisions.
+            unique_acid = f"19876543210{import_file.import_file_id:08d}"
+            data["acid_number"] = unique_acid
 
             # SDU-01: typed request body (same keys as the extractor output).
             apply_res = apply_extracted_invoice_service(
@@ -107,7 +110,7 @@ class TestCommercialInvoiceExtractor:
 
             # Verify db update
             db.refresh(import_file)
-            assert import_file.acid_number == "1987654321098765432"
+            assert import_file.acid_number == unique_acid
             assert import_file.incoterm_code == "FOB"
             assert import_file.port_of_loading == "Shanghai Port"
             assert import_file.port_of_discharge == "Alexandria Port"

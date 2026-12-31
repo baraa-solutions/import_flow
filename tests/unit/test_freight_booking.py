@@ -86,7 +86,7 @@ class TestFreightBookingBackend:
 
         booking = create_booking_service(db_session, payload)
         assert booking.booking_id is not None
-        assert booking.booking_code.startswith("BKG-2026-")
+        assert booking.booking_code.startswith(f"BKG-{date.today().year}-")
         assert booking.transit_time_days == 15
         # 2 containers * 2000 + 1 * 100 = 4100
         assert booking.total_freight_cost_usd == 4100.0

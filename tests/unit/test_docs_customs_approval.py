@@ -157,7 +157,7 @@ def test_create_and_auto_generate_approvals(db_session, setup_import_data):
     )
     approval = service.create_approval_service(db_session, payload)
     assert approval.approval_id is not None
-    assert approval.approval_code.startswith("CDA-2026-")
+    assert approval.approval_code.startswith(f"CDA-{date.today().year}-")
     assert approval.document_type == "Commercial Invoice"
 
     # 2. Auto generate remaining checklist
@@ -231,7 +231,7 @@ def test_discrepancy_rectification_ticket_lifecycle(db_session, setup_import_dat
     )
     ticket = service.create_rectification_ticket_service(db_session, ticket_payload)
     assert ticket.ticket_id is not None
-    assert ticket.ticket_code.startswith("RECT-2026-")
+    assert ticket.ticket_code.startswith(f"RECT-{date.today().year}-")
     assert ticket.status == "Open"
 
     # 2. Resolve Ticket
