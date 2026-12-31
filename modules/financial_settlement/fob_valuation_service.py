@@ -148,6 +148,7 @@ class FxAnchorEvent:
 
 
 _TWO_DP = Decimal("0.01")
+_SIX_DP = Decimal("0.000001")
 
 
 def _dec(value: Any) -> Decimal:
@@ -486,13 +487,17 @@ def value_fob_invoices(
 def apply_customs_rates(lines: Sequence[FobInvoiceValuation], customs_rates: Dict[str, Optional[float]]) -> None:
     """Customs base per line: net FOB (financing markup excluded) x the customs rate of the declaration date.
 
-    Preserves exact ``Decimal`` precision for ``customs_value_egp`` (matching ``Numeric(20, 6)`` DB storage)
-    instead of losing precision through IEEE-754 ``float`` multiplication on large invoice totals.
+    Preserves exact ``Decimal`` arithmetic and quantizes ``customs_value_egp`` to 6 decimal places
+    (``ROUND_HALF_UP``, matching ``Numeric(20, 6)`` DB storage) without IEEE-754 ``float`` truncation.
     """
     for ln in lines:
         rate = 1.0 if ln.currency == "EGP" else customs_rates.get(ln.currency)
         ln.customs_rate = rate
-        ln.customs_value_egp = (_dec(ln.net_fob_foreign) * _dec(rate)) if rate else None
+        ln.customs_value_egp = (
+            (_dec(ln.net_fob_foreign) * _dec(rate)).quantize(_SIX_DP, rounding=ROUND_HALF_UP)
+            if rate
+            else None
+        )
 
 
 def mark_to_market(

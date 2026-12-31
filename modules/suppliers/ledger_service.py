@@ -525,7 +525,7 @@ def _today() -> date:
 
 
 def _file_rate(lines, currency: str) -> Optional[float]:
-    foreign = sum(ln.payable_foreign for ln in lines if ln.currency == currency)
+    foreign = sum(float(ln.payable_foreign) for ln in lines if ln.currency == currency)
     egp = sum(ln.payable_egp for ln in lines if ln.currency == currency)
     return egp / foreign if foreign > 0 else None
 
@@ -866,13 +866,13 @@ def collect_ledger_drafts(db: Session, supplier: Supplier) -> Tuple[List[LedgerD
                 lc_presentation_days=getattr(inst, "presentation_period_days", None) if inst else None,
                 instrument_expiry=getattr(inst, "expiry_date", None) if inst else None,
             )
-            payable_by_ccy[ln.currency] = payable_by_ccy.get(ln.currency, 0.0) + ln.payable_foreign
+            payable_by_ccy[ln.currency] = payable_by_ccy.get(ln.currency, 0.0) + float(ln.payable_foreign)
             drafts.append(LedgerDraft(
                 source_key=f"INV:{imp.import_file_id}:{ln.currency}:{ln.invoice_no.strip().upper()}",
                 entry_type=INVOICE_BILLED,
                 direction=CREDIT,
                 currency=ln.currency,
-                amount_fx=_r(ln.payable_foreign),
+                amount_fx=_r(float(ln.payable_foreign)),
                 amount_egp=_r(ln.payable_egp),
                 entry_date=inv_date,
                 due_date=due,

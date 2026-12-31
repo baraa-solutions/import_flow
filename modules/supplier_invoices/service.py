@@ -277,6 +277,39 @@ def _compute_invoice_totals_values(
     return values, warnings
 
 
+def _validate_header_advance_vs_charges(
+    header_advance: Any,
+    charges: Any,
+    *,
+    reject_none: bool = False,
+) -> None:
+    """Reject conflicting header ``advance_deducted_fx`` when ``ADVANCE_DEDUCTION`` charges exist."""
+    adv_charges = [
+        ch for ch in (charges or [])
+        if (getattr(ch, "charge_type", None) or "").upper() == "ADVANCE_DEDUCTION"
+    ]
+    if not adv_charges:
+        return
+    if header_advance is None and not reject_none:
+        return
+    charge_sum = round_money(
+        sum((abs(_d(getattr(ch, "amount_fx", 0))) for ch in adv_charges), _ZERO)
+    )
+    req_adv = round_money(_d(header_advance))
+    if header_advance is None or req_adv != charge_sum:
+        raise si_error(
+            409,
+            "SUPPLIER_INVOICE_INVALID_REF",
+            extra={
+                "reason": (
+                    "Cannot override header advance_deducted_fx while "
+                    "ADVANCE_DEDUCTION charges exist; edit or delete the charge instead."
+                ),
+                "advance_from_charges": str(charge_sum),
+            },
+        )
+
+
 def recompute_invoice_totals(invoice: SupplierInvoice) -> List[str]:
     """Recompute goods subtotal, charges, discounts, financing markup, total, and CIF/DDP split flag.
 
@@ -705,6 +738,8 @@ class SupplierInvoicesService:
         )
         inv.lines = [self._build_line_orm(None, ln, actor) for ln in payload.lines]
         inv.charges = [self._build_charge_orm(None, ch, actor) for ch in payload.charges]
+        if payload.advance_deducted_fx is not None:
+            _validate_header_advance_vs_charges(payload.advance_deducted_fx, inv.charges)
         recompute_invoice_totals(inv)
 
         try:
@@ -817,27 +852,9 @@ class SupplierInvoicesService:
 
             old_data = _invoice_snapshot(inv)
             if "advance_deducted_fx" in data:
-                adv_charges = [
-                    ch for ch in (inv.charges or [])
-                    if (ch.charge_type or "").upper() == "ADVANCE_DEDUCTION"
-                ]
-                if adv_charges:
-                    charge_sum = round_money(
-                        sum((abs(_d(ch.amount_fx)) for ch in adv_charges), _ZERO)
-                    )
-                    req_adv = round_money(_d(data["advance_deducted_fx"]))
-                    if data["advance_deducted_fx"] is None or req_adv != charge_sum:
-                        raise si_error(
-                            409,
-                            "SUPPLIER_INVOICE_INVALID_REF",
-                            extra={
-                                "reason": (
-                                    "Cannot override header advance_deducted_fx while "
-                                    "ADVANCE_DEDUCTION charges exist; edit or delete the charge instead."
-                                ),
-                                "advance_from_charges": str(charge_sum),
-                            },
-                        )
+                _validate_header_advance_vs_charges(
+                    data["advance_deducted_fx"], inv.charges, reject_none=True
+                )
             totals, _warnings = _compute_invoice_totals_values(
                 inv,
                 incoterm_override=data["incoterm_code"] if "incoterm_code" in data else None,
@@ -1124,6 +1141,12 @@ class SupplierInvoicesService:
                 )
                 for ch in (old.charges or [])
             ]
+        if payload.advance_deducted_fx is not None:
+            try:
+                _validate_header_advance_vs_charges(payload.advance_deducted_fx, new_inv.charges)
+            except Exception:
+                self.db.rollback()
+                raise
 
         recompute_invoice_totals(new_inv)
         try:

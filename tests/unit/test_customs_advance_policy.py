@@ -912,7 +912,9 @@ def test_r2_f6_fob_valuation_large_decimal_precision():
         ]
     )
     apply_customs_rates(lines, {"EUR": Decimal("50.123456")})
-    expected = Decimal("100000000.123456") * Decimal("50.123456")
+    expected = (Decimal("100000000.123456") * Decimal("50.123456")).quantize(
+        Decimal("0.000001")
+    )
     assert lines[0].customs_value_egp == expected
     assert isinstance(lines[0].customs_value_egp, Decimal)
     assert lines[0].net_fob_foreign == Decimal("100000000.123456")
@@ -928,6 +930,22 @@ def test_r2_f7_header_advance_update_rejected_when_advance_charge_exists(si_env)
             actor="tester",
         )
     assert exc.value.status_code == 409
+
+    # create_invoice with conflicting header advance + ADVANCE_DEDUCTION charge -> 409
+    with pytest.raises(HTTPException) as exc_create:
+        _create_example_invoice(
+            svc, sup.supplier_id, advance_charge_fx="15000.00", header_advance_fx="9999.00"
+        )
+    assert exc_create.value.status_code == 409
+
+    # revise_invoice with conflicting header advance + ADVANCE_DEDUCTION charge -> 409
+    with pytest.raises(HTTPException) as exc_revise:
+        svc.revise_invoice(
+            res["invoice_id"],
+            SupplierInvoiceReviseRequest(advance_deducted_fx=Decimal("9999.00")),
+            actor="tester",
+        )
+    assert exc_revise.value.status_code == 409
 
 
 def test_r2_f8_tariff_service_uses_invoice_no_fallback_label(fob_db):
