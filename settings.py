@@ -602,6 +602,7 @@ ENABLE_MORNING_DIGEST_SCHEDULER: bool = os.getenv("ENABLE_MORNING_DIGEST_SCHEDUL
 
 # Concurrency & Pessimistic Edit Lock settings (Phase 2)
 REQUIRE_RECORD_VERSION: bool = os.getenv("REQUIRE_RECORD_VERSION", "true").lower() in ("true", "1", "yes")
+REQUIRE_EDIT_LOCK_TOKEN: bool = os.getenv("REQUIRE_EDIT_LOCK_TOKEN", "false").lower() in ("true", "1", "yes")
 RECORD_LOCK_HEARTBEAT_TIMEOUT_SECONDS: int = _resolve_positive_int_env("RECORD_LOCK_HEARTBEAT_TIMEOUT_SECONDS", 300, 30, 3600)
 RECORD_LOCK_IDLE_TIMEOUT_SECONDS: int = _resolve_positive_int_env("RECORD_LOCK_IDLE_TIMEOUT_SECONDS", 900, 60, 7200)
 RECORD_LOCK_IDLE_WARNING_SECONDS: int = _resolve_positive_int_env("RECORD_LOCK_IDLE_WARNING_SECONDS", 780, 30, 7200)

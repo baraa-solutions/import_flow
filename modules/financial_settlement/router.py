@@ -1,7 +1,12 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
+from modules.record_locks.service import (
+    EDIT_LOCK_HEADER,
+    assert_edit_lock_valid,
+    require_record_edit_lock,
+)
 from modules.users.model import User
 from sqlalchemy.orm import Session
 
@@ -92,7 +97,11 @@ def get_settlement(
 ):
     return get_settlement_service(db, settlement_id)
 
-@router.put("/{settlement_id}", response_model=FinancialSettlementResponse)
+@router.put(
+    "/{settlement_id}",
+    response_model=FinancialSettlementResponse,
+    dependencies=[Depends(require_record_edit_lock("financial_settlement_records", id_param="settlement_id"))],
+)
 def update_settlement(
     settlement_id: int,
     schema: FinancialSettlementUpdate,
@@ -101,7 +110,11 @@ def update_settlement(
 ):
     return update_settlement_service(db, settlement_id, schema, actor=current_user.username)
 
-@router.post("/{settlement_id}/recalculate", response_model=FinancialSettlementResponse)
+@router.post(
+    "/{settlement_id}/recalculate",
+    response_model=FinancialSettlementResponse,
+    dependencies=[Depends(require_record_edit_lock("financial_settlement_records", id_param="settlement_id"))],
+)
 def recalculate_settlement(
     settlement_id: int,
     db: Session = Depends(get_db),
@@ -109,7 +122,11 @@ def recalculate_settlement(
 ):
     return recalculate_settlement_service(db, settlement_id, actor=current_user.username)
 
-@router.delete("/{settlement_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{settlement_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_record_edit_lock("financial_settlement_records", id_param="settlement_id"))],
+)
 def soft_delete_settlement(
     settlement_id: int,
     db: Session = Depends(get_db),
@@ -118,7 +135,11 @@ def soft_delete_settlement(
     soft_delete_settlement_service(db, settlement_id, actor=current_user.username)
     return None
 
-@router.patch("/{settlement_id}/restore", response_model=FinancialSettlementResponse)
+@router.patch(
+    "/{settlement_id}/restore",
+    response_model=FinancialSettlementResponse,
+    dependencies=[Depends(require_record_edit_lock("financial_settlement_records", id_param="settlement_id"))],
+)
 def restore_settlement(
     settlement_id: int,
     db: Session = Depends(get_db),
@@ -198,15 +219,65 @@ def get_invoices_aggregation(
     return aggregate_shipment_invoices_service(db, import_file_id, preview=True)
 
 
+def _assert_settlement_or_file_edit_lock(
+    db: Session,
+    *,
+    import_file_id: int,
+    user: User,
+    lock_token: Optional[str],
+) -> None:
+    """Validate edit lock against existing financial_settlement_records row, or import_files if none exists yet."""
+    from .model import LandedCostSettlementRecord
+
+    existing = (
+        db.query(LandedCostSettlementRecord)
+        .filter(
+            LandedCostSettlementRecord.import_file_id == import_file_id,
+            LandedCostSettlementRecord.is_active == True,  # noqa: E712
+        )
+        .order_by(LandedCostSettlementRecord.settlement_id.desc())
+        .first()
+    )
+    if existing is not None:
+        assert_edit_lock_valid(
+            db,
+            entity_type="financial_settlement_records",
+            entity_id=str(existing.settlement_id),
+            user=user,
+            lock_token=lock_token,
+        )
+        # Secondary holder-conflict check on sibling import_files (also mutated) without rejecting primary owner.
+        assert_edit_lock_valid(
+            db,
+            entity_type="import_files",
+            entity_id=str(import_file_id),
+            user=user,
+            lock_token=None,
+            require_lock=False,
+        )
+    else:
+        assert_edit_lock_valid(
+            db,
+            entity_type="import_files",
+            entity_id=str(import_file_id),
+            user=user,
+            lock_token=lock_token,
+        )
+
+
 @router.post("/confirm-invoices-settlement", response_model=ConfirmInvoicesSettlementResponse)
 def confirm_invoices_settlement(
     payload: ConfirmInvoicesSettlementRequest,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(CALCULATE),
 ):
     """
     CLO-01: اعتماد تسوية الفواتير الختامية للملف وإغلاق TSK-0901 وتصعيد المهمة الذكية التالية CLO-02.
     """
+    _assert_settlement_or_file_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return confirm_invoices_settlement_service(db, payload, actor=current_user.username)
 
 
@@ -226,12 +297,16 @@ def calculate_actual_landed_cost(
 @router.post("/approve-actual-landed-cost", response_model=ApproveActualLandedCostResponse)
 def approve_actual_landed_cost(
     payload: ApproveActualLandedCostRequest,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(CALCULATE),
 ):
     """
     CLO-02: اعتماد تكلفة الوصول الفعلية للشحنة وتحديث حالة الملف وإغلاق TSK-0902 وإطلاق مهمة الملف الشامل TSK-0903.
     """
+    _assert_settlement_or_file_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return approve_actual_landed_cost_service(db, payload, actor=current_user.username)
 
 
@@ -248,7 +323,11 @@ def get_fob_valuation(
     return get_fob_valuation_service(db, import_file_id)
 
 
-@router.post("/fob-valuation/{import_file_id}/revalue", response_model=FobValuationResponse)
+@router.post(
+    "/fob-valuation/{import_file_id}/revalue",
+    response_model=FobValuationResponse,
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
+)
 def revalue_fob_valuation(
     import_file_id: int,
     db: Session = Depends(get_db),

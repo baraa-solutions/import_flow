@@ -12,10 +12,16 @@ from modules.auth.permissions import (
     require_permission,
 )
 from modules.auth.router import get_current_user
+from modules.record_locks.service import (
+    EDIT_LOCK_HEADER,
+    assert_edit_lock_valid,
+    require_record_edit_lock,
+)
 from modules.import_documentation.material_exception_authority import (
     MANAGER_OVERRIDE_ROLE_CODES as _BANK_LINK_MANAGER_ROLES,
 )
 from modules.users.model import User
+from . import repository as cc_repo
 from .schemas import (
     CustomsBrokerAuthorizationSubmit,
     CustomsClearanceCreate,
@@ -226,39 +232,147 @@ def create_customs_clearance(
     return create_customs_clearance_service(db, schema, user=current_user.username)
 
 
+def _assert_clearance_edit_lock(
+    db: Session,
+    *,
+    import_file_id: Optional[int],
+    user: User,
+    lock_token: Optional[str],
+    import_file_code: Optional[str] = None,
+    acid_number: Optional[str] = None,
+    customs_clearance_id: Optional[int] = None,
+) -> None:
+    """Validate edit lock against the target customs_clearance_records row (or import_files if none exists yet)."""
+    resolved_file_id = import_file_id
+    if resolved_file_id is None:
+        if import_file_code:
+            code_clean = import_file_code.strip()
+            if code_clean:
+                from modules.import_files.model import ImportFile
+
+                imp_row = (
+                    db.query(ImportFile)
+                    .filter(
+                        ImportFile.import_file_code == code_clean,
+                        ImportFile.is_active == True,  # noqa: E712
+                    )
+                    .first()
+                )
+                if imp_row is not None:
+                    resolved_file_id = imp_row.import_file_id
+        elif acid_number:
+            from modules.common.acid_rules import normalize_acid_value
+            from modules.import_documentation.model import AcidRegistrationSession
+
+            acid_clean = normalize_acid_value(acid_number)
+            if acid_clean:
+                acid_rows = (
+                    db.query(AcidRegistrationSession)
+                    .filter(
+                        AcidRegistrationSession.acid_number == acid_clean,
+                        AcidRegistrationSession.is_active == True,  # noqa: E712
+                    )
+                    .limit(2)
+                    .all()
+                )
+                # When multiple active rows share the same ACID, defer to the service
+                # so signature verification and DOC_ACID_AMBIGUOUS (409) run safely.
+                if len(acid_rows) == 1 and acid_rows[0].import_file_id is not None:
+                    resolved_file_id = acid_rows[0].import_file_id
+
+    if customs_clearance_id:
+        record = cc_repo.get_customs_clearance_by_id(db, customs_clearance_id)
+        if record is not None:
+            if resolved_file_id is not None and record.import_file_id != resolved_file_id:
+                from .validators import coded_error
+
+                raise coded_error(
+                    status.HTTP_400_BAD_REQUEST,
+                    "CC_RELEASE_RECORD_FILE_MISMATCH",
+                    "سجل التخليص المحدد لا يخص ملف الشحنة.",
+                    clearance_id=customs_clearance_id,
+                    import_file_id=resolved_file_id,
+                )
+            assert_edit_lock_valid(
+                db,
+                entity_type="customs_clearance_records",
+                entity_id=str(record.customs_clearance_id),
+                user=user,
+                lock_token=lock_token,
+            )
+            return
+
+    if resolved_file_id is None:
+        return
+
+    existing = cc_repo.get_active_clearance_for_file(db, resolved_file_id)
+    if existing is not None:
+        assert_edit_lock_valid(
+            db,
+            entity_type="customs_clearance_records",
+            entity_id=str(existing.customs_clearance_id),
+            user=user,
+            lock_token=lock_token,
+        )
+    else:
+        assert_edit_lock_valid(
+            db,
+            entity_type="import_files",
+            entity_id=str(resolved_file_id),
+            user=user,
+            lock_token=lock_token,
+        )
+
+
 @router.post("/authorize-broker", response_model=CustomsClearanceResponse, summary="تعيين المخلص الجمركي والتفويض الإلكتروني (CS-01)")
 def authorize_customs_broker(
     payload: CustomsBrokerAuthorizationSubmit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
+    _assert_clearance_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return authorize_customs_broker_service(db, payload, user=current_user.username, actor=current_user)
 
 
 @router.post("/delivery-order-payment", response_model=CustomsClearanceResponse, summary="سداد إذن التسليم الملاحي واستلام D/O (CS-02)")
 def record_delivery_order_payment(
     payload: DeliveryOrderPaymentSubmit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
+    _assert_clearance_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return record_delivery_order_payment_service(db, payload, user=current_user.username)
 
 
 @router.post("/tariff-coding", response_model=CustomsClearanceResponse, summary="تسجيل التكويد الضريبي للأصناف على نافذة (TASK-BE-10)")
 def record_tariff_coding(
     payload: TariffCodingSubmit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
+    _assert_clearance_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return record_tariff_coding_service(db, payload, user=current_user.username)
 
 
 @router.post("/bank-link-accepted", response_model=CustomsClearanceResponse, summary="تأكيد قبول الربط البنكي على نافذة (TASK-BE-10)")
 def record_bank_link_accepted(
     payload: NafezaBankLinkSubmit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_bank_link_actor),
 ):
+    _assert_clearance_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return record_bank_link_accepted_service(db, payload, user=current_user.username, actor=current_user)
 
 
@@ -267,9 +381,18 @@ async def receive_nafeza_bank_link_message(
     payload: NafezaBankLinkWebhookPayload,
     request: Request,
     x_nafeza_signature: Optional[str] = Header(None, alias="X-Nafeza-Signature"),
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_bank_link_actor),
 ):
+    _assert_clearance_edit_lock(
+        db,
+        import_file_id=payload.import_file_id,
+        import_file_code=payload.import_file_code,
+        acid_number=payload.acid_number,
+        user=current_user,
+        lock_token=x_edit_lock_token,
+    )
     raw_bytes = await request.body()
     raw_text = raw_bytes.decode("utf-8", errors="replace") if raw_bytes else None
     return process_nafeza_bank_link_message_service(
@@ -282,7 +405,11 @@ async def receive_nafeza_bank_link_message(
     )
 
 
-@router.post("/bank-link-sync/{import_file_id}", summary="مزامنة حالة تأكيد الربط البنكي من عميل نافذة الموحد (G-19)")
+@router.post(
+    "/bank-link-sync/{import_file_id}",
+    summary="مزامنة حالة تأكيد الربط البنكي من عميل نافذة الموحد (G-19)",
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
+)
 def sync_nafeza_bank_link(
     import_file_id: int,
     acid_number: Optional[str] = Query(None),
@@ -291,6 +418,16 @@ def sync_nafeza_bank_link(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_bank_link_actor),
 ):
+    existing = cc_repo.get_active_clearance_for_file(db, import_file_id)
+    if existing is not None:
+        assert_edit_lock_valid(
+            db,
+            entity_type="customs_clearance_records",
+            entity_id=str(existing.customs_clearance_id),
+            user=current_user,
+            lock_token=None,
+            require_lock=False,
+        )
     return sync_nafeza_bank_link_from_external_service(
         db,
         import_file_id,
@@ -305,18 +442,26 @@ def sync_nafeza_bank_link(
 @router.post("/request-duty-payment", response_model=CustomsClearanceResponse, summary="طلب سداد المطالبة الجمركية (TASK-BE-10)")
 def record_duty_payment_request(
     payload: DutyPaymentRequestSubmit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
+    _assert_clearance_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return record_duty_payment_request_service(db, payload, user=current_user.username)
 
 
 @router.post("/revised-estimate", response_model=CustomsClearanceResponse, summary="تسجيل وتحديث التقدير المحدّث للرسوم الجمركية")
 def save_revised_estimate(
     payload: RevisedEstimateSubmit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
+    _assert_clearance_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return save_revised_estimate_service(db, payload, user=current_user.username)
 
 
@@ -341,45 +486,69 @@ def get_booking_freight_alias(
 @router.post("/register-declaration-46", response_model=CustomsClearanceResponse, summary="قيد الإقرار الجمركي ونموذج 46 ك.م (CS-03)")
 def register_customs_declaration_46(
     payload: CustomsDeclaration46Submit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
+    _assert_clearance_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return register_customs_declaration_46_service(db, payload, user=current_user.username, actor=current_user)
 
 
 @router.post("/record-inspection-sampling", response_model=CustomsClearanceResponse, summary="تسجيل الكشف والمعاينة وسحب العينات ومطابقة الرقابة (CL-01)")
 def record_customs_inspection_sampling(
     payload: CustomsInspectionSamplingSubmit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
+    _assert_clearance_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return record_customs_inspection_sampling_service(db, payload, user=current_user.username)
 
 
 @router.post("/assess-final-duties", response_model=CustomsClearanceResponse, summary="احتساب الرسوم والضرائب الجمركية النهائية (CL-02)")
 def assess_final_customs_duties(
     payload: FinalDutyAssessmentSubmit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
+    _assert_clearance_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return assess_final_customs_duties_service(db, payload, user=current_user.username)
 
 
 @router.post("/record-duty-payment", response_model=CustomsClearanceResponse, summary="تسجيل سداد الرسوم الجمركية بسداد / E-Finance (CL-03)")
 def record_customs_duty_payment(
     payload: CustomsDutyPaymentSubmit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
+    _assert_clearance_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return record_customs_duty_payment_service(db, payload, user=current_user.username)
 
 
 @router.post("/issue-final-release", response_model=CustomsClearanceResponse, summary="صدور أمر الإفراج الجمركي الأخضر وبدء إجراءات النقل (CL-04)")
 def issue_final_customs_release(
     payload: CustomsFinalReleaseSubmit,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_release),
 ):
+    _assert_clearance_edit_lock(
+        db,
+        import_file_id=payload.import_file_id,
+        customs_clearance_id=payload.clearance_id,
+        user=current_user,
+        lock_token=x_edit_lock_token,
+    )
     return issue_final_customs_release_service(db, payload, user=current_user.username)
 
 
@@ -418,7 +587,12 @@ def get_clearance_invoices_by_file(
     return get_clearance_invoices_by_file_service(db, import_file_id)
 
 
-@router.delete("/invoices/{invoice_id}", status_code=status.HTTP_200_OK, summary="حذف فاتورة تخليص وإعادة احتساب الإجماليات وتكلفة الوصول")
+@router.delete(
+    "/invoices/{invoice_id}",
+    status_code=status.HTTP_200_OK,
+    summary="حذف فاتورة تخليص وإعادة احتساب الإجماليات وتكلفة الوصول",
+    dependencies=[Depends(require_record_edit_lock("clearance_expense_invoices", id_param="invoice_id"))],
+)
 def delete_clearance_invoice(
     invoice_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -508,6 +682,7 @@ def create_declaration_adjustment(
     "/adjustments/{adjustment_id}/approve-finance",
     response_model=CustomsDeclarationAdjustmentResponse,
     summary="Step-1 approval (FINANCE_MANAGER / ADMIN / OPERATIONS_MANAGER) of a post-lock declaration adjustment",
+    dependencies=[Depends(require_record_edit_lock("customs_declaration_adjustments", id_param="adjustment_id"))],
 )
 def approve_declaration_adjustment_finance(
     adjustment_id: int,
@@ -524,6 +699,7 @@ def approve_declaration_adjustment_finance(
     "/adjustments/{adjustment_id}/approve-gm",
     response_model=CustomsDeclarationAdjustmentResponse,
     summary="Step-2 final approval (GENERAL_MANAGER only) of a post-lock declaration adjustment",
+    dependencies=[Depends(require_record_edit_lock("customs_declaration_adjustments", id_param="adjustment_id"))],
 )
 def approve_declaration_adjustment_gm(
     adjustment_id: int,
@@ -540,6 +716,7 @@ def approve_declaration_adjustment_gm(
     "/adjustments/{adjustment_id}/reject",
     response_model=CustomsDeclarationAdjustmentResponse,
     summary="Reject a pending or finance-approved post-lock declaration adjustment",
+    dependencies=[Depends(require_record_edit_lock("customs_declaration_adjustments", id_param="adjustment_id"))],
 )
 def reject_declaration_adjustment(
     adjustment_id: int,
@@ -558,6 +735,7 @@ def reject_declaration_adjustment(
     "/lock-declaration/{customs_clearance_id}",
     response_model=CustomsClearanceResponse,
     summary="Explicitly lock a customs declaration against direct edits",
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="customs_clearance_id"))],
 )
 def lock_customs_declaration(
     customs_clearance_id: int,
@@ -572,6 +750,7 @@ def lock_customs_declaration(
     "/exemption-resolution/{customs_clearance_id}",
     response_model=CustomsClearanceResponse,
     summary="Record final Nafeza claim exemption resolution (APPLIED / NOT_APPLIED / PARTIAL)",
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="customs_clearance_id"))],
 )
 def record_exemption_resolution(
     customs_clearance_id: int,
@@ -593,7 +772,11 @@ def get_customs_clearance(
     return get_customs_clearance_service(db, record_id)
 
 
-@router.put("/{record_id}", response_model=CustomsClearanceResponse)
+@router.put(
+    "/{record_id}",
+    response_model=CustomsClearanceResponse,
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def update_customs_clearance(
     record_id: int,
     schema: CustomsClearanceUpdate,
@@ -603,7 +786,11 @@ def update_customs_clearance(
     return update_customs_clearance_service(db, record_id, schema, user=current_user.username)
 
 
-@router.post("/{record_id}/pay-duty", response_model=CustomsClearanceResponse)
+@router.post(
+    "/{record_id}/pay-duty",
+    response_model=CustomsClearanceResponse,
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def submit_duty_payment(
     record_id: int,
     payload: DutyPaymentSubmit,
@@ -617,6 +804,7 @@ def submit_duty_payment(
     "/{record_id}/reconcile-duty-components",
     response_model=DutyComponentsReconcileResponse,
     summary="تسوية وتفصيل مكونات الرسوم الجمركية السبعة بعد السداد/الإفراج دون تغيير الإجمالي المعتمد",
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
 )
 def reconcile_duty_components(
     record_id: int,
@@ -627,7 +815,11 @@ def reconcile_duty_components(
     return reconcile_duty_components_service(db, record_id, payload, user=current_user.username)
 
 
-@router.post("/{record_id}/complete-release", response_model=CustomsClearanceResponse)
+@router.post(
+    "/{record_id}/complete-release",
+    response_model=CustomsClearanceResponse,
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def complete_customs_release(
     record_id: int,
     payload: CompleteReleaseSubmit,
@@ -637,7 +829,12 @@ def complete_customs_release(
     return complete_customs_release_service(db, record_id, payload, user=current_user.username)
 
 
-@router.post("/{record_id}/under-bond-release", response_model=CustomsClearanceResponse, summary="إصدار إفراج مشروط تحت التحفظ الجمركي والسحب على عهدة")
+@router.post(
+    "/{record_id}/under-bond-release",
+    response_model=CustomsClearanceResponse,
+    summary="إصدار إفراج مشروط تحت التحفظ الجمركي والسحب على عهدة",
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def issue_under_bond_release(
     record_id: int,
     payload: UnderBondReleaseSubmit,
@@ -647,7 +844,12 @@ def issue_under_bond_release(
     return issue_under_bond_release_service(db, record_id, payload, user=current_user.username)
 
 
-@router.post("/{record_id}/lab-test-result", response_model=CustomsClearanceResponse, summary="تسجيل نتيجة الفحص المعملي وفك التحفظ الجمركي")
+@router.post(
+    "/{record_id}/lab-test-result",
+    response_model=CustomsClearanceResponse,
+    summary="تسجيل نتيجة الفحص المعملي وفك التحفظ الجمركي",
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def record_lab_test_result(
     record_id: int,
     payload: LabTestResultSubmit,
@@ -660,7 +862,11 @@ def record_lab_test_result(
     )
 
 
-@router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{record_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def soft_delete_customs_clearance(
     record_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -671,7 +877,11 @@ def soft_delete_customs_clearance(
     return None
 
 
-@router.patch("/{record_id}/restore", response_model=CustomsClearanceResponse)
+@router.patch(
+    "/{record_id}/restore",
+    response_model=CustomsClearanceResponse,
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def restore_customs_clearance(
     record_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),

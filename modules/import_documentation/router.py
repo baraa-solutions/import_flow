@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from database.database import get_db
 from modules.auth.permissions import get_user_effective_permissions, require_permission
 from modules.auth.router import get_current_user
+from modules.record_locks.service import require_record_edit_lock
 from modules.import_documentation import validators
 from modules.import_documentation.schemas import (
     AcidComparisonRequest,
@@ -219,7 +220,11 @@ def get_acid_session(acid_id: int, db: Session = Depends(get_db), current_user: 
     return service.get_acid_session_service(db, acid_id)
 
 
-@router.put("/acid-sessions/{acid_id}", response_model=AcidRegistrationResponse)
+@router.put(
+    "/acid-sessions/{acid_id}",
+    response_model=AcidRegistrationResponse,
+    dependencies=[Depends(require_record_edit_lock("acid_registration_sessions", id_param="acid_id"))],
+)
 def update_acid_session(
     acid_id: int,
     payload: AcidRegistrationUpdate,
@@ -229,7 +234,11 @@ def update_acid_session(
     return service.update_acid_session_service(db, acid_id, payload, user=current_user.username)
 
 
-@router.delete("/acid-sessions/{acid_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/acid-sessions/{acid_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_record_edit_lock("acid_registration_sessions", id_param="acid_id"))],
+)
 def soft_delete_acid_session(
     acid_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -239,7 +248,11 @@ def soft_delete_acid_session(
     service.soft_delete_acid_session_service(db, acid_id, user=current_user.username, expected_version=version)
 
 
-@router.patch("/acid-sessions/{acid_id}/restore", response_model=AcidRegistrationResponse)
+@router.patch(
+    "/acid-sessions/{acid_id}/restore",
+    response_model=AcidRegistrationResponse,
+    dependencies=[Depends(require_record_edit_lock("acid_registration_sessions", id_param="acid_id"))],
+)
 def restore_acid_session(
     acid_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -288,7 +301,11 @@ def get_banking_document(bank_doc_id: int, db: Session = Depends(get_db), curren
     return service.get_banking_document_service(db, bank_doc_id)
 
 
-@router.put("/banking-documents/{bank_doc_id}", response_model=BankingDocumentResponse)
+@router.put(
+    "/banking-documents/{bank_doc_id}",
+    response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
+)
 def update_banking_document(
     bank_doc_id: int,
     payload: BankingDocumentUpdate,
@@ -307,6 +324,7 @@ def update_banking_document(
 @router.post(
     "/banking-documents/{bank_doc_id}/receive",
     response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
 )
 def receive_banking_document(
     bank_doc_id: int,
@@ -331,6 +349,7 @@ def receive_banking_document(
 @router.post(
     "/banking-documents/{bank_doc_id}/tax-coding-sheet/pull",
     response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
 )
 def record_tax_coding_sheet_pull(
     bank_doc_id: int,
@@ -346,6 +365,7 @@ def record_tax_coding_sheet_pull(
 @router.post(
     "/banking-documents/{bank_doc_id}/tax-coding-sheet/upload",
     response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
 )
 def record_tax_coding_sheet_upload(
     bank_doc_id: int,
@@ -361,6 +381,7 @@ def record_tax_coding_sheet_upload(
 @router.post(
     "/banking-documents/{bank_doc_id}/items/verify",
     response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
 )
 def record_items_verification(
     bank_doc_id: int,
@@ -376,6 +397,7 @@ def record_items_verification(
 @router.post(
     "/banking-documents/{bank_doc_id}/nafeza-bank-link",
     response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
 )
 def record_nafeza_bank_link(
     bank_doc_id: int,
@@ -388,7 +410,10 @@ def record_nafeza_bank_link(
     )
 
 
-@router.delete("/banking-documents/{bank_doc_id}")
+@router.delete(
+    "/banking-documents/{bank_doc_id}",
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
+)
 def delete_banking_document(
     bank_doc_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -430,6 +455,7 @@ def list_shipment_documents(
 @router.post(
     "/shipment-documents/{doc_id}/cargox-bl",
     response_model=ShipmentDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("shipment_document_items", id_param="doc_id"))],
 )
 def update_cargox_and_bl_endorsement(
     doc_id: int,
@@ -448,6 +474,7 @@ def update_cargox_and_bl_endorsement(
     response_model=ShipmentDocumentVersionResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Upload a new binary version of a shipment document",
+    dependencies=[Depends(require_record_edit_lock("shipment_document_items", id_param="doc_id"))],
 )
 def upload_shipment_document_version(
     doc_id: int,
@@ -505,6 +532,7 @@ def download_shipment_document_version(
     "/shipment-documents/{doc_id}/versions/{version_id}/rollback",
     response_model=ShipmentDocumentVersionResponse,
     summary="Rollback/restore an older version as current without deleting history",
+    dependencies=[Depends(require_record_edit_lock("shipment_document_items", id_param="doc_id"))],
 )
 def rollback_shipment_document_version(
     doc_id: int,
@@ -859,7 +887,11 @@ def create_new_draft_version(
     return service.create_new_draft_version_service(db, payload, user=current_user.username)
 
 
-@router.post("/draft-bl/{review_id}/approve", response_model=DraftBLReviewResponse)
+@router.post(
+    "/draft-bl/{review_id}/approve",
+    response_model=DraftBLReviewResponse,
+    dependencies=[Depends(require_record_edit_lock("draft_bl_review_sessions", id_param="review_id"))],
+)
 def approve_draft_bl(
     review_id: int,
     payload: Optional[DraftBLApproveRequest] = Body(default=None),
@@ -1000,7 +1032,11 @@ def update_coo_review(
     return service.update_coo_review_service(db, review_id, payload, user=current_user.username, actor=current_user)
 
 
-@router.post("/coo/{review_id}/material-exception", response_model=CertificateOfOriginReviewResponse)
+@router.post(
+    "/coo/{review_id}/material-exception",
+    response_model=CertificateOfOriginReviewResponse,
+    dependencies=[Depends(require_record_edit_lock("certificate_of_origin_review_sessions", id_param="review_id"))],
+)
 def approve_coo_material_exception(
     review_id: int,
     payload: DocumentMaterialExceptionRequest,
@@ -1098,7 +1134,11 @@ def update_inspection_review(
     return service.update_inspection_review_service(db, review_id, payload, user=current_user.username, actor=current_user)
 
 
-@router.post("/inspection/{review_id}/material-exception", response_model=InspectionCertificateReviewResponse)
+@router.post(
+    "/inspection/{review_id}/material-exception",
+    response_model=InspectionCertificateReviewResponse,
+    dependencies=[Depends(require_record_edit_lock("inspection_certificate_review_sessions", id_param="review_id"))],
+)
 def approve_inspection_material_exception(
     review_id: int,
     payload: DocumentMaterialExceptionRequest,

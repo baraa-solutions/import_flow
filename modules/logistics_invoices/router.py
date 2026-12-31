@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from database.database import get_db
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
+from modules.record_locks.service import require_record_edit_lock
 from modules.users.model import User
 
 from modules.logistics_invoices.schemas import (
@@ -181,7 +182,11 @@ def get_invoice(
     return service.get_invoice(id)
 
 
-@router.patch("/{id}", response_model=LogisticsInvoiceResponse)
+@router.patch(
+    "/{id}",
+    response_model=LogisticsInvoiceResponse,
+    dependencies=[Depends(require_record_edit_lock("logistics_service_invoices", id_param="id"))],
+)
 def update_invoice(
     id: int,
     payload: LogisticsInvoiceUpdate,
@@ -192,7 +197,11 @@ def update_invoice(
     return service.update_invoice(id, payload, user_name=current_user.full_name or current_user.username)
 
 
-@router.post("/{id}/submit", response_model=LogisticsInvoiceResponse)
+@router.post(
+    "/{id}/submit",
+    response_model=LogisticsInvoiceResponse,
+    dependencies=[Depends(require_record_edit_lock("logistics_service_invoices", id_param="id"))],
+)
 def submit_invoice(
     id: int,
     db: Session = Depends(get_db),
@@ -202,7 +211,11 @@ def submit_invoice(
     return service.submit_invoice(id, user_name=current_user.full_name or current_user.username)
 
 
-@router.post("/{id}/approve", response_model=LogisticsInvoiceResponse)
+@router.post(
+    "/{id}/approve",
+    response_model=LogisticsInvoiceResponse,
+    dependencies=[Depends(require_record_edit_lock("logistics_service_invoices", id_param="id"))],
+)
 def approve_invoice(
     id: int,
     db: Session = Depends(get_db),
@@ -212,7 +225,11 @@ def approve_invoice(
     return service.approve_invoice(id, user_name=current_user.full_name or current_user.username)
 
 
-@router.post("/{id}/cancel", response_model=LogisticsInvoiceResponse)
+@router.post(
+    "/{id}/cancel",
+    response_model=LogisticsInvoiceResponse,
+    dependencies=[Depends(require_record_edit_lock("logistics_service_invoices", id_param="id"))],
+)
 def cancel_invoice(
     id: int,
     db: Session = Depends(get_db),
@@ -283,7 +300,11 @@ def create_insurance_policy(
     return service.create_insurance_policy(payload, user_name=current_user.full_name or current_user.username)
 
 
-@router.post("/insurance/policies/{id}/generate-invoice", response_model=LogisticsInvoiceResponse)
+@router.post(
+    "/insurance/policies/{id}/generate-invoice",
+    response_model=LogisticsInvoiceResponse,
+    dependencies=[Depends(require_record_edit_lock("insurance_policies", id_param="id"))],
+)
 def generate_invoice_from_policy(
     id: int,
     db: Session = Depends(get_db),
@@ -293,7 +314,11 @@ def generate_invoice_from_policy(
     return service.generate_invoice_from_policy(id, user_name=current_user.full_name or current_user.username)
 
 
-@router.post("/insurance/policies/{id}/claim", response_model=InsurancePolicyResponse)
+@router.post(
+    "/insurance/policies/{id}/claim",
+    response_model=InsurancePolicyResponse,
+    dependencies=[Depends(require_record_edit_lock("insurance_policies", id_param="id"))],
+)
 def record_insurance_claim(
     id: int,
     payload: InsurancePolicyClaimCreate,
@@ -364,7 +389,11 @@ def create_clearance_advance(
     return service.create_advance(payload, user_name=current_user.full_name or current_user.username)
 
 
-@router.post("/advances/{id}/settle", response_model=ClearanceAdvanceSettlementResponse)
+@router.post(
+    "/advances/{id}/settle",
+    response_model=ClearanceAdvanceSettlementResponse,
+    dependencies=[Depends(require_record_edit_lock("clearance_advance_payments", id_param="id"))],
+)
 def settle_clearance_advance(
     id: int,
     payload: ClearanceAdvanceSettlementCreate,

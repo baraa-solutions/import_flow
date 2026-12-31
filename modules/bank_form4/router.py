@@ -2,6 +2,7 @@ from typing import List, Optional
 from datetime import date
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from modules.auth.permissions import require_permission
+from modules.record_locks.service import require_record_edit_lock
 from modules.common.upload_guard import DEFAULT_MAX_UPLOAD_BYTES, read_upload_bytes_sync
 from modules.users.model import User
 from sqlalchemy.orm import Session
@@ -117,6 +118,7 @@ def get_bank_package_checklist(
     "/bank-package/{import_file_id}/override",
     response_model=BankPackageChecklistResponse,
     summary="Approve manager exception in AuditLog for incomplete bank package",
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
 )
 def override_bank_package(
     import_file_id: int,
@@ -259,6 +261,7 @@ def classify_form4_import_file(
     "/exemptions/{exemption_id}/attachment",
     response_model=Form4ExemptionResponse,
     summary="Upload supporting document for a PENDING Form 4 exemption request",
+    dependencies=[Depends(require_record_edit_lock("import_file_form4_exemptions", id_param="exemption_id"))],
 )
 def upload_form4_exemption_attachment(
     exemption_id: int,
@@ -289,6 +292,7 @@ def upload_form4_exemption_attachment(
     "/exemptions/{exemption_id}/approve",
     response_model=Form4ExemptionResponse,
     summary="Approve a PENDING Form 4 exemption (manager authority + strict SoD required)",
+    dependencies=[Depends(require_record_edit_lock("import_file_form4_exemptions", id_param="exemption_id"))],
 )
 def approve_form4_exemption(
     exemption_id: int,
@@ -305,6 +309,7 @@ def approve_form4_exemption(
     "/exemptions/{exemption_id}/reject",
     response_model=Form4ExemptionResponse,
     summary="Reject a PENDING Form 4 exemption (manager authority required)",
+    dependencies=[Depends(require_record_edit_lock("import_file_form4_exemptions", id_param="exemption_id"))],
 )
 def reject_form4_exemption(
     exemption_id: int,
@@ -321,6 +326,7 @@ def reject_form4_exemption(
     "/exemptions/{exemption_id}/revoke",
     response_model=Form4ExemptionResponse,
     summary="Revoke an APPROVED Form 4 exemption (manager authority required)",
+    dependencies=[Depends(require_record_edit_lock("import_file_form4_exemptions", id_param="exemption_id"))],
 )
 def revoke_form4_exemption(
     exemption_id: int,
@@ -548,6 +554,7 @@ def get_bank_form4(
     "/{form4_id}",
     response_model=BankForm4Response,
     summary="Update Bank Form 4 record details",
+    dependencies=[Depends(require_record_edit_lock("bank_form4_records", id_param="form4_id"))],
 )
 def update_bank_form4(
     form4_id: int,
@@ -564,6 +571,7 @@ def update_bank_form4(
     "/{form4_id}/calculate-delay-cost",
     response_model=BankForm4Response,
     summary="Calculate and update financing delay costs",
+    dependencies=[Depends(require_record_edit_lock("bank_form4_records", id_param="form4_id"))],
 )
 def calculate_delay_cost(
     form4_id: int,
@@ -580,6 +588,7 @@ def calculate_delay_cost(
     "/{form4_id}/nafeza-transmission",
     response_model=BankForm4Response,
     summary="Update Nafeza transmission state (AWAITING_BANK, TRANSMITTED, VALUE_MISMATCH, ACCEPTED)",
+    dependencies=[Depends(require_record_edit_lock("bank_form4_records", id_param="form4_id"))],
 )
 def update_nafeza_transmission(
     form4_id: int,
@@ -601,6 +610,7 @@ def update_nafeza_transmission(
     "/{form4_id}/advance",
     response_model=BankForm4Response,
     summary="Strictly advance Bank Form 4 after Bank Package Checklist gate (or manager AuditLog exception)",
+    dependencies=[Depends(require_record_edit_lock("bank_form4_records", id_param="form4_id"))],
 )
 def advance_bank_form4(
     form4_id: int,
@@ -622,6 +632,7 @@ def advance_bank_form4(
     "/{form4_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Soft delete Bank Form 4 record",
+    dependencies=[Depends(require_record_edit_lock("bank_form4_records", id_param="form4_id"))],
 )
 def delete_bank_form4(
     form4_id: int,

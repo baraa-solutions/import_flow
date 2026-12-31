@@ -1,11 +1,16 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from starlette.concurrency import run_in_threadpool
 from modules.auth.router import get_current_user
 from sqlalchemy.orm import Session
 
 from database.database import get_db
 from modules.auth.permissions import require_any_permission, require_permission
+from modules.record_locks.service import (
+    EDIT_LOCK_HEADER,
+    assert_edit_lock_valid,
+    require_record_edit_lock,
+)
 from modules.users.model import User
 from .schemas import (
     FileClosureCreate,
@@ -68,7 +73,11 @@ def get_closure(
 ):
     return get_closure_service(db, closure_id)
 
-@router.put("/{closure_id}", response_model=FileClosureResponse)
+@router.put(
+    "/{closure_id}",
+    response_model=FileClosureResponse,
+    dependencies=[Depends(require_record_edit_lock("file_closure_records", id_param="closure_id"))],
+)
 def update_closure(
     closure_id: int,
     schema: FileClosureUpdate,
@@ -77,7 +86,11 @@ def update_closure(
 ):
     return update_closure_service(db, closure_id, schema, user=current_user.username)
 
-@router.delete("/{closure_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{closure_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_record_edit_lock("file_closure_records", id_param="closure_id"))],
+)
 def soft_delete_closure(
     closure_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -87,7 +100,11 @@ def soft_delete_closure(
     soft_delete_closure_service(db, closure_id, user=current_user.username, expected_version=version)
     return None
 
-@router.patch("/{closure_id}/restore", response_model=FileClosureResponse)
+@router.patch(
+    "/{closure_id}/restore",
+    response_model=FileClosureResponse,
+    dependencies=[Depends(require_record_edit_lock("file_closure_records", id_param="closure_id"))],
+)
 def restore_closure(
     closure_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -113,9 +130,56 @@ def get_comprehensive_shipment_dossier(
     return get_comprehensive_shipment_dossier_service(db, import_file_id)
 
 
+def _assert_closure_or_file_edit_lock(
+    db: Session,
+    *,
+    import_file_id: int,
+    user: User,
+    lock_token: Optional[str],
+) -> None:
+    """Validate edit lock against existing file_closure_records row, or import_files if none exists yet."""
+    from .model import ImportFileClosureRecord
+
+    existing = (
+        db.query(ImportFileClosureRecord)
+        .filter(
+            ImportFileClosureRecord.import_file_id == import_file_id,
+            ImportFileClosureRecord.is_active == True,  # noqa: E712
+        )
+        .order_by(ImportFileClosureRecord.closure_id.desc())
+        .first()
+    )
+    if existing is not None:
+        assert_edit_lock_valid(
+            db,
+            entity_type="file_closure_records",
+            entity_id=str(existing.closure_id),
+            user=user,
+            lock_token=lock_token,
+        )
+        # Secondary holder-conflict check on sibling import_files (also mutated) without rejecting primary owner.
+        assert_edit_lock_valid(
+            db,
+            entity_type="import_files",
+            entity_id=str(import_file_id),
+            user=user,
+            lock_token=None,
+            require_lock=False,
+        )
+    else:
+        assert_edit_lock_valid(
+            db,
+            entity_type="import_files",
+            entity_id=str(import_file_id),
+            user=user,
+            lock_token=lock_token,
+        )
+
+
 @router.post("/confirm-dossier-export", response_model=DossierExportConfirmResponse)
 def confirm_dossier_export(
     payload: DossierExportConfirmRequest,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     # The service requires import_files.edit OR import_files.close (GENERAL_MANAGER exports and closes).
     current_user: User = Depends(require_permission(VIEW)),
@@ -124,6 +188,9 @@ def confirm_dossier_export(
     CLO-03: Confirm the export of the comprehensive shipment dossier, advance progress to >=99.5%,
     close TSK-0903, dispatch TSK-0904, and post system notification.
     """
+    _assert_closure_or_file_edit_lock(
+        db, import_file_id=payload.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return confirm_dossier_export_service(db, payload, user=current_user.username, actor=current_user)
 
 
@@ -146,12 +213,16 @@ def get_closure_precheck(
 @router.post("/official-close", response_model=OfficialClosureCertificateResponse, status_code=status.HTTP_201_CREATED)
 def official_close_import_file(
     schema: FileClosureCreate,
+    x_edit_lock_token: Optional[str] = Header(None, alias=EDIT_LOCK_HEADER),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(CLOSE)),
 ):
     """
     CLO-04: Issue official closure certificate, lock file to 100% closed, advance lifecycle board to STEP_21.
     """
+    _assert_closure_or_file_edit_lock(
+        db, import_file_id=schema.import_file_id, user=current_user, lock_token=x_edit_lock_token
+    )
     return official_close_import_file_service(db, schema, user=current_user.username, actor=current_user)
 
 
@@ -190,7 +261,10 @@ def get_shipment_audit_timeline(
     return get_shipment_audit_timeline_service(db, import_file_id)
 
 
-@router.post("/audit-timeline/{import_file_id}/directives")
+@router.post(
+    "/audit-timeline/{import_file_id}/directives",
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
+)
 def update_audit_meeting_directives(
     import_file_id: int,
     payload: UpdateMeetingDirectivesPayload,
