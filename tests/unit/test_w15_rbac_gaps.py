@@ -377,14 +377,18 @@ def test_bank_form4_operator_full_lifecycle(client, operator, session_factory):
     assert client.get(f"/api/v1/bank-form4/by-file/{FILE_ID}", headers=operator).status_code == 200
     assert client.get("/api/v1/bank-form4/by-number/F4-W15-001", headers=operator).status_code == 200
 
-    updated = client.put(f"/api/v1/bank-form4/{form4_id}", headers=operator, json={"bank_branch": "Cairo Main"})
+    updated = client.put(
+        f"/api/v1/bank-form4/{form4_id}",
+        headers=operator,
+        json={"bank_branch": "Cairo Main", "version": created.json()["version"]},
+    )
     assert updated.status_code == 200
     assert updated.json()["bank_branch"] == "Cairo Main"
 
     calc = client.post(
         f"/api/v1/bank-form4/{form4_id}/calculate-delay-cost",
         headers=operator,
-        json={"bank_delay_days": 5, "daily_financing_cost": 20.0},
+        json={"bank_delay_days": 5, "daily_financing_cost": 20.0, "version": updated.json()["version"]},
     )
     assert calc.status_code == 200
     assert calc.json()["total_financing_delay_cost"] == 100.0
@@ -400,12 +404,19 @@ def test_bank_form4_operator_full_lifecycle(client, operator, session_factory):
     transmitted = client.post(
         f"/api/v1/bank-form4/{form4_id}/nafeza-transmission",
         headers=operator,
-        json={"nafeza_transmission_status": "TRANSMITTED"},
+        json={"nafeza_transmission_status": "TRANSMITTED", "version": calc.json()["version"]},
     )
     assert transmitted.status_code == 200
     assert transmitted.json()["nafeza_transmission_status"] == "TRANSMITTED"
 
-    assert client.delete(f"/api/v1/bank-form4/{form4_id}", headers=operator).status_code == 204
+    assert (
+        client.delete(
+            f"/api/v1/bank-form4/{form4_id}",
+            params={"version": transmitted.json()["version"]},
+            headers=operator,
+        ).status_code
+        == 204
+    )
 
 
 def test_bank_form4_finance_can_manage_and_customs_is_read_only(client, finance, customs):

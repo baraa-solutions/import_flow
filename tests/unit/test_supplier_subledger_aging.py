@@ -389,7 +389,7 @@ def test_credit_limit_block_warn_and_admin_override(db):
     status_view = supplier_credit_status_service(db, s.supplier_id)
     assert status_view.credit.utilization_pct == 75.0 and len(status_view.overrides) == 1
 
-    update_supplier_credit_limit(db, s.supplier_id, 20000.0, "USD", "warn", "admin")
+    update_supplier_credit_limit(db, s.supplier_id, 20000.0, "USD", "warn", "admin", expected_version=s.version)
     warn = check_supplier_credit_limit(db, s.supplier_id, 9000.0, "USD")
     assert (warn.decision, warn.allowed, warn.exceeded) == ("WARN", True, True)
 
@@ -397,13 +397,13 @@ def test_credit_limit_block_warn_and_admin_override(db):
 def test_credit_limit_settings_validation(db):
     s = _supplier(db)
     with pytest.raises(HTTPException) as exc:
-        update_supplier_credit_limit(db, s.supplier_id, 1000.0, "XYZ", "BLOCK", "admin")
+        update_supplier_credit_limit(db, s.supplier_id, 1000.0, "XYZ", "BLOCK", "admin", expected_version=s.version)
     assert exc.value.detail["code"] == SUPPLIER_CREDIT_LIMIT_INVALID
     with pytest.raises(HTTPException):
-        update_supplier_credit_limit(db, s.supplier_id, 1000.0, "USD", "MAYBE", "admin")
+        update_supplier_credit_limit(db, s.supplier_id, 1000.0, "USD", "MAYBE", "admin", expected_version=s.version)
     with pytest.raises(HTTPException):
-        update_supplier_credit_limit(db, s.supplier_id, -1.0, "USD", "BLOCK", "admin")
-    updated = update_supplier_credit_limit(db, s.supplier_id, 1000.0, "eur", "block", "admin")
+        update_supplier_credit_limit(db, s.supplier_id, -1.0, "USD", "BLOCK", "admin", expected_version=s.version)
+    updated = update_supplier_credit_limit(db, s.supplier_id, 1000.0, "eur", "block", "admin", expected_version=s.version)
     assert (updated.credit_limit, updated.credit_limit_currency, updated.credit_limit_policy) == (1000.0, "EUR", "BLOCK")
 
 
@@ -487,7 +487,7 @@ def test_generic_supplier_update_cannot_change_the_credit_limit(db):
     created = create_supplier_service(db, SupplierCreate(company_name="Brand New Exporter GmbH", credit_limit=5000.0))
     assert created.credit_limit == 0.0  # ignored on create
     s = _supplier(db, code="SUP-GOV", limit=1000.0, limit_ccy="USD")
-    update_supplier_service(db, s.supplier_id, SupplierUpdate(credit_limit=999999.0, notes="edited"))
+    update_supplier_service(db, s.supplier_id, SupplierUpdate(credit_limit=999999.0, notes="edited", version=s.version))
     db.refresh(s)
     assert (s.credit_limit, s.notes) == (1000.0, "edited")
 

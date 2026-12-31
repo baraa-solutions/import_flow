@@ -234,7 +234,7 @@ def test_acid_session_audit_wiring(db):
     assert row.updated_by == "ahmed_audit"
 
     # Update session
-    update_schema = AcidRegistrationUpdate(notes="Updated notes")
+    update_schema = AcidRegistrationUpdate(notes="Updated notes", version=resp.version)
     up_resp = service.update_acid_session_service(db, resp.acid_id, update_schema, user="mahmoud_editor")
     assert up_resp.created_by == "ahmed_audit"
     assert up_resp.updated_by == "mahmoud_editor"
@@ -289,7 +289,7 @@ def test_banking_document_audit_wiring(db):
     assert row.updated_by == "sami_bank"
 
     # Update
-    update_schema = BankingDocumentUpdate(status="Form Issued", doc_reference_number="F4-9988")
+    update_schema = BankingDocumentUpdate(status="Form Issued", doc_reference_number="F4-9988", version=resp.version)
     up_resp = service.update_banking_document_service(db, resp.bank_doc_id, update_schema, user="fatma_updater")
     assert up_resp.created_by == "sami_bank"
     assert up_resp.updated_by == "fatma_updater"

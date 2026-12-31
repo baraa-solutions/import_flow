@@ -107,7 +107,7 @@ def _create_file(
     )
 
 
-def _acid_create(import_file_id: int, acid_number: str) -> AcidRegistrationCreate:
+def _acid_create(import_file_id: int, acid_number: str, version: int | None = None) -> AcidRegistrationCreate:
     today = date.today()
     return AcidRegistrationCreate(
         import_file_id=import_file_id,
@@ -115,6 +115,7 @@ def _acid_create(import_file_id: int, acid_number: str) -> AcidRegistrationCreat
         requested_date=today - timedelta(days=5),
         generated_date=today - timedelta(days=2),
         expiry_date=today + timedelta(days=90),
+        version=version,
         **ACID_COMMON,
     )
 
@@ -329,7 +330,7 @@ def test_acid_session_create_upsert_rejects_and_rolls_back_on_import_file_dup(db
 
     with pytest.raises(HTTPException) as exc:
         acid_session_service.create_acid_session_service(
-            db_session, _acid_create(f2.import_file_id, PERSIAN_ACID), user="tester"
+            db_session, _acid_create(f2.import_file_id, PERSIAN_ACID, version=pending.version), user="tester"
         )
     _assert_doc_acid_conflict(exc.value)
 
@@ -351,7 +352,7 @@ def test_acid_session_update_rejects_and_rolls_back_on_import_file_dup(db_sessio
         acid_session_service.update_acid_session_service(
             db_session,
             pending.acid_id,
-            AcidRegistrationUpdate(acid_number=HYPHENATED_ACID),
+            AcidRegistrationUpdate(acid_number=HYPHENATED_ACID, version=pending.version),
             user="tester",
         )
     _assert_doc_acid_conflict(exc.value)

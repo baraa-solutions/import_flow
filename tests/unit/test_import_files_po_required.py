@@ -222,6 +222,7 @@ def test_no_po_blocks_post_formation_creation_and_lifecycle_transitions(db_sessi
     assert created.import_file_code in exc_adv.value.detail["message_en"]
 
     # 4. Skipping STEP_01 -> STEP_02 without PO -> blocked (IF_PO_REQUIRED)
+    step_cfg = lc_service.get_step_config_service(db_session, "STEP_01")
     lc_service.update_step_config_service(
         db_session,
         step_code="STEP_01",
@@ -229,6 +230,7 @@ def test_no_po_blocks_post_formation_creation_and_lifecycle_transitions(db_sessi
             skip_policy="single_approval",
             approver_roles=["ADMIN"],
             justification="Allow test skip check",
+            version=step_cfg.version,
         ),
         current_user_role="ADMIN",
         current_username="admin",

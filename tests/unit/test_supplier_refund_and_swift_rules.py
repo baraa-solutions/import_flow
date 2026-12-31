@@ -366,7 +366,11 @@ def test_form4_invoice_transfer_matching_and_carried_variance(db):
     with pytest.raises(HTTPException) as exc_acc:
         f4_svc.update_nafeza_transmission(
             mismatch_rec.form4_id,
-            NafezaTransmissionUpdate(nafeza_transmission_status="ACCEPTED", form4_number="F4-BLOCK-1"),
+            NafezaTransmissionUpdate(
+                nafeza_transmission_status="ACCEPTED",
+                form4_number="F4-BLOCK-1",
+                version=mismatch_rec.version,
+            ),
             current_user="ops",
         )
     assert exc_acc.value.status_code == 400
@@ -413,7 +417,11 @@ def test_form4_invoice_transfer_matching_and_carried_variance(db):
 
     accepted = f4_svc.update_nafeza_transmission(
         mismatch_rec.form4_id,
-        NafezaTransmissionUpdate(nafeza_transmission_status="ACCEPTED", form4_number="F4-OK-9500"),
+        NafezaTransmissionUpdate(
+            nafeza_transmission_status="ACCEPTED",
+            form4_number="F4-OK-9500",
+            version=mismatch_rec.version,
+        ),
         current_user="ops",
     )
     assert accepted.nafeza_transmission_status == "ACCEPTED"

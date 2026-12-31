@@ -62,7 +62,10 @@ def test_supplier_put_null_clears_and_omitted_preserves(client):
     db.refresh(sup)
 
     # 1. Omitted fields must preserve values
-    res_keep = tc.put(f"/api/v1/suppliers/{sup.supplier_id}", json={"notes": "keep dates"})
+    res_keep = tc.put(
+        f"/api/v1/suppliers/{sup.supplier_id}",
+        json={"notes": "keep dates", "version": sup.version},
+    )
     assert res_keep.status_code == 200
     assert res_keep.json()["decree_43_expiry"] == "2028-05-01"
     assert res_keep.json()["white_list_expiry"] == "2028-06-01"
@@ -70,7 +73,7 @@ def test_supplier_put_null_clears_and_omitted_preserves(client):
     # 2. Explicit null MUST clear dates in DB
     res_clear = tc.put(
         f"/api/v1/suppliers/{sup.supplier_id}",
-        json={"decree_43_expiry": None, "white_list_expiry": None},
+        json={"decree_43_expiry": None, "white_list_expiry": None, "version": res_keep.json()["version"]},
     )
     assert res_clear.status_code == 200
     assert res_clear.json()["decree_43_expiry"] is None
@@ -99,7 +102,10 @@ def test_import_company_put_null_clears_and_omitted_preserves(client):
     db.refresh(comp)
 
     # 1. Omitted fields preserve existing dates
-    res_keep = tc.put(f"/api/v1/import-companies/{comp.company_id}", json={"website": "https://example.com"})
+    res_keep = tc.put(
+        f"/api/v1/import-companies/{comp.company_id}",
+        json={"website": "https://example.com", "version": comp.version},
+    )
     assert res_keep.status_code == 200
     assert res_keep.json()["decree_43_expiry"] == "2028-07-01"
     assert res_keep.json()["white_list_expiry"] == "2028-08-01"
@@ -107,7 +113,7 @@ def test_import_company_put_null_clears_and_omitted_preserves(client):
     # 2. Explicit null clears dates
     res_clear = tc.put(
         f"/api/v1/import-companies/{comp.company_id}",
-        json={"decree_43_expiry": None, "white_list_expiry": None},
+        json={"decree_43_expiry": None, "white_list_expiry": None, "version": res_keep.json()["version"]},
     )
     assert res_clear.status_code == 200
     assert res_clear.json()["decree_43_expiry"] is None

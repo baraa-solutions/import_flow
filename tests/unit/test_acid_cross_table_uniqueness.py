@@ -456,11 +456,12 @@ def test_put_acid_session_detach_null_bypass1_blocked(env):
     s1 = _seed_acid_session(db, "ACID-DET-001", ASCII_ACID, import_file_id=f1.import_file_id)
     f1_id = f1.import_file_id
     s1_id = s1.acid_id
+    s1_ver = s1.version
     db.close()
 
     resp = client.put(
         f"/api/v1/import-documentation/acid-sessions/{s1_id}",
-        json={"import_file_id": None},
+        json={"import_file_id": None, "version": s1_ver},
     )
     assert resp.status_code == 409, resp.text
     _assert_masked_conflict(resp.json()["detail"], expected_code="IMP-DET-001")
@@ -485,11 +486,12 @@ def test_put_acid_session_detach_null_with_sibling_acid_bypass2_blocked(env):
     s1 = _seed_acid_session(db, "ACID-DET2-001", ASCII_ACID, import_file_id=f1.import_file_id)
     f1_id = f1.import_file_id
     s1_id = s1.acid_id
+    s1_ver = s1.version
     db.close()
 
     resp = client.put(
         f"/api/v1/import-documentation/acid-sessions/{s1_id}",
-        json={"import_file_id": None, "acid_number": acid_b},
+        json={"import_file_id": None, "acid_number": acid_b, "version": s1_ver},
     )
     assert resp.status_code == 409, resp.text
     detail = resp.json()["detail"]

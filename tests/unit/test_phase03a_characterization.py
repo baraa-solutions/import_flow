@@ -157,7 +157,12 @@ def test_02_acid_duplicate_per_file_on_update_is_400_arabic(db):
     other = _call(service.create_acid_session_service, db, _acid_payload(import_file_id=2, acid_number=ACID_19_B))
 
     with pytest.raises(HTTPException) as exc:
-        _call(service.update_acid_session_service, db, other.acid_id, AcidRegistrationUpdate(import_file_id=1))
+        _call(
+            service.update_acid_session_service,
+            db,
+            other.acid_id,
+            AcidRegistrationUpdate(import_file_id=1, version=other.version),
+        )
     assert exc.value.status_code == 400
     assert "لا يمكن حفظ طلب ACID جديد" in exc.value.detail
     assert f"ACID-{YEAR}-001" in exc.value.detail

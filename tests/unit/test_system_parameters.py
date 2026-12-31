@@ -86,9 +86,11 @@ def test_default_parameters_count_and_insurance_fixed_currency_default(db):
     # + 1 (ETA_ALERT_THRESHOLD_DAYS)
     # + 1 (FORM4_BANK_SLA_BUSINESS_DAYS)
     # + 1 (ROUTE_PREF_MIN_SHIPMENTS)
-    # = 38
-    assert len(sp.DEFAULT_PARAMETERS) == 38
+    # + 1 (SESSION_IDLE_TIMEOUT_SECONDS)
+    # = 39
+    assert len(sp.DEFAULT_PARAMETERS) == 39
     assert "ROUTE_PREF_MIN_SHIPMENTS" in sp.DEFAULT_PARAMETERS
+    assert "SESSION_IDLE_TIMEOUT_SECONDS" in sp.DEFAULT_PARAMETERS
     for air_key in (
         "AIR_VOLUMETRIC_DIVISOR",
         "COURIER_VOLUMETRIC_DIVISOR",
