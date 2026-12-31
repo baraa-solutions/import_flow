@@ -68,6 +68,9 @@ class BrokerSettlementReceipt(Base):
     issuing_entity = Column(String(150), nullable=False)
 
     amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    wht_subject = Column(Boolean, nullable=True)
+    vat_included = Column(Boolean, nullable=True)
+    vat_amount = Column(Numeric(20, 6), nullable=True)
     tax_withholding_rate = Column(Numeric(20, 8), nullable=False, default=Decimal("0"))  # e.g. 0.01 for 1% WHT on fees
     tax_withheld_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     net_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
@@ -155,7 +158,10 @@ class BrokerExpenseItem(Base):
 
     # Amounts & WHT (Form 41)
     amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
-    tax_withholding_rate = Column(Numeric(20, 8), default=Decimal("0.01"), nullable=False)
+    wht_subject = Column(Boolean, nullable=True)
+    vat_included = Column(Boolean, nullable=True)
+    vat_amount = Column(Numeric(20, 6), nullable=True)
+    tax_withholding_rate = Column(Numeric(20, 8), default=Decimal("0"), nullable=False)
     tax_withheld_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     net_settled_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 

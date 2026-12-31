@@ -3,7 +3,7 @@
 Scope:
 - modules/customs_clearance/service.py (record_clearance_invoice_service)
 - Downstream clearance aggregates, summary, settlement snapshot, invoice aggregation, and Odoo export parity.
-- Does NOT alter the WHT calculation base (pending owner review).
+- Explicit domestic master and effective-dated rates keep the 10 EGP deduction on the pre-VAT base.
 """
 from datetime import datetime, timezone
 
@@ -44,6 +44,16 @@ def db():
 
 
 def _setup_file_and_clearance(db, code="IMP-Q2-001"):
+    from modules.external_service_providers.model import ExternalServiceProvider
+    from modules.financial_settlement.model import TaxRate, WHT_CLEARANCE_SERVICES
+
+    db.add(ExternalServiceProvider(
+        provider_id=1, partner_code="CL-Q2", partner_name="Al-Safa Brokerage", partner_type="Customs Broker",
+        country="Egypt", wht_subject=True,
+    ))
+    # 860 * 1.1628% = 10.00008, posted as 10.00. Exclusive base is 1000 at 1%.
+    db.add(TaxRate(tax_code=WHT_CLEARANCE_SERVICES, effective_from=datetime(2026, 1, 1).date(),
+                   rate_percent=1 if code.endswith("FALSE") else 1.1628))
     imp = ImportFile(
         import_file_code=code,
         company_name="Sorour Logistics Co.",
@@ -86,6 +96,7 @@ def test_vat_included_true_does_not_double_add_vat(db):
             amount_egp=1000.0,
             vat_included=True,
             vat_amount=140.0,
+            provider_id=1,
             wht_deducted=True,
             wht_amount=10.0,
         ),
@@ -113,6 +124,7 @@ def test_vat_included_false_adds_vat_and_subtracts_wht(db):
             amount_egp=1000.0,
             vat_included=False,
             vat_amount=140.0,
+            provider_id=1,
             wht_deducted=True,
             wht_amount=10.0,
         ),
@@ -177,6 +189,7 @@ def test_vat_included_true_downstream_aggregates_settlement_and_odoo_parity(db):
             amount_egp=1000.0,
             vat_included=True,
             vat_amount=140.0,
+            provider_id=1,
             wht_deducted=True,
             wht_amount=10.0,
         ),

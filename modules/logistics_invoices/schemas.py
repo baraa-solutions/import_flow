@@ -83,6 +83,7 @@ class LogisticsInvoiceCreate(BaseModel):
     total_amount_egp: float = 0.0
     vat_included: bool = False
     vat_amount: float = 0.0
+    wht_subject: bool | None = None
     wht_deducted: bool = False
     wht_amount: float = 0.0
     net_payable_egp: float = 0.0
@@ -103,6 +104,7 @@ class LogisticsInvoiceUpdate(BaseModel):
     total_amount_egp: Optional[float] = None
     vat_included: Optional[bool] = None
     vat_amount: Optional[float] = None
+    wht_subject: bool | None = None
     wht_deducted: Optional[bool] = None
     wht_amount: Optional[float] = None
     net_payable_egp: Optional[float] = None
@@ -131,6 +133,7 @@ class LogisticsInvoiceResponse(BaseModel):
     total_amount_egp: float
     vat_included: bool
     vat_amount: float
+    wht_subject: bool | None = None
     wht_deducted: bool
     wht_amount: float
     net_payable_egp: float

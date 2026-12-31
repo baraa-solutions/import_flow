@@ -725,6 +725,26 @@ def _extract_weight_and_value(
         val = float(estimated_cost or 0.0)
     return weight, val
 
+def _invoice_subjects(db: Session, supplier_id: int | None, rows: list[dict]) -> list[dict]:
+    from modules.common.withholding_tax import validate_supplier_invoice
+    from modules.suppliers.model import Supplier
+
+    supplier = db.get(Supplier, supplier_id) if supplier_id else None
+    checked = []
+    for row in rows:
+        subject = validate_supplier_invoice(supplier, row)
+        clean = {**row, "wht_subject": subject} if supplier or "wht_subject" in row else row.copy()
+        if not subject:
+            for key in (
+                "wht_deducted", "wht_amount", "wht_rate", "tax_withholding_rate", "tax_withheld_amount",
+                "withholding_tax_amount_egp", "wht_amount_egp", "withholding_tax_rate",
+            ):
+                if key in clean:
+                    clean[key] = False if key == "wht_deducted" else 0
+        checked.append(clean)
+    return checked
+
+
 def create_import_file_service(
     db: Session, payload: ImportFileCreate, current_user: str = "System"
 ) -> ImportFile:
@@ -760,6 +780,9 @@ def create_import_file_service(
             pis = [p.proforma_invoice_number for p in linked_pos if p.proforma_invoice_number]
             if pis:
                 payload.pi_number = ", ".join(pis)
+
+    if payload.invoices_data:
+        payload.invoices_data = _invoice_subjects(db, payload.supplier_id, payload.invoices_data)
 
     # 3.8. Normalize ACID (preserving placeholders) & validate first 9 digits importer tax match (WP-1.4)
     if payload.acid_number is not None:
@@ -990,6 +1013,14 @@ def update_import_file_service(
         supp = db.query(Supplier).filter(Supplier.supplier_id == eff_supp_id).first()
         if supp and not update_dict.get("supplier_name"):
             update_dict["supplier_name"] = supp.company_name
+    if update_dict.get("invoices_data") or (
+        "supplier_id" in update_dict and update_dict["supplier_id"] != existing.supplier_id
+        and existing.invoices_data and "invoices_data" not in update_dict
+    ):
+        update_dict["invoices_data"] = _invoice_subjects(
+            db, update_dict.get("supplier_id", existing.supplier_id),
+            update_dict.get("invoices_data", existing.invoices_data),
+        )
     if payload.po_ids is not None and linked_pos_upd:
         if not payload.po_number and not existing.po_number:
             update_dict["po_number"] = ", ".join(p.po_number for p in linked_pos_upd)
@@ -1417,7 +1448,7 @@ def clone_import_file_service(
         "po_number": None,
         "po_ids": [],
         "pi_number": None,
-        "invoices_data": original.invoices_data if copy_invoices else [],
+        "invoices_data": _invoice_subjects(db, original.supplier_id, original.invoices_data or []) if copy_invoices else [],
         "packing_lists_data": original.packing_lists_data if copy_pls else [],
         "invoices_count": len(original.invoices_data) if (copy_invoices and original.invoices_data) else 0,
         "extraction_preference": original.extraction_preference,
@@ -1554,7 +1585,7 @@ def create_partial_batch_service(
         "next_action": "Evaluate Shipping Scenarios & Request Freight Quotations",
     })
 
-    invoices = payload.invoices_data if payload.invoices_data is not None else []
+    invoices = _invoice_subjects(db, parent.supplier_id, payload.invoices_data or [])
     packings = payload.packing_lists_data if payload.packing_lists_data is not None else []
     estimated_cost = payload.estimated_cost if payload.estimated_cost is not None else 0.0
 

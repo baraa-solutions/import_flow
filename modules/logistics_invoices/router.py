@@ -66,11 +66,12 @@ def create_invoice(
 def get_prefill_lines(
     shipment_id: int = Query(...),
     partner_type: str = Query(...),
+    partner_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("financial_approval.view")),
 ):
     service = LogisticsInvoicesService(db)
-    return service.get_prefill_lines(shipment_id, partner_type)
+    return service.get_prefill_lines(shipment_id, partner_type, partner_id)
 
 
 @router.get("/container-lock-status", response_model=ContainerLockStatusResponse)

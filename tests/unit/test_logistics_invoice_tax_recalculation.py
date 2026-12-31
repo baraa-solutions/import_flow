@@ -143,7 +143,7 @@ def test_10000_egp_invoice_tax_calculation_math(tax_db_session):
         total_amount_fx=subtotal,
         exchange_rate=1.0,
         total_amount_egp=subtotal,
-        vat_included=True,
+        vat_included=False,  # subtotal is explicitly before VAT in this test
         vat_amount=expected_vat,
         wht_deducted=True,
         wht_amount=expected_wht,

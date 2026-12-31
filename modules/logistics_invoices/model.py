@@ -59,6 +59,7 @@ class LogisticsServiceInvoice(Base):
 
     vat_included = Column(Boolean, default=False, nullable=False)
     vat_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    wht_subject = Column(Boolean, nullable=True)
     wht_deducted = Column(Boolean, default=False, nullable=False)
     wht_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     net_payable_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))

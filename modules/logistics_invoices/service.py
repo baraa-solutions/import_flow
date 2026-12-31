@@ -56,6 +56,47 @@ from modules.import_files.model import ImportFile
 from modules.currencies.model import Currency, ExchangeRate
 
 
+def _reprice_invoice(db, invoice: LogisticsServiceInvoice, partner, payload) -> None:
+    """Recompute changed financial inputs. Never accept a client-authored net or deduction."""
+    from modules.common.errors import CodedHTTPException
+    from modules.common.withholding_tax import amounts, clearance_rate, resolve_subject, taxable_base
+    from modules.financial_settlement.landed_cost_engine_service import cairo_date, cairo_today
+
+    requested = payload.wht_subject if payload.wht_subject is not None else invoice.wht_subject
+    claimed = bool(payload.wht_deducted or payload.wht_amount or any(
+        line.wht_rate or line.wht_amount for line in (payload.lines or ())
+    ))
+    subject = resolve_subject(partner, requested, claimed=claimed)
+    included = bool(invoice.vat_included)
+    total, vat = to_decimal(invoice.total_amount_egp), to_decimal(invoice.vat_amount)
+    taxable_base(total, included, vat, subject=subject)
+    lines = invoice.lines
+    if lines:
+        if (sum((to_decimal(line.amount_egp) for line in lines), ZERO) != total
+                or sum((to_decimal(line.vat_amount) for line in lines), ZERO) != vat):
+            raise CodedHTTPException(422, "WHT_VAT_INVALID", "يجب أن يطابق إجمالي المبلغ والضريبة مجموع بنود الفاتورة.")
+        withheld = ZERO
+        for line in lines:
+            taxable = subject and line.tax_type != "government_fee"
+            rate = to_decimal(line.wht_rate) if taxable else ZERO
+            if taxable and not rate and to_decimal(line.amount_egp) > ZERO:
+                rate = clearance_rate(db, cairo_date(invoice.invoice_date) or cairo_today(), invoice.invoice_number)
+            tax = amounts(line.amount_egp, included, line.vat_amount, taxable, rate)
+            line.wht_rate = rate
+            line.wht_amount = tax.withheld
+            line.net_amount_egp = tax.net
+            withheld += tax.withheld
+    else:
+        rate = clearance_rate(db, cairo_date(invoice.invoice_date) or cairo_today(), invoice.invoice_number) if subject else ZERO
+        withheld = amounts(total, included, vat, subject, rate).withheld
+
+    invoice.wht_subject = subject
+    invoice.wht_deducted = withheld > ZERO
+    invoice.wht_amount = withheld
+    invoice.net_payable_egp = q_money(total + (ZERO if included else vat) - withheld)
+    invoice.remaining_amount_egp = q_money(invoice.net_payable_egp - to_decimal(invoice.paid_amount_egp))
+
+
 class LogisticsInvoicesService:
     def __init__(self, db: Session):
         self.db = db
@@ -153,6 +194,8 @@ class LogisticsInvoicesService:
             )
             invoice.lines.append(line)
 
+        _reprice_invoice(self.db, invoice, partner, payload)
+
         # Containers lock
         for cont_data in payload.containers:
             cont = LogisticsInvoiceContainer(
@@ -212,14 +255,6 @@ class LogisticsInvoicesService:
             invoice.vat_included = payload.vat_included
         if payload.vat_amount is not None:
             invoice.vat_amount = to_decimal(payload.vat_amount)
-        if payload.wht_deducted is not None:
-            invoice.wht_deducted = payload.wht_deducted
-        if payload.wht_amount is not None:
-            invoice.wht_amount = to_decimal(payload.wht_amount)
-        if payload.net_payable_egp is not None:
-            net_dec = to_decimal(payload.net_payable_egp)
-            invoice.net_payable_egp = net_dec
-            invoice.remaining_amount_egp = q_money(net_dec - to_decimal(invoice.paid_amount_egp))
         if payload.document_url is not None:
             invoice.document_url = payload.document_url
         if payload.notes is not None:
@@ -251,6 +286,12 @@ class LogisticsInvoicesService:
                     is_from_quotation=line_data.is_from_quotation,
                 )
                 invoice.lines.append(line)
+
+        if payload.model_fields_set & {
+            "vat_included", "vat_amount", "wht_subject", "wht_amount", "wht_deducted", "lines",
+            "invoice_date", "total_amount_egp", "net_payable_egp",
+        }:
+            _reprice_invoice(self.db, invoice, invoice.partner, payload)
 
         # Update containers if provided
         if payload.containers is not None:
@@ -332,13 +373,16 @@ class LogisticsInvoicesService:
     # Prefill Lines
     # ========================================================================
 
-    def get_prefill_lines(self, shipment_id: int, partner_type: str) -> PrefillLinesResponse:
+    def get_prefill_lines(self, shipment_id: int, partner_type: str, partner_id: int | None = None) -> PrefillLinesResponse:
         shipment = self.validator.validate_shipment(shipment_id)
         cbe_rate = self.get_cbe_exchange_rate("USD")
         lines: List[PrefillLineItem] = []
 
         from modules.common.system_parameters import get_float_parameter
         std_vat_rate = get_float_parameter(self.db, "VAT_STANDARD_RATE", 14.0)
+        partner = self.validator.validate_partner(partner_id) if partner_id is not None else None
+        can_withhold = partner is None or (not partner.is_foreign and bool(partner.wht_subject))
+
 
         ptype = partner_type.lower()
         if ptype == "freight":
@@ -383,7 +427,7 @@ class LogisticsInvoicesService:
                         amount_egp=0.0,
                         tax_type=ttype,
                         vat_rate=std_vat_rate if ttype == "professional_fee" else 0.0,
-                        wht_rate=wht,
+                        wht_rate=wht if can_withhold else 0.0,
                         is_from_quotation=True,
                     )
                 )
@@ -414,7 +458,7 @@ class LogisticsInvoicesService:
                         amount_egp=0.0,
                         tax_type=ttype,
                         vat_rate=std_vat_rate if ttype == "professional_fee" else 0.0,
-                        wht_rate=wht,
+                        wht_rate=wht if can_withhold else 0.0,
                         is_from_quotation=True,
                     )
                 )
@@ -727,7 +771,7 @@ class LogisticsInvoicesService:
     def validate_three_way_match(self, invoice_id: int) -> ThreeWayMatchResponse:
         invoice = self.get_invoice(invoice_id)
         # Compare invoiced amounts against prefill quotation items
-        prefill = self.get_prefill_lines(invoice.shipment_id, invoice.partner_type)
+        prefill = self.get_prefill_lines(invoice.shipment_id, invoice.partner_type, invoice.partner_id)
         prefill_map = {p.line_description.lower(): p for p in prefill.lines}
 
         items: List[ThreeWayMatchItem] = []
@@ -1046,7 +1090,16 @@ class LogisticsInvoicesService:
         records: List[WhtForm41RecordSchema] = []
 
         for inv in invoices:
-            inv_gross = to_decimal(inv.total_amount_egp)
+            from modules.common.withholding_tax import taxable_base
+
+            if inv.wht_subject is False or (inv.partner and inv.partner.is_foreign):
+                continue
+            inv_gross = taxable_base(inv.total_amount_egp, inv.vat_included, inv.vat_amount)
+            if inv.lines:
+                inv_gross = sum((
+                    taxable_base(line.amount_egp, inv.vat_included, line.vat_amount)
+                    for line in inv.lines if line.wht_rate and line.tax_type != "government_fee"
+                ), ZERO)
             inv_wht = to_decimal(inv.wht_amount)
             inv_net = to_decimal(inv.net_payable_egp)
             total_gross += inv_gross
@@ -1065,7 +1118,7 @@ class LogisticsInvoicesService:
             wht_pct = (
                 float(q_money(inv_wht / inv_gross * Decimal("100")))
                 if inv_gross > ZERO
-                else 1.0
+                else 0.0
             )
 
             records.append(WhtForm41RecordSchema(

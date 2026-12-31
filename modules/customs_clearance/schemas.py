@@ -522,6 +522,7 @@ class ClearanceExpenseInvoiceBase(BaseModel):
     amount_egp: float = Field(..., ge=0.0, description="المبلغ بالجنيه المصري")
     vat_included: bool = Field(False, description="هل الفاتورة شاملة ضريبة القيمة المضافة؟")
     vat_amount: float = Field(0.0, ge=0.0, description="قيمة ضريبة القيمة المضافة")
+    wht_subject: bool | None = None
     wht_deducted: bool = Field(False, description="هل تم خصم ضريبة أرباح تجارية وصناعية WHT؟")
     wht_amount: float = Field(0.0, ge=0.0, description="قيمة الخصم والإضافة")
     payment_status: str = Field("Unpaid", description="حالة السداد (Unpaid, Partially Paid, Paid)")

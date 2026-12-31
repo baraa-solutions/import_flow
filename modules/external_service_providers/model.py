@@ -7,6 +7,15 @@ from database.database import Base
 class ExternalServiceProvider(Base):
     __tablename__ = "external_service_providers"
 
+    wht_subject = Column(Boolean, nullable=True)
+
+    @property
+    def is_foreign(self) -> bool:
+        from modules.common.withholding_tax import is_foreign_country
+
+        return is_foreign_country(self.country)
+
+
     # ==================================================
     # Primary Key
     # ==================================================

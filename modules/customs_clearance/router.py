@@ -1,3 +1,4 @@
+from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
@@ -385,6 +386,19 @@ def issue_final_customs_release(
 # ==============================================================================
 # CL-05: Clearance Fees & Port Invoices Endpoints (declared before /{record_id})
 # ==============================================================================
+
+@router.get("/wht-rate")
+def clearance_wht_rate(
+    on_date: date,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_view),
+) -> dict[str, float | None]:
+    from modules.financial_settlement.model import WHT_CLEARANCE_SERVICES
+    from modules.financial_settlement.repository import get_effective_tax_rate
+
+    rate = get_effective_tax_rate(db, WHT_CLEARANCE_SERVICES, on_date)
+    return {"rate_percent": float(rate.rate_percent) if rate else None}
+
 
 @router.post("/invoices", response_model=ClearanceExpenseInvoiceResponse, status_code=status.HTTP_201_CREATED, summary="تسجيل فاتورة أتعاب تخليص أو رسوم موانئ أو عتالة (CL-05)")
 def record_clearance_invoice(

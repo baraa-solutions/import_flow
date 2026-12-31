@@ -467,6 +467,10 @@ def test_partner_ledger_double_entry(db_session):
 
 
 def test_wht_form41_report(db_session):
+    from modules.financial_settlement.model import TaxRate, WHT_CLEARANCE_SERVICES
+
+    db_session.add(TaxRate(tax_code=WHT_CLEARANCE_SERVICES, effective_from=datetime.now(timezone.utc).date(), rate_percent=3))
+    db_session.flush()
     service = LogisticsInvoicesService(db_session)
 
     now = datetime.now(timezone.utc)

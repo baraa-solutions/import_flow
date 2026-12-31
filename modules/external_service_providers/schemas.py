@@ -37,6 +37,7 @@ def normalize_partner_type(raw_type: Optional[str]) -> Optional[str]:
 
 
 class PartnerBase(BaseModel):
+    wht_subject: bool | None = False
     partner_name: str = Field(..., min_length=2, max_length=200, json_schema_extra={"example": "National Bank of Egypt"})
     partner_type: str = Field(..., json_schema_extra={"example": "Bank"})  # Bank, Shipping Line, Customs Broker, Freight Forwarder, Inland Transport, Inspection Agency
 
@@ -91,6 +92,7 @@ class PartnerCreate(PartnerBase):
 
 
 class PartnerUpdate(BaseModel):
+    wht_subject: bool | None = None
     partner_name: Optional[str] = Field(None, min_length=2, max_length=200)
     partner_type: Optional[str] = None
     tax_id: Optional[str] = None
@@ -135,6 +137,7 @@ class PartnerUpdate(BaseModel):
 
 
 class PartnerResponse(PartnerBase):
+    is_foreign: bool = True
     provider_id: int
     partner_code: str
     is_active: bool

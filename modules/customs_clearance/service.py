@@ -3193,13 +3193,20 @@ def record_clearance_invoice_service(
         stored_rate = float(amount_egp_dec / amount_fx_dec)
     else:
         stored_rate = None
-    # Q2: When vat_included=True, amount_egp already includes VAT — do not double-add vat_amount.
+    from modules.common.withholding_tax import amounts, clearance_rate, resolve_subject, taxable_base
+    from modules.external_service_providers.model import ExternalServiceProvider
+    from modules.financial_settlement.landed_cost_engine_service import cairo_date, cairo_today
+
+    provider = db.get(ExternalServiceProvider, payload.provider_id) if payload.provider_id else None
+    subject = resolve_subject(
+        provider, getattr(payload, "wht_subject", None),
+        claimed=bool(payload.wht_deducted or to_decimal(payload.wht_amount)),
+    )
     vat_dec = to_decimal(payload.vat_amount)
-    wht_dec = to_decimal(payload.wht_amount)
-    if payload.vat_included:
-        net_payable = float(q_money(amount_egp_dec - wht_dec))
-    else:
-        net_payable = float(q_money(amount_egp_dec + vat_dec - wht_dec))
+    taxable_base(amount_egp_dec, payload.vat_included, vat_dec, subject=subject)
+    invoice_at = payload.invoice_date or _now()
+    rate = clearance_rate(db, cairo_date(invoice_at) or cairo_today(), inv_no) if subject else Decimal("0")
+    tax = amounts(amount_egp_dec, payload.vat_included, vat_dec, subject, rate)
 
     def write() -> ClearanceExpenseInvoice:
         invoice = ClearanceExpenseInvoice(
@@ -3207,7 +3214,7 @@ def record_clearance_invoice_service(
             import_file_id=payload.import_file_id,
             customs_clearance_id=clearance_id,
             invoice_number=payload.invoice_number.strip(),
-            invoice_date=payload.invoice_date or _now(),
+            invoice_date=invoice_at,
             provider_id=payload.provider_id,
             provider_name=payload.provider_name.strip(),
             expense_category=enum_codes.normalize(enum_codes.CLEARANCE_EXPENSE_CATEGORY, payload.expense_category.strip()),
@@ -3216,10 +3223,11 @@ def record_clearance_invoice_service(
             exchange_rate=stored_rate,
             amount_egp=amount_egp,
             vat_included=payload.vat_included,
-            vat_amount=payload.vat_amount or 0.0,
-            wht_deducted=payload.wht_deducted,
-            wht_amount=payload.wht_amount or 0.0,
-            net_payable_egp=net_payable,
+            vat_amount=vat_dec,
+            wht_subject=subject,
+            wht_deducted=subject and tax.withheld > 0,
+            wht_amount=tax.withheld,
+            net_payable_egp=tax.net,
             payment_status=payload.payment_status or "Unpaid",
             payment_ref=payload.payment_ref,
             document_url=payload.document_url,

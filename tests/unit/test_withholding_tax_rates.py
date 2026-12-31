@@ -63,7 +63,17 @@ def _seed(db):
 
 
 def _import_file(db, code="IMP-WHT-001", clearance=CLEARANCE_TOTAL, transport=TRANSPORT_TOTAL):
+    from modules.external_service_providers.model import ExternalServiceProvider
+
+    broker = ExternalServiceProvider(partner_name=f"Broker {code}", partner_code=f"B-{code}",
+                                     partner_type="Customs Broker", country="Egypt", wht_subject=True)
+    carrier = ExternalServiceProvider(partner_name=f"Carrier {code}", partner_code=f"T-{code}",
+                                      partner_type="Inland Transport", country="Egypt", wht_subject=True)
+    db.add_all([broker, carrier])
+    db.flush()
     imp = ImportFile(
+        broker_id=broker.provider_id,
+        inland_carrier_name=carrier.partner_name,
         import_file_code=code,
         company_name="Sorour Logistics Co.",
         supplier_name="Global Steel Inc",
@@ -81,6 +91,7 @@ def _import_file(db, code="IMP-WHT-001", clearance=CLEARANCE_TOTAL, transport=TR
 def _clearance_invoice(db, imp, invoice_date, amount=8000.0, code="INV-CLR-WHT"):
     inv = ClearanceExpenseInvoice(
         invoice_code=code,
+        provider_id=imp.broker_id,
         import_file_id=imp.import_file_id,
         invoice_number=f"{code}-NO",
         invoice_date=invoice_date,

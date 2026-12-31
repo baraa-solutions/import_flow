@@ -28,6 +28,15 @@ class Supplier(Base):
 
     __tablename__ = "suppliers"
 
+    wht_subject = Column(Boolean, nullable=True)
+
+    @property
+    def is_foreign(self) -> bool:
+        from modules.common.withholding_tax import is_foreign_country
+
+        return is_foreign_country(self.foreign_exporter_country, self.foreign_exporter_country_code)
+
+
 
     # ==================================================
     # Primary Key

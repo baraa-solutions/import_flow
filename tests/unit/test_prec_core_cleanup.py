@@ -335,12 +335,20 @@ def test_customs_clearance_invoice_handles_decimal_fields_and_preserves_q2(db):
     db.refresh(clr)
 
     # Simulate Decimal values bypassing Pydantic float coercion (e.g. direct service call / future schema change)
+    from modules.external_service_providers.model import ExternalServiceProvider
+    from modules.financial_settlement.model import TaxRate, WHT_CLEARANCE_SERVICES
+
+    provider = ExternalServiceProvider(partner_code="BRK-PREC", partner_name="Broker X",
+                                       partner_type="Customs Broker", country="Egypt", wht_subject=True)
+    db.add(provider)
+    db.add(TaxRate(tax_code=WHT_CLEARANCE_SERVICES, effective_from=datetime(2000, 1, 1).date(), rate_percent=0))
+    db.flush()
     payload_incl = SimpleNamespace(
         import_file_id=imp.import_file_id,
         customs_clearance_id=clr.customs_clearance_id,
         invoice_number="CC-INCL-1",
         invoice_date=datetime.now(timezone.utc),
-        provider_id=None,
+        provider_id=provider.provider_id,
         provider_name="Broker X",
         expense_category="CLEARANCE_FEES",
         currency="EGP",

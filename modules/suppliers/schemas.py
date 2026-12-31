@@ -31,6 +31,7 @@ CREDIT_GOVERNED_FIELDS: frozenset = frozenset({"credit_limit", "credit_limit_cur
 # ==================================================
 
 class SupplierBase(BaseModel):
+    wht_subject: bool | None = False
 
     company_name: str
 
@@ -142,6 +143,7 @@ class SupplierCreate(SupplierBase):
 # ==================================================
 
 class SupplierUpdate(BaseModel):
+    wht_subject: bool | None = None
 
     company_name: str | None = None
 
@@ -263,6 +265,7 @@ class SupplierUpdate(BaseModel):
 # ==================================================
 
 class SupplierResponse(SupplierBase):
+    is_foreign: bool = True
 
     supplier_id: int
 

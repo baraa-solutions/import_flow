@@ -1940,6 +1940,10 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "WHT_RATE_MISSING_WARNING": {
         "note": "No withholding tax rate ({tax_code}) valid on {on_date}: no deduction on invoice {invoice_no}.",
     },
+    "WHT_FOREIGN_FORBIDDEN": {"note": "Withholding tax is prohibited for foreign suppliers."},
+    "WHT_PROVIDER_REQUIRED": {"note": "Select a registered supplier before applying withholding tax."},
+    "WHT_VAT_REQUIRED": {"note": "Enter the VAT amount on this VAT-inclusive invoice."},
+    "WHT_VAT_INVALID": {"note": "Check the tax amounts and the invoice total."},
     "WHT_RATE_NOT_CONFIGURED": {
         "note": "No withholding tax rate ({tax_code}) is valid on {on_date} for clearance invoice {invoice_code}: "
         "configure the rate or enter the deducted amount on the invoice.",
