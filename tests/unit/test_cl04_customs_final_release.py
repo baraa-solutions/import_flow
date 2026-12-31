@@ -78,6 +78,7 @@ def test_issue_final_customs_release_success(db_session: Session):
 
     # 3. Issue Final Customs Release Order
     payload = CustomsFinalReleaseSubmit(
+        version=clr_record.version,
         import_file_id=imp_file.import_file_id,
         clearance_id=clr_record.customs_clearance_id,
         release_permit_no="REL-2026-DKH-9988",
@@ -236,6 +237,7 @@ def test_issue_final_customs_release_api_endpoint(db_session: Session):
     db_session.refresh(clr_record)
 
     payload = {
+        "version": clr_record.version,
         "import_file_id": imp_file.import_file_id,
         "clearance_id": clr_record.customs_clearance_id,
         "release_permit_no": "REL-2026-DKH-API",
@@ -433,6 +435,7 @@ def test_issue_final_customs_release_succeeds_when_regulatory_requirements_fulfi
     db_session.commit()
 
     payload = CustomsFinalReleaseSubmit(
+        version=clr_record.version,
         import_file_id=imp_file.import_file_id,
         clearance_id=clr_record.customs_clearance_id,
         release_permit_no="REL-REG-OK-99",

@@ -183,11 +183,8 @@ def reopen_closure_record_service(
             detail="يلزم إدخال سبب ومبرر رسمي لإعادة فتح سجل الإغلاق.",
         )
 
-    from modules.common.record_version import bump_version_only, verify_and_bump_version_or_409
-    if expected_version is not None:
-        verify_and_bump_version_or_409(record, expected_version, table_name="file_closure_records", db=db)
-    else:
-        bump_version_only(record, table_name="file_closure_records", db=db)
+    from modules.common.record_version import verify_and_bump_version_or_409
+    verify_and_bump_version_or_409(record, expected_version, table_name="file_closure_records", db=db)
 
     actor_username = actor.username if actor else "Supervisor"
     old_status = record.status

@@ -96,6 +96,7 @@ class CustomsClearanceCreate(BaseModel):
 
 # BP-027 / CS-01: Customs Broker Electronic Authorization Schema
 class CustomsBrokerAuthorizationSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
     broker_id: int = Field(..., description="معرف المخلص الجمركي (ExternalServiceProvider ID)")
     delegation_number: str = Field(..., min_length=3, description="رقم التفويض الإلكتروني للمخلص (Nafeza / MTS Code)")
@@ -111,6 +112,7 @@ class CustomsBrokerAuthorizationSubmit(BaseModel):
 
 # CS-02: Delivery Order (D/O) Payment & Receipt Schema
 class DeliveryOrderPaymentSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
     delivery_order_number: str = Field(..., min_length=3, description="رقم إذن التسليم الملاحي (D/O Number)")
     delivery_order_date: Optional[datetime] = Field(None, description="تاريخ استلام إذن التسليم")
@@ -128,6 +130,7 @@ class DeliveryOrderPaymentSubmit(BaseModel):
 
 # CS-03: Customs Declaration 46 Registration Schema
 class CustomsDeclaration46Submit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
     declaration_46_no: str = Field(..., min_length=3, description="رقم الإقرار الجمركي ونموذج 46 ك.م (Declaration 46 Number)")
     declaration_46_date: Optional[datetime] = Field(None, description="تاريخ قيد الإقرار الجمركي")
@@ -184,6 +187,7 @@ class CustomsDeclaration46Submit(BaseModel):
 
 # Revised Estimate Submission Schema
 class RevisedEstimateSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
     revised_exchange_rate: Optional[float] = Field(None, gt=0, description="سعر الصرف الجمركي المحدّث")
     revised_freight_egp: Optional[float] = Field(None, ge=0.0, description="نولون الشحن المعتمد بالجنيه المصري")
@@ -225,6 +229,7 @@ class ApprovedBookingFreightResponse(BaseModel):
 
 # TASK-BE-10: Tax Coding & Bank Linkage on Nafeza before Form 4
 class TariffCodingSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
     tariff_coding_date: Optional[datetime] = Field(None, description="تاريخ ربط الضرائب والتكويد الإلكتروني للأصناف")
     tax_coding_sheet_url: Optional[str] = Field(None, description="رابط أو مسار شيت التكويد الضريبي")
@@ -234,6 +239,7 @@ class TariffCodingSubmit(BaseModel):
     notes: Optional[str] = Field(None, description="ملاحظات وتوجيهات التكويد الضريبي")
 
 class NafezaBankLinkSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
     bank_link_accepted_date: Optional[datetime] = Field(None, description="تاريخ قبول التكويد والربط البنكي على نافذة")
     linked_bank_id: Optional[int] = Field(None, description="معرف البنك المربوط عليه الشهادة")
@@ -262,6 +268,7 @@ class NafezaBankLinkWebhookPayload(BaseModel):
     override_reason: Optional[str] = Field(None, max_length=1000, description="سبب التجاوز الإداري (إلزامي عند التفعيل)")
 
 class DutyPaymentRequestSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
     duty_payment_requested_date: Optional[datetime] = Field(None, description="تاريخ طلب سداد الرسوم الجمركية والمطالبة")
     nafeza_claim_number: Optional[str] = Field(None, description="رقم المطالبة الجمركية بنظام نافذة")
@@ -271,6 +278,7 @@ class DutyPaymentRequestSubmit(BaseModel):
 
 # CL-01: Inspection & Samples GOEIC Report Schema
 class CustomsInspectionSamplingSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
     inspection_date: Optional[datetime] = Field(None, description="تاريخ الكشف والمعاينة الفنية")
     inspection_type: Optional[str] = Field(None, description="نوع الكشف (Physical & Sampling, 100% Full, Random Sample, X-Ray Scan, Document Review)")
@@ -288,6 +296,7 @@ class CustomsInspectionSamplingSubmit(BaseModel):
 
 # CL-02: Final Duty & Tax Assessment Schema
 class FinalDutyAssessmentSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
     nafeza_claim_number: str = Field(..., min_length=3, description="رقم المطالبة الجمركية بنظام نافذة MTS")
     nafeza_claim_date: Optional[datetime] = Field(None, description="تاريخ صدور المطالبة الجمركية")
@@ -442,6 +451,7 @@ class DutyComponentsReconcileResponse(BaseModel):
 
 # CL-03: Customs Duty Payment Receipt Schema
 class CustomsDutyPaymentSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int = Field(..., description="معرف ملف الشحنة الاستيرادية")
     bank_receipt_no: str = Field(..., min_length=3, description="رقم إيصال التحويل / السداد البنكي")
     sadad_number: str = Field(..., min_length=3, description="رقم السداد الإلكتروني / سداد E-Finance")
@@ -454,6 +464,7 @@ class CustomsDutyPaymentSubmit(BaseModel):
 
 class DutyPaymentSubmit(BaseModel):
     """Legacy /{id}/pay-duty body. The current screen sends bank_receipt_no + actual_duty_total (+ reason) only."""
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     bank_receipt_no: str
     paying_bank_name: Optional[str] = None
     payment_date: Optional[datetime] = None  # defaults to now
@@ -468,6 +479,7 @@ class DutyPaymentSubmit(BaseModel):
     receipt_file_url: Optional[str] = None
 
 class CompleteReleaseSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     release_permit_no: str
     release_date: Optional[datetime] = None  # defaults to now
     release_officer_name: Optional[str] = None
@@ -481,6 +493,7 @@ class CompleteReleaseSubmit(BaseModel):
     notes: Optional[str] = None
 
 class CustomsFinalReleaseSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     import_file_id: int
     clearance_id: Optional[int] = None
     release_permit_no: str = Field(..., min_length=3, description="رقم إذن الإفراج الجمركي الأخضر النهائي")
@@ -497,6 +510,7 @@ class CustomsFinalReleaseSubmit(BaseModel):
 
 # LOG-BOND-003: Under-Bond & Lab Quarantine Schemas
 class UnderBondReleaseSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     bond_guarantee_ref: str = Field(..., min_length=3, description="رقم التعهد أو خطاب الضمان الجمركي")
     temporary_release_date: datetime
     customs_warehouse_location: str = "Factory bonded warehouse"
@@ -504,6 +518,7 @@ class UnderBondReleaseSubmit(BaseModel):
     regulatory_authority: str = "GOEIC"
 
 class LabTestResultSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     lab_test_result: str = Field(
         ..., description="LAB_TEST_RESULT code: CONFORMING / NON_CONFORMING (legacy labels are mapped)"
     )

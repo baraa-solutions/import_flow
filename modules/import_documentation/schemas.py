@@ -80,7 +80,11 @@ class AcidRegistrationBase(BaseModel):
 
 
 class AcidRegistrationCreate(AcidRegistrationBase):
-    pass
+    version: Optional[int] = Field(
+        None,
+        ge=1,
+        description="Expected record version when updating an existing active ACID session for the same import_file_id",
+    )
 
 
 class AcidRegistrationUpdate(BaseModel):

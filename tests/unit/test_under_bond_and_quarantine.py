@@ -113,6 +113,7 @@ class TestUnderBondAndQuarantineLock:
             db_session,
             clearance.customs_clearance_id,
             UnderBondReleaseSubmit(
+                version=clearance.version,
                 bond_guarantee_ref="BOND-GUARANTEE-2026-991",
                 temporary_release_date=now,
                 customs_warehouse_location="مستودع مصنع العاشر من رمضان",
@@ -159,6 +160,7 @@ class TestUnderBondAndQuarantineLock:
             db_session,
             clearance.customs_clearance_id,
             LabTestResultSubmit(
+                version=updated_clr.version,
                 lab_test_result="Conforming",
                 lab_certificate_number="LAB-GOEIC-2026-4433",
                 test_completion_date=datetime.now(timezone.utc),
@@ -222,6 +224,7 @@ class TestUnderBondAndQuarantineLock:
             db_session,
             clearance.customs_clearance_id,
             LabTestResultSubmit(
+                version=clearance.version,
                 lab_test_result="Non-Conforming",
                 lab_certificate_number="LAB-FAIL-001",
                 test_completion_date=datetime.now(timezone.utc),
@@ -309,6 +312,7 @@ class TestUnderBondAndQuarantineLock:
         resp1 = client.post(
             f"/api/v1/customs-clearance/{clearance.customs_clearance_id}/under-bond-release",
             json={
+                "version": clearance.version,
                 "bond_guarantee_ref": "BG-ALEX-9988",
                 "temporary_release_date": datetime.now(timezone.utc).isoformat(),
                 "customs_warehouse_location": "مخزن الإسكندرية تحت التحفظ",
@@ -324,6 +328,7 @@ class TestUnderBondAndQuarantineLock:
         resp2 = client.post(
             f"/api/v1/customs-clearance/{clearance.customs_clearance_id}/lab-test-result",
             json={
+                "version": data1["version"],
                 "lab_test_result": "Conforming",
                 "lab_certificate_number": "CERT-CHEM-5544",
                 "test_completion_date": datetime.now(timezone.utc).isoformat(),

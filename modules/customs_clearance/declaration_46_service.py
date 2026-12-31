@@ -379,6 +379,8 @@ def save_revised_estimate_service(
         )
         if not record:
             record = svc._find_or_new_record(db, imp_file, user, status="Under Customs Clearance")
+        else:
+            svc._cas_if_existing(db, record, payload.version)
         apply_revised_estimate_fields(record, payload, db=db)
         if resolved_source is not None:
             record.actual_duty_source = resolved_source

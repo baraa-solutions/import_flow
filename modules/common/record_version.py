@@ -358,6 +358,11 @@ def verify_and_bump_version(
             if rows_updated == 0:
                 # Concurrent update won the race! End read snapshot so we inspect latest committed row.
                 _raise_lock_conflict(db, record, model_cls, pk_filters, tbl, rec_id, expected_version)
+            # Mark in-memory `version` as committed to the CAS value so db.commit() does not emit a second unguarded UPDATE.
+            from sqlalchemy.orm.attributes import set_committed_value
+            new_version = expected_version + 1
+            set_committed_value(record, "version", new_version)
+            return new_version
 
     new_version = current_version + 1
     record.version = new_version

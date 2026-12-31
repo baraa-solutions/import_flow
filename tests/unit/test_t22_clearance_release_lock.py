@@ -74,7 +74,7 @@ def _make_import_file(db, code="IMP-T22-001") -> ImportFile:
 
 
 def _run_happy_path_through_assessment(db, imp_file: ImportFile) -> CustomsClearanceRecord:
-    register_customs_declaration_46_service(
+    rec = register_customs_declaration_46_service(
         db,
         CustomsDeclaration46Submit(
             import_file_id=imp_file.import_file_id,
@@ -87,6 +87,7 @@ def _run_happy_path_through_assessment(db, imp_file: ImportFile) -> CustomsClear
     return assess_final_customs_duties_service(
         db,
         FinalDutyAssessmentSubmit(
+            version=rec.version,
             import_file_id=imp_file.import_file_id,
             nafeza_claim_number="NFZ-T22-001",
             cif_base_amount=10000.0,
@@ -98,9 +99,11 @@ def _run_happy_path_through_assessment(db, imp_file: ImportFile) -> CustomsClear
 
 
 def _pay_in_full(db, imp_file: ImportFile, amount: float = 1140.0) -> CustomsClearanceRecord:
+    rec = db.query(CustomsClearanceRecord).filter_by(import_file_id=imp_file.import_file_id, is_active=True).one()
     return record_customs_duty_payment_service(
         db,
         CustomsDutyPaymentSubmit(
+            version=rec.version,
             import_file_id=imp_file.import_file_id,
             bank_receipt_no="RCPT-T22-001",
             sadad_number="SADAD-T22-001",
@@ -112,9 +115,11 @@ def _pay_in_full(db, imp_file: ImportFile, amount: float = 1140.0) -> CustomsCle
 
 
 def _release(db, imp_file: ImportFile, record_id: int) -> CustomsClearanceRecord:
+    rec = db.query(CustomsClearanceRecord).filter_by(customs_clearance_id=record_id).one()
     return issue_final_customs_release_service(
         db,
         CustomsFinalReleaseSubmit(
+            version=rec.version,
             import_file_id=imp_file.import_file_id,
             clearance_id=record_id,
             release_permit_no="REL-T22-001",

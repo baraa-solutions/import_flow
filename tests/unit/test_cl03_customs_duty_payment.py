@@ -132,6 +132,7 @@ def test_record_customs_duty_payment_service_success(db_session, sample_data):
     pay_dt = datetime(2026, 9, 18, 15, 0, 0, tzinfo=timezone.utc)
 
     payload = CustomsDutyPaymentSubmit(
+        version=sample_data["clearance_record"].version,
         import_file_id=imp_file.import_file_id,
         bank_receipt_no="RCP-BM-2026-991122",
         sadad_number="SADAD-2026-MTS-882200",
@@ -244,6 +245,7 @@ def test_record_duty_payment_api_endpoint(client, sample_data):
     imp_file = sample_data["import_file"]
 
     body = {
+        "version": sample_data["clearance_record"].version,
         "import_file_id": imp_file.import_file_id,
         "bank_receipt_no": "RCP-API-2026-7788",
         "sadad_number": "SADAD-API-2026-4433",
@@ -304,7 +306,10 @@ def test_unassessed_duty_payment_flow_and_claim_put_ignored(client, db_session):
     assert pay_res.json()["detail"]["code"] == "CC_DUTY_NOT_ASSESSED"
 
     # 3. PUT with nafeza_claim_number is ignored (record still unassessed)
-    put_res = client.put(f"/api/v1/customs-clearance/{clearance_id}", json={"nafeza_claim_number": "NFZ-HACK-01"})
+    put_res = client.put(
+        f"/api/v1/customs-clearance/{clearance_id}",
+        json={"version": create_res.json()["version"], "nafeza_claim_number": "NFZ-HACK-01"},
+    )
     assert put_res.status_code == 200, put_res.text
     assert put_res.json().get("nafeza_claim_number") is None
 
@@ -315,6 +320,7 @@ def test_unassessed_duty_payment_flow_and_claim_put_ignored(client, db_session):
 
     # 4. Run CL-02 assess-final-duties with nafeza_claim_number="NFZ-123"
     cl02_payload = {
+        "version": put_res.json()["version"],
         "import_file_id": imp_file.import_file_id,
         "nafeza_claim_number": "NFZ-123",
         "cif_base_amount": 10000.0,
@@ -327,7 +333,10 @@ def test_unassessed_duty_payment_flow_and_claim_put_ignored(client, db_session):
     assert cl02_res.json()["actual_duty_total"] == 1140.0
 
     # 5. Payment now succeeds
-    pay_res3 = client.post("/api/v1/customs-clearance/record-duty-payment", json=pay_payload)
+    pay_res3 = client.post(
+        "/api/v1/customs-clearance/record-duty-payment",
+        json={**pay_payload, "version": cl02_res.json()["version"]},
+    )
     assert pay_res3.status_code == 200, pay_res3.text
     assert pay_res3.json()["payment_status"] == "Paid & Verified"
 

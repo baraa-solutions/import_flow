@@ -641,7 +641,7 @@ def test_r1_medium3_upsert_integrity_error_reports_target_acid_not_pending(db_fa
         ):
             with pytest.raises(HTTPException) as exc:
                 acid_session_service.create_acid_session_service(
-                    db, _acid_create_schema(1, ARABIC_INDIC_ACID), user="tester"
+                    db, _acid_create_schema(1, ARABIC_INDIC_ACID).model_copy(update={"version": pending.version}), user="tester"
                 )
         assert exc.value.status_code == 409
         assert exc.value.detail.get("code") == "DOC_ACID_CONFLICT"

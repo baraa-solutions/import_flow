@@ -501,6 +501,8 @@ def create_acid_session_service(
             .first()
         )
         if existing:
+            from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+            check_version_conflict(existing, schema.version, table_name="acid_registration_sessions")
             validate_no_duplicate_acid_number(
                 db,
                 schema.acid_number,
@@ -510,6 +512,7 @@ def create_acid_session_service(
             prev_status = existing.status
             prev_ref = existing.acid_number
             update_data = schema.model_dump(exclude_unset=True)
+            update_data.pop("version", None)
             for f in repo._SERVER_OWNED_ACID_FIELDS:
                 update_data.pop(f, None)
             if "acid_number" in update_data and update_data["acid_number"] is not None:
@@ -518,6 +521,9 @@ def create_acid_session_service(
             else:
                 target_acid_num = prev_ref
             try:
+                verify_and_bump_version_or_409(
+                    existing, schema.version, table_name="acid_registration_sessions", db=db
+                )
                 for k, v in update_data.items():
                     if hasattr(existing, k) and v is not None:
                         setattr(existing, k, v)
@@ -527,8 +533,6 @@ def create_acid_session_service(
                     existing.set_updated_info()
                 _apply_acid_derived_fields(existing)
                 _sync_acid_to_import_file(db, existing)
-                from modules.common.record_version import bump_version_only
-                bump_version_only(existing, table_name="acid_registration_sessions", db=db)
                 db.commit()
             except IntegrityError as exc:
                 db.rollback()

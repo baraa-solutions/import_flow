@@ -1,7 +1,9 @@
 """Automated CI guard ensuring optimistic locking `version` coverage across P0 and new tables.
 
-- All 37 P0 tables (28 previously migrated + 9 Batch C tables) MUST carry a non-nullable
-  Integer `version` column in `Base.metadata`.
+- All 36 integer-CAS P0 tables (27 previously migrated + 9 Batch C tables) MUST carry a
+  non-nullable Integer `version` column in `Base.metadata`.
+- `incoterms.version` is tracked explicitly in `DOMAIN_STRING_VERSION_TABLES` (`VARCHAR(20)`,
+  e.g. "Incoterms 2020"), NOT an integer optimistic-locking counter.
 - All remaining tables without `version` are explicitly partitioned between:
   - `PENDING_VERSION_TABLES_BATCH_E` (shrinking allowlist of P1/P2 editable tables)
   - `NON_EDITABLE_OR_SYSTEM_TABLES` (append-only logs, join/child tables, auth/token/lock/system tables)

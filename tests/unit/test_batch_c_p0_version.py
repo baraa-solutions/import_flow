@@ -445,9 +445,12 @@ def test_missing_and_stale_version_return_409_for_all_mutable_p0_tables(db: Sess
         lsi_svc.settle_advance(adv.advance_id, ClearanceAdvanceSettlementCreate(version=1, invoice_id=lsi.invoice_id, settled_amount_egp=100.0))
     _assert_409_conflict(exc, "clearance_advance_payments", 2, 1)
 
-    # file_closure update v1 -> v2; reopen v2 -> v3; stale delete v1 -> 409
+    # file_closure update v1 -> v2; reopen missing -> 409; reopen v2 -> v3; stale delete v1 -> 409
     clr2 = update_closure_service(db, clr.closure_id, FileClosureUpdate(version=1, archival_notes="A"))
     assert clr2.version == 2
+    with pytest.raises(HTTPException) as exc:
+        reopen_closure_record_service(db, clr.closure_id, "Audit fix", trusted=True)
+    _assert_409_conflict(exc, "file_closure_records", 2, None)
     clr3 = reopen_closure_record_service(db, clr.closure_id, "Audit fix", trusted=True, expected_version=2)
     assert clr3.version == 3 and clr3.status == "Reopened"
     with pytest.raises(HTTPException) as exc:
@@ -623,3 +626,154 @@ def test_batch_c_migration_roundtrip_preserves_rows(tmp_path: Path):
     conn = sqlite3.connect(db_file)
     assert conn.execute("SELECT version FROM bank_form4_records WHERE import_file_id=?", (imp_id,)).fetchone()[0] == 1
     conn.close()
+
+
+def test_round2_stale_put_after_under_bond_release_returns_409(db: Session):
+    """Under-bond release bumps version atomically; subsequent stale PUT returns 409 without overwriting."""
+    from modules.customs_clearance.schemas import UnderBondReleaseSubmit
+    from modules.customs_clearance.service import issue_under_bond_release_service
+
+    imp = _seed_import_file(db, "IMP-BC-R2-BOND")
+    cc = CustomsClearanceRecord(
+        clearance_code="CC-BC-R2-BOND",
+        import_file_id=imp.import_file_id,
+        notes="Before bond",
+        status="Customs Duties Assessed - Ready for Payment",
+        is_active=True,
+        version=1,
+    )
+    db.add(cc)
+    db.commit()
+
+    # Missing version on under-bond release -> 409
+    with pytest.raises(HTTPException) as exc_miss:
+        issue_under_bond_release_service(
+            db,
+            cc.customs_clearance_id,
+            UnderBondReleaseSubmit(
+                bond_guarantee_ref="BOND-R2-001",
+                temporary_release_date=datetime.now(timezone.utc),
+            ),
+            user="officer",
+        )
+    _assert_409_conflict(exc_miss, "customs_clearance_records", 1, None)
+
+    # Valid v1 -> v2
+    bonded = issue_under_bond_release_service(
+        db,
+        cc.customs_clearance_id,
+        UnderBondReleaseSubmit(
+            version=1,
+            bond_guarantee_ref="BOND-R2-001",
+            temporary_release_date=datetime.now(timezone.utc),
+        ),
+        user="officer",
+    )
+    assert bonded.version == 2
+    assert bonded.is_under_bond_release is True
+
+    # Stale PUT with v1 -> 409, status & notes preserved
+    with pytest.raises(HTTPException) as exc_stale:
+        update_customs_clearance_service(
+            db,
+            cc.customs_clearance_id,
+            CustomsClearanceUpdate(version=1, notes="Stale overwrite"),
+            user="other",
+        )
+    _assert_409_conflict(exc_stale, "customs_clearance_records", 2, 1)
+    db.refresh(cc)
+    assert cc.version == 2
+    assert cc.status == "Under Bond Released"
+    assert "Stale overwrite" not in (cc.notes or "")
+
+
+def test_round2_reconcile_duty_components_missing_version_returns_409_with_snapshot(db: Session):
+    """reconcile_duty_components_service strictly rejects missing version with full 409 conflict detail."""
+    from modules.customs_clearance.schemas import DutyComponentsReconcileSubmit
+    from modules.customs_clearance.service import reconcile_duty_components_service
+
+    imp = _seed_import_file(db, "IMP-BC-R2-REC")
+    cc = CustomsClearanceRecord(
+        clearance_code="CC-BC-R2-REC",
+        import_file_id=imp.import_file_id,
+        declaration_46_no="DEC46-R2-REC",
+        nafeza_claim_number="CLM-R2-REC",
+        sadad_number="SAD-R2-REC",
+        payment_status="Paid & Verified",
+        status="Duty Paid",
+        actual_duty_total=Decimal("1000.00"),
+        total_duty_payable=Decimal("1000.00"),
+        duty_paid_amount=Decimal("1000.00"),
+        actual_duty_source="NAFEZA_ACTUAL",
+        is_active=True,
+        version=3,
+    )
+    db.add(cc)
+    db.commit()
+
+    payload = DutyComponentsReconcileSubmit(
+        import_duty_amount=800.0,
+        vat_amount=200.0,
+        reason="Break down paid customs claim",
+        nafeza_claim_number="CLM-R2-REC",
+        sadad_number="SAD-R2-REC",
+        confirm_nafeza_source=True,
+    )
+    with pytest.raises(HTTPException) as exc:
+        reconcile_duty_components_service(db, cc.customs_clearance_id, payload, user="accountant")
+    _assert_409_conflict(exc, "customs_clearance_records", 3, None)
+    assert exc.value.detail["record_id"] == cc.customs_clearance_id
+
+
+def test_round2_create_acid_session_upsert_missing_and_stale_version_returns_409(db: Session):
+    """Upsert via create_acid_session_service rejects missing/stale version with 409 and bumps on match."""
+    from modules.import_documentation.acid_session_service import create_acid_session_service
+    from modules.import_documentation.schemas import AcidRegistrationCreate
+
+    imp = _seed_import_file(db, "IMP-BC-R2-ACID")
+    base_kwargs = dict(
+        import_file_id=imp.import_file_id,
+        acid_number="PENDING",
+        importer_name="Sorour Import Co",
+        importer_tax_id="123456789",
+        exporter_name="Global Exporter",
+        exporter_reg_id="VAT-DE-99",
+        exporter_country="Germany",
+        proforma_invoice_no="PI-R2-1",
+        pol_name="Hamburg",
+        pod_name="Alexandria",
+        requested_date=date(2026, 12, 1),
+        expiry_date=date(2027, 3, 1),
+    )
+    created = create_acid_session_service(db, AcidRegistrationCreate(**base_kwargs), user="creator")
+    assert created.version == 1
+
+    # Missing version on upsert -> 409
+    with pytest.raises(HTTPException) as exc_miss:
+        create_acid_session_service(
+            db,
+            AcidRegistrationCreate(**{**base_kwargs, "verification_notes": "Overwrite no ver"}),
+            user="other",
+        )
+    _assert_409_conflict(exc_miss, "acid_registration_sessions", 1, None)
+
+    # Matching version v1 -> v2
+    updated = create_acid_session_service(
+        db,
+        AcidRegistrationCreate(**{**base_kwargs, "version": 1, "verification_notes": "Winner"}),
+        user="user_a",
+    )
+    assert updated.version == 2
+    assert updated.verification_notes == "Winner"
+
+    # Stale version v1 -> 409, Winner preserved
+    with pytest.raises(HTTPException) as exc_stale:
+        create_acid_session_service(
+            db,
+            AcidRegistrationCreate(**{**base_kwargs, "version": 1, "verification_notes": "Loser"}),
+            user="user_b",
+        )
+    _assert_409_conflict(exc_stale, "acid_registration_sessions", 2, 1)
+    row = db.query(AcidRegistrationSession).filter_by(acid_id=created.acid_id).one()
+    assert row.version == 2
+    assert row.verification_notes == "Winner"

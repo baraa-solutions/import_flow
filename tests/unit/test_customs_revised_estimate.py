@@ -179,6 +179,7 @@ def test_revised_estimate_variance_calculation_and_reason(db_session, sample_fil
     db_session.commit()
 
     payload = RevisedEstimateSubmit(
+        version=existing.version,
         import_file_id=sample_file.import_file_id,
         revised_total_duties_egp=115000.0,
         duty_variance_reason="زيادة نولون الشحن وسعر الدولار الجمركي",

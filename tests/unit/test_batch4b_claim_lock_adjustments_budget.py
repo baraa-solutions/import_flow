@@ -428,6 +428,7 @@ def test_exemption_resolution_validation_idempotent_task_and_payment_guard(env):
         assessed = assess_final_customs_duties_service(
             db,
             FinalDutyAssessmentSubmit(
+                version=rec.version,
                 import_file_id=10,
                 nafeza_claim_number="CLM-B4B-001",
                 import_duty_amount=10000.0,
@@ -493,6 +494,7 @@ def test_exemption_resolution_validation_idempotent_task_and_payment_guard(env):
         paid = record_customs_duty_payment_service(
             db,
             CustomsDutyPaymentSubmit(
+                version=updated.version,
                 import_file_id=10,
                 bank_receipt_no="RCP-001",
                 sadad_number="SAD-001",
@@ -523,6 +525,7 @@ def test_legacy_null_exemption_resolution_unblocked_for_payment(env):
         paid = record_customs_duty_payment_service(
             db,
             CustomsDutyPaymentSubmit(
+                version=rec.version,
                 import_file_id=10,
                 bank_receipt_no="RCP-LEG",
                 sadad_number="SAD-LEG",
