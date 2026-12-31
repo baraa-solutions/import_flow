@@ -10,6 +10,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
+from modules.import_documentation.invoice_payment_fields import apply_invoice_payment_fields
 from modules.import_documentation.document_blocks import numbered_invoice_blocks, parcel_pairs
 from modules.import_documentation.document_tables import packing_for_order, printed_supplier, read_document_tables
 from modules.import_documentation.ai_parser_core import _parse_flexible_number, detect_document_number_format
@@ -268,6 +269,7 @@ class PurchaseOrderExtractor(BaseExtractor):
             it.get("unit_price") is None and it.get("total_price") is None for it in extracted_items
         ):
             result["requires_review"] = True
+        apply_invoice_payment_fields(raw_text or "", result)
         self.detect_non_preferential_origin(raw_text or "", result)
         return result
 
@@ -1430,7 +1432,9 @@ class PurchaseOrderExtractor(BaseExtractor):
                             num_cells.extend([float(dim_m.group(1)), float(dim_m.group(2)), float(dim_m.group(3))])
                             continue
                         try:
-                            val = float(c_clean.replace(',', '.'))
+                            if not re.fullmatch(r'[+-]?\d[\d.,\s]*', c_clean):
+                                raise ValueError("not a numeric cell")
+                            val = BaseExtractor.parse_numeric_str(c_clean)
                             num_cells.append(val)
                         except ValueError:
                             if 'PALLET' in c.upper():

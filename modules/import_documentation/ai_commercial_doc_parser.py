@@ -5,6 +5,7 @@ Specialized for Egyptian Import Operations & European/Asian/American Formats.
 
 import re
 import logging
+from decimal import Decimal
 from .document_blocks import numbered_invoice_blocks, parcel_pairs
 from .document_tables import DocumentTables, printed_supplier, read_document_tables
 from typing import Any, Dict, List, Tuple
@@ -13,6 +14,8 @@ from modules.import_documentation.ai_parser_core import (
     _parse_flexible_number,
     detect_document_number_format,
 )
+
+from .invoice_payment_fields import apply_invoice_payment_fields
 
 logger = logging.getLogger(__name__)
 
@@ -75,11 +78,31 @@ def _first_non_header_line(text: str, marker_re: re.Pattern, excluded_kws: Tuple
 
 
 def extract_commercial_invoice_data(raw_text: str, *, tables: DocumentTables | None = None) -> dict:
-    return _parse_commercial_document(raw_text, "invoice", tables)
+    fields = _parse_commercial_document(raw_text, "invoice", tables)
+    apply_invoice_payment_fields(raw_text or "", fields)
+    return fields
 
 
 def extract_packing_list_data(raw_text: str, *, tables: DocumentTables | None = None) -> dict:
     return _parse_commercial_document(raw_text, "packing", tables)
+
+
+def _apply_invoice_currency(raw_text: str, parsed: dict, tables: DocumentTables) -> None:
+    currency_map = {"$": "USD", "€": "EUR", "£": "GBP"}
+    found_currencies = set(re.findall(r"\b(?:USD|EUR|GBP|EGP|CNY|SAR|AED|CHF|JPY)\b", raw_text.upper()))
+    # Guard "$" against letter prefixes such as A$, CA$, HK$, NZ$, SG$, R$.
+    for sym_m in re.finditer(
+        r"(?:(?<![A-Za-z])\$|[€£])(?=\s*\d)|(?<=\d)[ \t]*(?:(?<![A-Za-z])\$|[€£])(?![A-Za-z])",
+        raw_text,
+    ):
+        sym = sym_m.group(0).strip()
+        if sym in currency_map:
+            found_currencies.add(currency_map[sym])
+    if len(found_currencies) == 1:
+        parsed["currency"] = next(iter(found_currencies))
+    elif len(found_currencies) > 1:
+        parsed.pop("currency", None)
+        tables.warn("MULTIPLE_CURRENCIES", 0)
 
 
 def _parse_commercial_document(raw_text: str, kind: str, tables: DocumentTables | None = None) -> dict:
@@ -92,6 +115,9 @@ def _parse_commercial_document(raw_text: str, kind: str, tables: DocumentTables 
         records = numbered_invoice_blocks(raw_text) if kind == "invoice" else parcel_pairs(raw_text)
         if records:
             parsed["items"] = records
+        if kind == "invoice":
+            _apply_invoice_currency(raw_text, parsed, tables)
+            tables.apply_warnings(parsed)
         return parsed
     # Do not allow positional heuristics to re-interpret table rows or fill empty cells.
     parsed = parse(tables.outside)
@@ -101,12 +127,7 @@ def _parse_commercial_document(raw_text: str, kind: str, tables: DocumentTables 
         parsed["items"] = numbered_invoice_blocks(tables.outside) if kind == "invoice" else parcel_pairs(tables.outside)
     parsed.update({k: v for k, v in tables.totals.items() if (k == "total_amount") == (kind == "invoice")})
     if kind == "invoice":
-        currency = re.findall(r"\b(?:USD|EUR|GBP|EGP|CNY|SAR|AED|CHF|JPY)\b", raw_text.upper())
-        if len(set(currency)) == 1:
-            parsed["currency"] = currency[0]
-        elif len(set(currency)) > 1:
-            parsed.pop("currency", None)
-            tables.warn("MULTIPLE_CURRENCIES", 0)
+        _apply_invoice_currency(raw_text, parsed, tables)
     if kind not in tables.kinds and not parsed["items"]:
         tables.warn("TABLE_DOCUMENT_TYPE_MISMATCH", 0)
     tables.apply_warnings(parsed)
@@ -167,8 +188,13 @@ def _invoice_fields(raw_text: str) -> dict:
         parsed["exporter_registration_no"] = m_exp_reg.group(1).strip()
 
     # 4. Invoice Number / Order Number
+    inv_stop = (
+        r'(?:Date|Page|ACID|Currency|Terms|PO|Ref|Tax|VAT|Customer|Buyer|Seller|Shipper|'
+        r'Exporter|Importer|Tel|Fax|Order|Due|Status|Proforma|Draft|Final|Amount|Total)'
+    )
     m_inv = re.search(
-        r'(?:INV\.?\s*NO\.?|INVOICE[ \t]+NO\b\.?|INVOICE\s+NUMBER|COMMERCIAL\s+INVOICE[ \t]+NO\b\.?|INV\s*#|BILL\s+NO\.?|رقم\s*الفاتورة|رقم\s*فاتورة)[:\s]*([A-Z0-9/_\- ]+)',
+        r'(?:INV\.?\s*NO\.?|INVOICE\s+NO\b\.?|INVOICE\s+NUMBER|COMMERCIAL\s+INVOICE\s+NO\b\.?|INV\s*#|BILL\s+NO\.?|رقم\s*الفاتورة|رقم\s*فاتورة)[: \t]*'
+        rf'([A-Z0-9/_\-]+(?:[ \t](?!{inv_stop}\b)[A-Z0-9/_\-]+\b(?![ \t]*:))?)',
         raw_text,
         re.IGNORECASE,
     )
@@ -184,16 +210,23 @@ def _invoice_fields(raw_text: str) -> dict:
                 if m_inv:
                     break
     if m_inv:
-        inv_str = m_inv.group(1).strip().rstrip('.')
+        inv_str = re.split(
+            rf'[ \t]{{2,}}|\s+{inv_stop}\b',
+            m_inv.group(1),
+            maxsplit=1,
+            flags=re.IGNORECASE,
+        )[0].strip().rstrip('.')
         if inv_str.upper() not in ["ACID", "DATE", "PAGE", "CLIENT", "DELIVERY", "TERMS", "ORDER", "SOLD", "TOTAL"]:
             parsed["invoice_number"] = inv_str
 
     # 5. Invoice Date / Order Date
-    m_date = re.search(r'(?:تاريخ\s*الفاتورة|تاريخ\s*الإصدار|Invoice\s+Date|Date\s+of\s+Issue)[:\s]+(\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})', raw_text, re.IGNORECASE)
+    m_date = re.search(r'(?:تاريخ\s*الفاتورة|تاريخ\s*الإصدار|Invoice\s+Date|Date\s+of\s+Issue)[:\s]+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2})', raw_text, re.IGNORECASE)
     if not m_date:
-        m_date = re.search(r'(?:COMMERCIAL\s+INVOICE[^\n]*\s+)(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})', raw_text, re.IGNORECASE)
+        m_date = re.search(r'(?:COMMERCIAL\s+INVOICE[^\n]*\s+)(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})', raw_text, re.IGNORECASE)
     if not m_date:
-        m_date = re.search(r'(?:Invoice\s+Date|Date|Order\s+Date|INV\.DATE|تاريخ)[:\s]+(\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{4}[-/]\d{1,2}[-/]\d{1,2}|[A-Za-z]+\s+\d{1,2}(?:st|nd|rd|th)?,\s*\d{4})', raw_text, re.IGNORECASE)
+        m_date = re.search(r'(?:Invoice\s+No\.?\s+[A-Z0-9/_-]+[ \t]*\n[ \t]*of[ \t]+)(\d{1,2}\.\d{1,2}\.\d{4})', raw_text, re.IGNORECASE)
+    if not m_date:
+        m_date = re.search(r'(?:Invoice\s+Date|Date|Order\s+Date|INV\.DATE|تاريخ)[:\s]+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|[A-Za-z]+\s+\d{1,2}(?:st|nd|rd|th)?,\s*\d{4})', raw_text, re.IGNORECASE)
     if m_date:
         parsed["invoice_date"] = m_date.group(1).strip()
 
@@ -203,7 +236,7 @@ def _invoice_fields(raw_text: str) -> dict:
         parsed["purchase_order"] = m_po.group(1).strip().rstrip('.')
 
     # 7. Currency & Totals
-    m_curr_explicit = re.search(r'\b(?:USD|\$)\b|Amount\s*\(USD\)|Unit\s+price\s*[（(]USD[）)]|TOTAL\s+USD|دولار', raw_text, re.IGNORECASE)
+    m_curr_explicit = re.search(r'\bUSD\b|(?<![A-Za-z])\$(?=\s*\d)|Amount\s*\(USD\)|Unit\s+price\s*[（(]USD[）)]|TOTAL\s+USD|دولار', raw_text, re.IGNORECASE)
     m_curr_eur = re.search(r'\b(?:EUR|€)\b|Amount\s*\(EUR\)|Unit\s+price\s*[（(]EUR[）)]|TOTAL\s+EUR|يورو', raw_text, re.IGNORECASE)
     m_curr_egp = re.search(r'\b(?:EGP)\b|جنيه', raw_text, re.IGNORECASE)
 
@@ -257,7 +290,7 @@ def _invoice_fields(raw_text: str) -> dict:
 
     # 8. Incoterms & Location
     m_inco = re.search(
-        r'(?:INCOTERMS[®\s\d]*|Incoterms|Inco\s+Terms|Shipping\s*-\s*Delivery\s*terms|شرط\s*التسليم|شروط\s*التسليم)[:\s\n-]*(?:(?:\([^\)]*\))[:\s]*)?(EX\s*WORKS|EXW|FOB|CFR|CIF|DAP|DDP|FCA|CPT|CIP)',
+        r'(?:INCOTERMS[®\s\d]*|Incoterms|Inco\s+Terms|Shipping\s*-\s*Delivery\s*terms|Delivery\s+terms|شرط\s*التسليم|شروط\s*التسليم)[:\s\n-]*(?:(?:\([^\)]*\))[:\s]*)?(EX\s*WORKS|EXW|FOB|CFR|CIF|DAP|DDP|FCA|CPT|CIP)',
         raw_text,
         re.IGNORECASE,
     )
@@ -327,20 +360,29 @@ def _invoice_fields(raw_text: str) -> dict:
         parsed["containers"] = [{"container_no": c_no, "seal_no": s_no}]
         parsed["container_summary"] = f"{c_no}{' (Seal: ' + s_no + ')' if s_no else ''}"
 
-    # 12. Weights & Packages (often on Page 2 or summary section)
-    gw_matches = re.findall(r'(?:الوزن\s*(?:الإجمالي[/\s]*القائم|القائم|الإجمالي)|Gross\s+weight|Gros\s+weight|TOTAL\s+GROSS\s+WEIGHT)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg|kg)?[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
+    # 12. Weights & Packages (prefer summary colon-labelled totals over per-item "Gross weight=" lines)
+    gw_summary_matches = re.findall(r'(?:TOTAL\s+GROSS\s+WEIGHT|الوزن\s*(?:الإجمالي[/\s]*القائم|القائم|الإجمالي)|Gross\s+weight|Gros\s+weight)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg)?[ \t]*:[ \t]*([\d.,]+)', raw_text, re.IGNORECASE)
+    gw_matches = gw_summary_matches or re.findall(r'(?:Gross\s+weight|Gros\s+weight)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg|kg)?[:=\s]*([\d.,]+)', raw_text, re.IGNORECASE)
     for m in gw_matches:
         val = _pnum(m)
         if val > 0:
             parsed["total_gross_weight_kg"] = val
             break
 
-    nw_matches = re.findall(r'(?:الوزن\s*الصافي|Net\s+weight|Ndt\s+weighk|TOTAL\s+NET\s+WEIGHT)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg|kg)?[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
+    nw_summary_matches = re.findall(r'(?:TOTAL\s+NET\s+WEIGHT|الوزن\s*الصافي|Net\s+weight|Ndt\s+weighk)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg)?[ \t]*:[ \t]*([\d.,]+)', raw_text, re.IGNORECASE)
+    nw_matches = nw_summary_matches or re.findall(r'(?:Net\s+weight|Ndt\s+weighk)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg|kg)?[:=\s]*([\d.,]+)', raw_text, re.IGNORECASE)
     for m in nw_matches:
         val = _pnum(m)
         if val > 0:
             parsed["total_net_weight_kg"] = val
             break
+
+    m_gross_vol = re.search(r'(?:Gross\s+volume|TOTAL\s+VOLUME|TOTAL\s+CBM)[ \t]*:[ \t]*([\d.,]+)', raw_text, re.IGNORECASE)
+    if m_gross_vol:
+        gv = _pnum(m_gross_vol.group(1))
+        if gv > 0:
+            parsed["total_cbm"] = gv
+            parsed["gross_volume_cbm"] = gv
 
     # 12.B Payment Terms & Origin Country
     m_pay = re.search(r'(?:شروط\s*الدفع|طريقة\s*الدفع|Payment\s+Terms?|Payment\s+Condition|Terms\s+of\s+Payment)[:\s]+([^\n\r(]+)', raw_text, re.IGNORECASE)
@@ -363,7 +405,9 @@ def _invoice_fields(raw_text: str) -> dict:
         parsed["qty_pkg"] = int(m_pkg_pal.group(2))
         parsed["package_type"] = "Pallets"
     else:
-        pkg_matches = re.findall(r'(?:Packages|TOTAL\s+PACKAGES)[:\s]*(\d+)', raw_text, re.IGNORECASE)
+        pkg_matches = re.findall(r'(?:Packages|TOTAL\s+PACKAGES|Nb\.?\s*of\s*parcels?)[ \t]*:[ \t]*(\d+)', raw_text, re.IGNORECASE)
+        if not pkg_matches:
+            pkg_matches = re.findall(r'(?:Packages|TOTAL\s+PACKAGES)[:\s]*(\d+)', raw_text, re.IGNORECASE)
         for m in pkg_matches:
             val = int(m)
             if val > 0:
@@ -421,69 +465,121 @@ def _invoice_fields(raw_text: str) -> dict:
                 "country_of_origin": cty,
             })
 
-    # Regex for an item row with quantities and prices
+    # Regex for an item row with quantities and prices (anchored to end of line to avoid mid-sentence matches)
     item_row_re = re.compile(
-        r'(?:(\b\d{8,10}\b)\s+)?' # Optional HS Code (8-10 digits)
-        r'(\b\d{1,7}(?:[.,]\d{1,4})?)\s*' # Qty (e.g. 2,000 or 960 or 400 or 10.5)
-        r'(NR|PCE|PCS|PC|BOX|BOXES|UNITS?|SET|SETS|KG|KGS|M|M2|SQM|L|PAC|PKGS?|ROLLS?|SHEETS?|CTNS?|CARTONS?)?\s+' # UOM
-        r'([\$€£¥]?\s*\b\d{1,6}(?:[.,\s]\d{1,5})*\b)\s+' # Unit price (e.g. 17.3, 60.7, 20, 18.602,37500)
-        r'([\$€£¥]?\s*\b\d{1,8}(?:[.,\s]\d{1,5})*\b)' # Total price (e.g. 6920.00, 37.204,75 or 536,25)
+        r'^(?:(.*?)[ \t]+)?(?:(\b\d{8,10}\b)[ \t]+)?'  # Optional prefix and HS Code (8-10 digits)
+        r'(\b\d{1,7}(?:[.,]\d{1,4})?)[ \t]*'  # Qty (e.g. 2,000 or 960 or 400 or 10.5)
+        r'(NR|PCE|PCS|PC|BOX|BOXES|UNITS?|SET|SETS|KG|KGS|M|M2|SQM|L|PAC|PKGS?|ROLLS?|SHEETS?|CTNS?|CARTONS?)?[ \t]+'  # UOM
+        r'([\$€£¥]?[ \t]*\b\d{1,6}(?:[.,]\d{1,5})*\b)[ \t]+'  # Unit price
+        r'([\$€£¥]?[ \t]*\b\d{1,8}(?:[.,]\d{1,5})*\b)'  # Total price
+        r'(?:[ \t]+(?:NI|E|Exempt|USD|EUR|GBP|EGP|CNY|[A-Z]{2}|\d+%))?[ \t]*$',
+        re.IGNORECASE,
     )
 
     # Standard tabular invoice regex: [ItemCode] [Optional Description] [Qty] [Optional UOM] [UnitPrice] [TotalPrice]
     std_inv_re = re.compile(
-        r'([A-Z0-9/_-]{2,25})\s+'
-        r'([A-Za-z\u0600-\u06FF\s.,()/-]{2,50})\s+'
-        r'(\b\d{1,7}(?:[.,]\d{1,4})?)\s*'
-        r'(NR|PCE|PCS|PC|BOX|UNITS?|SET|KG|M|PAC|PKGS?|ROLLS?|CTNS?)?\s+'
-        r'([\$€£¥]?\s*\b\d{1,6}(?:[.,\d]\d{1,5})?\b)\s+'
-        r'([\$€£¥]?\s*\b\d{1,8}(?:[.,\d]\d{1,5})?\b)',
-        re.IGNORECASE
+        r'^\s*([A-Z0-9/_-]{2,25})[ \t]+'
+        r'([A-Za-z\u0600-\u06FF\s.,()/-]{2,50})[ \t]+'
+        r'(\b\d{1,7}(?:[.,]\d{1,4})?)[ \t]*'
+        r'(NR|PCE|PCS|PC|BOX|UNITS?|SET|KG|M|PAC|PKGS?|ROLLS?|CTNS?)?[ \t]+'
+        r'([\$€£¥]?[ \t]*\b\d{1,6}(?:[.,\d]\d{1,5})?\b)[ \t]+'
+        r'([\$€£¥]?[ \t]*\b\d{1,8}(?:[.,\d]\d{1,5})?\b)'
+        r'(?:[ \t]+(?:NI|USD|EUR|GBP|EGP|CNY|[A-Z]{2}|\d+%))?[ \t]*$',
+        re.IGNORECASE,
     )
 
+    non_item_line_re = re.compile(
+        r'(?:\b(?:TOTAL\s+INVOICE|TOTAL\s+GOODS|GRAND\s+TOTAL|SUB[ -]?TOTAL|V\.A\.T\.?\s+EXEMPTION|'
+        r'ADVANCED\s+PAYMENTS|DUE\s+DATE|CLIENT\s+ID|POSTCODE|GROSS\s+WEIGHT|NET\s+WEIGHT|'
+        r'INVOICE\s+NO|INV\.?\s*NO|SHIPMENT\s+REF|OCEAN\s+FREIGHT|AIR\s+FREIGHT|'
+        r'BANK\s+ROUTING|BANK\s+ACCOUNT|ROUTING|SWIFT|IBAN|PHONE|TEL|FAX|ADDRESS|'
+        r'COMMERCIAL\s+INVOICE|PACKING\s+LIST|INSURANCE|DISCOUNT|ADVANCE\s+PAYMENT|NET\s+TO\s+PAY|ORIGIN\s+TAX)\b|'
+        r'^\s*(?:TOTAL\s*:|FREIGHT\b|VAT\b|TAX\b|BANK\b|DATE\s*:|SUPPLIER\s*:|EXPORTER\s*:|IMPORTER\s*:|BUYER\s*:|PAGE\s+\d))',
+        re.IGNORECASE,
+    )
+    header_boundary_re = re.compile(
+        r'(?:COMMERCIAL\s+INVOICE|DELIVERY\s+ADDRESS|MESSERS|MESSRS|BANK|SWIFT|IBAN|ROUTING|'
+        r'PAYMENT\s+CONDITION|SHIPPING\s*-\s*DELIVERY|CODE\s+DESCRIPTION|ITEM\s+DESCRIPTION|'
+        r'DESCRIPTION\s+QUANTITY|Q\.?TY\s+U\.?M|UNIT\s+PRICE|TOTAL\s+PRICE|EXT\(USD\)|PRICE\(USD\)|'
+        r'--- PAGE|--- INVOICE|\bTEL\s*:|\bFAX\s*:|\bPHONE\s*:|\bDATE\s*:|\bSUPPLIER\s*:|'
+        r'\bINVOICE\s+NO|\bACID\b|\bTAX\s+ID|\bADDRESS\s*:|\bSUBTOTAL\b|\bFREIGHT\b|\bINSURANCE\b|\bTOTAL\b)',
+        re.IGNORECASE,
+    )
+    date_digits_re = re.compile(r'^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$')
+
+    def _arithmetic_ok(q_val: float, up_val: float, tp_val: float) -> bool:
+        qty, unit, total = (Decimal(str(value)) for value in (q_val, up_val, tp_val))
+        return qty > 0 and qty * unit == total
+
+    def _looks_like_date_token(tok: str) -> bool:
+        digits = re.sub(r'[^0-9]', '', tok)
+        if date_digits_re.match(digits):
+            return True
+        return bool(re.fullmatch(r'\d{1,4}[-/]\d{1,2}[-/]\d{1,4}', tok.strip()))
+
+    last_item_idx = -1
     scan_lines = [] if items else raw_lines
     for idx, line in enumerate(scan_lines):
-        # Ignore obvious summary/header rows
-        if any(h in line.upper() for h in [
-            "TOTAL INVOICE", "TOTAL GOODS", "V.A.T. EXEMPTION", "ADVANCED PAYMENTS",
-            "DUE DATE", "CLIENT ID", "PHONE 0020", "GROSS WEIGHT", "NET WEIGHT",
-            "POSTCODE", "TEL:", "FAX:", "TEL+", "FAX+"
-        ]):
+        # Ignore obvious summary/header/metadata/charge rows
+        if non_item_line_re.search(line):
             continue
 
         # Normalize spaces inside numbers for this line
         cleaned_line = re.sub(r'([.,])\s+(\d+)', r'\1\2', line)
         cleaned_line = re.sub(r'(\d+)\s+([.,])', r'\1\2', cleaned_line)
 
-        m = item_row_re.search(cleaned_line)
+        m = item_row_re.fullmatch(cleaned_line.strip())
         if m:
-            hs_code, qty_str, uom, unit_price_str, total_price_str = m.groups()
+            prefix, hs_code, qty_str, uom, unit_price_str, total_price_str = m.groups()
+            qty = _pnum(qty_str)
+            u_price = _pnum(unit_price_str)
+            t_price = _pnum(total_price_str)
 
-            # Find item code and multi-line description
+            # Skip lines that fail basic positive-value sanity
+            if qty <= 0 or (u_price <= 0 and t_price <= 0):
+                continue
+
+            arith_ok = _arithmetic_ok(qty, u_price, t_price)
+            # Without explicit UOM, reject any candidate failing qty * unit_price ≈ total_price
+            if not arith_ok and not uom:
+                continue
+
+            # Find item code and bounded multi-line description
             item_code = ""
             desc_parts: List[str] = []
 
-            # Check candidate text in current line and previous 1-5 lines
-            prefix = line[:m.start()].strip() if m.start() < len(line) else ""
+            prefix = (prefix or "").strip()
             candidate_lines: List[str] = []
-            start_back = max(0, idx - 5)
-            for back_i in range(start_back, idx):
-                prev_l = raw_lines[back_i]
-                if any(hdr in prev_l.upper() for hdr in [
-                    "COMMERCIAL INVOICE", "DELIVERY ADDRESS", "MESSERS", "BANK", "SWIFT",
-                    "PAYMENT CONDITION", "SHIPPING - DELIVERY", "CODE DESCRIPTION", "--- PAGE", "--- INVOICE"
-                ]):
-                    continue
-                candidate_lines.append(prev_l)
+
+            # Only walk back when current line prefix lacks an item code
+            prefix_has_code = any(
+                len(re.sub(r'[^A-Z0-9/_-]', '', tok.upper())) >= 4
+                and re.search(r'\d', tok)
+                and re.search(r'[A-Za-z]', tok)
+                and not _looks_like_date_token(tok)
+                for tok in prefix.split()
+            )
+            if not prefix_has_code:
+                # Bounded walk back: stop immediately at previous item row or header/metadata boundary
+                walk_back: List[str] = []
+                for back_i in range(idx - 1, max(last_item_idx, idx - 5), -1):
+                    prev_l = raw_lines[back_i]
+                    if header_boundary_re.search(prev_l) or non_item_line_re.search(prev_l):
+                        break
+                    walk_back.append(prev_l)
+                candidate_lines.extend(reversed(walk_back))
             if prefix:
                 candidate_lines.append(prefix)
 
-            # Find best alphanumeric item code (searching from closest lines upwards)
+            # Find best alphanumeric item code (repeated codes are valid on separate lines)
             for cand in reversed(candidate_lines):
                 for tok in cand.split():
+                    if _looks_like_date_token(tok):
+                        continue
                     clean_tok = re.sub(r'[^A-Z0-9/_-]', '', tok.upper())
                     if (
-                        len(clean_tok) >= 6
+                        len(clean_tok) >= 5
+                        and not date_digits_re.match(re.sub(r'[^0-9]', '', clean_tok))
                         and re.search(r'\d', clean_tok)
                         and re.search(r'[A-Z]', clean_tok)
                         and not any(bad in tok.lower() for bad in ["@", ".com", ".con", "mail", "eco/", "ri/0/", "h264"])
@@ -494,12 +590,18 @@ def _invoice_fields(raw_text: str) -> dict:
                 if item_code:
                     break
 
-            # Priority 2: Pure numeric code if looks like product/HS code
+            # Priority 2: Pure numeric code if looks like product/HS code (not a date)
             if not item_code:
                 for cand in reversed(candidate_lines):
                     for tok in cand.split():
+                        if _looks_like_date_token(tok):
+                            continue
                         clean_tok = re.sub(r'[^0-9]', '', tok)
-                        if len(clean_tok) in [8, 10] and not clean_tok.startswith(('0020', '200183', '019825')):
+                        if (
+                            len(clean_tok) in [8, 10]
+                            and not date_digits_re.match(clean_tok)
+                            and not clean_tok.startswith(('0020', '200183', '019825'))
+                        ):
                             item_code = clean_tok
                             break
                     if item_code:
@@ -509,7 +611,7 @@ def _invoice_fields(raw_text: str) -> dict:
             if not item_code and hs_code:
                 item_code = hs_code
 
-            # Collect description
+            # Collect description (excluding stray header labels)
             for cand in candidate_lines:
                 c_clean = cand
                 if item_code:
@@ -526,60 +628,72 @@ def _invoice_fields(raw_text: str) -> dict:
             desc = " ".join(desc_parts).strip()
             desc = re.sub(r'\s+', ' ', desc)
 
-            qty = _pnum(qty_str)
-            u_price = _pnum(unit_price_str)
-            t_price = _pnum(total_price_str)
-
-            # Validation check to prevent noise lines
-            if qty > 0 and (u_price > 0 or t_price > 0):
-                items.append({
+            last_item_idx = idx
+            if not arith_ok:
+                parsed["requires_review"] = True
+                parsed.setdefault("extraction_warnings", []).append({
+                    "code": "LINE_ARITHMETIC_MISMATCH",
+                    "line": idx + 1,
                     "item_code": item_code or f"ITEM-{len(items) + 1}",
-                    "description": desc or f"Product Item {len(items) + 1}",
-                    "hs_code": hs_code or "",
-                    "quantity": qty,
-                    "unit": uom or "NR",
-                    "unit_price": u_price,
-                    "total_price": t_price,
                 })
+            items.append({
+                "item_code": item_code or f"ITEM-{len(items) + 1}",
+                "description": desc or f"Product Item {len(items) + 1}",
+                "hs_code": hs_code or "",
+                "quantity": qty,
+                "unit": uom.upper() if uom else "NR",
+                "unit_price": u_price,
+                "total_price": t_price,
+            })
 
     # Fallback to single-line regex if table row regex didn't find items
     if not items:
-        # Check standard tabular regex across lines
-        for line in raw_lines:
+        for idx, line in enumerate(raw_lines):
+            if non_item_line_re.search(line) or header_boundary_re.search(line):
+                continue
             m_s = std_inv_re.search(line)
             if m_s:
                 c_code, c_desc, c_qty, c_uom, c_uprice, c_tprice = m_s.groups()
+                if _looks_like_date_token(c_code):
+                    continue
                 q_val = _pnum(c_qty)
                 up_val = _pnum(c_uprice)
                 tp_val = _pnum(c_tprice)
-                if q_val > 0 and (up_val > 0 or tp_val > 0):
+                if q_val > 0 and (up_val > 0 or tp_val > 0) and _arithmetic_ok(q_val, up_val, tp_val):
                     items.append({
                         "item_code": c_code.strip(),
                         "description": c_desc.strip(),
                         "hs_code": "",
                         "quantity": q_val,
-                        "unit": c_uom or "PCS",
+                        "unit": c_uom.upper() if c_uom else "PCS",
                         "unit_price": up_val,
                         "total_price": tp_val,
                     })
 
     if not items:
-        item_blocks = re.findall(
-            r'([A-Z0-9/_-]{3,25})\s+([^\n\r]+?)\s+(?:(\d{8,10})\s+)?(\d+[.,]?\d*)\s*(?:NR|PCE|PCS|PC|BOX|UNITS?|SET|KG|M|L|PAC|PKGS?|ROLLS?|CTNS?)?\s+([\$€£¥]?\s*[\d.,\s]+)\s+([\$€£¥]?\s*[\d.,\s]+)',
-            raw_text,
-            re.IGNORECASE,
-        )
-        for block in item_blocks:
-            code, desc, hs, qty_s, price_s, tot_s = block
-            if _is_valid_item_code(code) or len(code.strip()) >= 3:
+        for line in raw_lines:
+            if non_item_line_re.search(line) or header_boundary_re.search(line):
+                continue
+            m_b = re.search(
+                r'^\s*([A-Z0-9/_-]{3,25})[ \t]+([^\n\r]+?)[ \t]+(?:(\d{8,10})[ \t]+)?(\d+[.,]?\d*)[ \t]*(?:NR|PCE|PCS|PC|BOX|UNITS?|SET|KG|M|L|PAC|PKGS?|ROLLS?|CTNS?)?[ \t]+([\$€£¥]?[ \t]*[\d.,]+)[ \t]+([\$€£¥]?[ \t]*[\d.,]+)[ \t]*$',
+                line,
+                re.IGNORECASE,
+            )
+            if not m_b:
+                continue
+            code, desc, hs, qty_s, price_s, tot_s = m_b.groups()
+            if _looks_like_date_token(code):
+                continue
+            q_val, up_val, tp_val = _pnum(qty_s), _pnum(price_s), _pnum(tot_s)
+            if (_is_valid_item_code(code) or len(code.strip()) >= 3) and q_val > 0 and _arithmetic_ok(q_val, up_val, tp_val):
                 items.append({
                     "item_code": code.strip(),
                     "description": desc.strip(),
                     "hs_code": hs.strip() if hs else "",
-                    "quantity": _pnum(qty_s),
+                    "quantity": q_val,
                     "unit": "PCS",
-                    "unit_price": _pnum(price_s),
-                    "total_price": _pnum(tot_s),
+                    "unit_price": up_val,
+                    "total_price": tp_val,
                 })
 
     parsed["items"] = items
@@ -695,14 +809,49 @@ def _packing_fields(raw_text: str) -> dict:
     if m_ord:
         parsed["order_number"] = m_ord.group(1).strip()
 
+    # 3b. Packing List Number
+    m_pl_no = re.search(
+        r'(?:PACKING\s*N[º°o]\.?|PACKING\s*SLIP\s*Nr\.?|PACKING\s*LIST\s*N[º°o]?\.?|PACKING\s*LIST\s*NO\.?|PACKING\s*LIST\s*#)[: \t]*([A-Z0-9/_-]{3,35})',
+        raw_text,
+        re.IGNORECASE,
+    )
+    if not m_pl_no:
+        m_pl_no = re.search(r'(?im)^[ \t]*Packing\s+List[ \t]*\n[ \t]*([A-Z0-9][A-Z0-9/_-]{3,30})[ \t]*$', raw_text)
+    if m_pl_no:
+        parsed["packing_list_number"] = m_pl_no.group(1).strip()
+
+    # 3c. Incoterms
+    m_pl_inco = re.search(
+        r'(?:INCOTERMS[®\s\d]*|Incoterms|Delivery\s+terms)[:\s]*(EX\s*WORKS|EXW|FOB|CFR|CIF|DAP|DDP|FCA|CPT|CIP)\b',
+        raw_text,
+        re.IGNORECASE,
+    )
+    if m_pl_inco:
+        term = m_pl_inco.group(1).strip().upper()
+        parsed["incoterm"] = "EXW" if "EX" in term else term
+
     # 4. Date
-    m_date = re.search(r'(?:Date|Data|Fecha|التاريخ)[:\s]*(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})', raw_text, re.IGNORECASE)
+    m_date = re.search(r'(?:Date|Data|Fecha|التاريخ)[:\s]*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2})', raw_text, re.IGNORECASE)
     if m_date:
         parsed["date"] = m_date.group(1).strip()
 
     # 5. Total Weights & Packages
-    m_tot_5 = re.search(r'(?:^|\n)\s*TOTALS?[:\s]+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)', raw_text, re.IGNORECASE)
-    if m_tot_5:
+    m_parcel_summary = re.search(
+        r'Parcel[\s-]+Volume:[ \t]+Loading[\s-]+volume:[ \t]+Gross[\s-]+weight:[ \t]+Total[\s-]+Parcel[\s-]+Quantity:[ \t]*\n+'
+        r'[ \t]*([\d.,]+)[ \t]*(?:m[³3])?[ \t]+([\d.,]+)[ \t]*(?:m[³3])?[ \t]+([\d.,]+)[ \t]*(?:kgs?)?[ \t]+(\d+)',
+        raw_text,
+        re.IGNORECASE,
+    )
+    if m_parcel_summary:
+        parsed["total_cbm"] = _pnum(m_parcel_summary.group(1))
+        parsed["loading_volume_cbm"] = _pnum(m_parcel_summary.group(2))
+        parsed["total_gross_weight_kg"] = _pnum(m_parcel_summary.group(3))
+        parsed["total_packages"] = int(m_parcel_summary.group(4))
+
+    m_tot_5 = None if m_parcel_summary else re.search(r'(?:^|\n)\s*TOTALS?[:\s]+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)', raw_text, re.IGNORECASE)
+    if m_parcel_summary:
+        pass
+    elif m_tot_5:
         parsed["total_packages"] = int(_pnum(m_tot_5.group(1)))
         parsed["total_quantity"] = _pnum(m_tot_5.group(2))
         parsed["total_gross_weight_kg"] = _pnum(m_tot_5.group(3))
@@ -715,22 +864,25 @@ def _packing_fields(raw_text: str) -> dict:
             parsed["total_gross_weight_kg"] = _pnum(m_tot_colli.group(2))
             parsed["total_packages"] = int(_pnum(m_tot_colli.group(3)))
         else:
-            m_gw = re.search(r'(?:GROSS\s+(?:CARGO\s+)?WEIGHT|TOTAL\s+GROSS(?:\s+WEIGHT)?|GROSS\s*(?:\(KGS?\))?|GROSS)[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
+            m_gw = re.search(r'(?:GROSS\s+(?:CARGO\s+)?WEIGHT|TOTAL\s+GROSS(?:\s+WEIGHT)?|GROSS\s*(?:\(KGS?\))?|GROSS)[: \t]*(?<![\d.,])([\d.,]+)(?![\d.,]|[ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
             if m_gw:
                 parsed["total_gross_weight_kg"] = _pnum(m_gw.group(1))
-            m_nw = re.search(r'(?:NET\s+WEIGHT|TOTAL\s+NET(?:\s+WEIGHT)?|NET\s*(?:\(KGS?\))?|NET)[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
+            m_nw = re.search(r'(?:NET\s+WEIGHT|TOTAL\s+NET(?:\s+WEIGHT)?|NET\s*(?:\(KGS?\))?|NET)[: \t]*(?<![\d.,])([\d.,]+)(?![\d.,]|[ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
             if m_nw:
                 parsed["total_net_weight_kg"] = _pnum(m_nw.group(1))
-            m_pk = re.search(r'(?:TOTAL\s+(?:PACKAGES|ITEMS|PALLETS|BOXES|COLLI)|PACKAGES|TOTAL\s+COLLI)[:\s]*(\d+)', raw_text, re.IGNORECASE)
+            m_pk = re.search(r'(?:TOTAL\s+(?:PARCEL\s+QUANTITY|PACKAGES|ITEMS|PALLETS|BOXES|COLLI)|PACKAGES|TOTAL\s+COLLI)[: \t]*(?<![\d.,])(\d+)(?![\d.,]|[ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
             if not m_pk:
-                m_pk = re.search(r'(\d+)\s*(?:TOTAL|COLLI|PACKAGES|BOXES|PALLETS)', raw_text, re.IGNORECASE)
+                m_pk = re.search(r'(?<![\d.,])\b(\d+)[ \t]+(?:COLLI|PACKAGES|BOXES|PALLETS)\b', raw_text, re.IGNORECASE)
             if m_pk:
                 parsed["total_packages"] = int(m_pk.group(1))
 
     if "total_cbm" not in parsed:
-        m_cbm = re.search(r'(?:MEASUREMENT|TOTAL\s+CBM|VOLUME|CBM)[:\s]*([\d.,]+)', raw_text, re.IGNORECASE)
+        m_cbm = re.search(r'(?:PARCEL[\s-]+VOLUME|MEASUREMENT|TOTAL[ \t]+CBM|VOLUME|\bCBM\b)[: \t]*(?<![\d.,])([\d.,]+)(?![\d.,]|[ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
         if m_cbm:
             parsed["total_cbm"] = _pnum(m_cbm.group(1))
+    m_loading_vol = re.search(r'(?:LOADING[\s-]+VOLUME)[: \t]*([\d.,]+)', raw_text, re.IGNORECASE)
+    if m_loading_vol:
+        parsed["loading_volume_cbm"] = _pnum(m_loading_vol.group(1))
     m_pl_hs = re.search(r'(?:HS\s*CODE|TARIFF\s*CODE|COMMODITY\s*CODE|H\.S\.\s*CODE)[:\s]*([0-9.]{4,12})', raw_text, re.IGNORECASE)
     if m_pl_hs:
         parsed["hs_code"] = m_pl_hs.group(1).replace('.', '').strip()

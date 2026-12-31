@@ -43,8 +43,8 @@ class CommercialInvoiceExtractor(BaseExtractor):
 
         # 2. Extract or supplement fields with robust regex fallbacks
         invoice_number = parsed.get("invoice_number") or self.find_first([
-            r"(?:رقم\s*الفاتورة|رقم\s*فاتورة)[:\s]*([A-Za-z0-9/\- ]{3,30})",
-            r"(?:Invoice\s+No\.?|Invoice\s+#|INV\s*#|INV\s+NO)[:\s]*([A-Z0-9/\-]{3,30})",
+            r"(?:رقم\s*الفاتورة|رقم\s*فاتورة)[: \t]*([A-Za-z0-9/\-]+(?:[ \t](?!(?:Date|Page|ACID|Currency|Terms|PO|Ref|Tax|VAT|Customer|Buyer|Seller|Shipper|Exporter|Importer|Tel|Fax|Order|Due|Status|Proforma|Draft|Final|Amount|Total)\b)[A-Za-z0-9/\-]+\b(?![ \t]*:))?)",
+            r"(?:Invoice\s+No\.?|Invoice\s+#|INV\s*#|INV\s+NO)[: \t]*([A-Z0-9/\-]{3,30})",
             r"(?:Commercial\s+Invoice)[: \t#]+(?=[A-Z0-9/-]*\d)([A-Z0-9/\-]{3,30})",
             r"Invoice\s*:\s*([A-Z0-9/\-]{3,30})",
         ], text)
@@ -52,9 +52,9 @@ class CommercialInvoiceExtractor(BaseExtractor):
             invoice_number = invoice_number.strip().rstrip('.')
 
         invoice_date = parsed.get("invoice_date") or self.find_first([
-            r"(?:تاريخ\s*الفاتورة|تاريخ\s*الإصدار|تاريخ)[:\s]+(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
-            r"(?:Invoice\s+Date|Date\s+of\s+Issue|Issue\s+Date|Date)[:\s]+(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
-            r"(?:Date)[:\s]+(\d{4}-\d{2}-\d{2})",
+            r"(?:تاريخ\s*الفاتورة|تاريخ\s*الإصدار|تاريخ)[:\s]+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})",
+            r"(?:Invoice\s+Date|Date\s+of\s+Issue|Issue\s+Date|Date)[:\s]+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})",
+            r"(?:Date)[:\s]+(\d{4}[-/.]\d{2}[-/.]\d{2})",
         ], text)
 
         # 19-digit ACID Number
@@ -102,39 +102,60 @@ class CommercialInvoiceExtractor(BaseExtractor):
             r"(?:Port\s+of\s+Discharge|POD|Destination\s+Port|ميناء\s*الوصول|ميناء\s*التفريغ)[:\s]+([A-Za-z\s,]{3,50}?)(?:\n|,|\|)",
         ], text)
 
-        incoterms = parsed.get("incoterms") or self.normalize_incoterms(text)
-        currency = parsed.get("currency") if tables.kinds else parsed.get("currency") or self.normalize_currency(text)
+        incoterms = parsed.get("incoterms") or parsed.get("incoterm") or self.normalize_incoterms(text)
+        has_multi_curr_warn = any(
+            isinstance(w, dict) and w.get("code") == "MULTIPLE_CURRENCIES"
+            for w in (parsed.get("extraction_warnings") or [])
+        )
+        currency = parsed.get("currency")
+        if not currency and not has_multi_curr_warn:
+            currency = self.normalize_currency(raw_text if tables.kinds else text)
 
-        invoice_value = parsed.get("invoice_value") or parsed.get("total_amount") or self.find_float([
-            r"(?:القيمة\s*الإجمالية(?:\s*للفاتورة)?|إجمالي\s*الفاتورة|الإجمالي|المبلغ\s*الإجمالي)[:\s]+(?:[A-Z]{3}\s*)?([0-9,]+\.?\d*)",
-            r"(?:Total\s+Amount|Grand\s+Total|Invoice\s+Total|Total\s+Value|Total)[:\s]+(?:[A-Z]{3}\s*)?([0-9,]+\.?\d*)",
-            r"(?:Amount\s+Due)[:\s]+(?:[A-Z]{3}\s*)?([0-9,]+\.?\d*)",
+        doc_format = detect_document_number_format(raw_text or "")
+
+        def _find_flexible_float(patterns: List[str], src: str) -> float | None:
+            for pat in patterns:
+                m_val = re.search(pat, src, re.IGNORECASE)
+                if m_val:
+                    raw_num = m_val.group(1).strip()
+                    val = _parse_flexible_number(raw_num, doc_format=doc_format)
+                    if val is not None:
+                        return val
+            return None
+
+        invoice_value = parsed.get("invoice_value")
+        if invoice_value is None:
+            invoice_value = parsed.get("total_amount")
+        if invoice_value is None:
+            invoice_value = _find_flexible_float([
+                r"(?:القيمة\s*الإجمالية(?:\s*للفاتورة)?|إجمالي\s*الفاتورة|الإجمالي|المبلغ\s*الإجمالي)[:\s]+(?:[A-Z]{3}\s*)?([0-9.,]+)",
+                r"(?:Total\s+Amount|Grand\s+Total|Invoice\s+Total|Total\s+Value|Total)[:\s]+(?:[A-Z]{3}\s*)?([0-9.,]+)",
+                r"(?:Amount\s+Due)[:\s]+(?:[A-Z]{3}\s*)?([0-9.,]+)",
+            ], text)
+
+        freight_amount = parsed.get("freight_amount") or _find_flexible_float([
+            r"(?:Freight\s+Amount|Ocean\s+Freight|Freight\s+Charge|نولون\s*الشحن)[:\s]+(?:[A-Z]{3}\s*)?([0-9.,]+)",
         ], text)
 
-        freight_amount = parsed.get("freight_amount") or self.find_float([
-            r"(?:Freight\s+Amount|Ocean\s+Freight|Freight\s+Charge|نولون\s*الشحن)[:\s]+(?:[A-Z]{3}\s*)?([0-9,]+\.?\d*)",
-        ], text)
-
-        insurance_amount = parsed.get("insurance_amount") or self.find_float([
-            r"(?:Insurance\s+Amount|Insurance\s+Fee|مبلغ\s*التأمين)[:\s]+(?:[A-Z]{3}\s*)?([0-9,]+\.?\d*)",
+        insurance_amount = parsed.get("insurance_amount") or _find_flexible_float([
+            r"(?:Insurance\s+Amount|Insurance\s+Fee|مبلغ\s*التأمين)[:\s]+(?:[A-Z]{3}\s*)?([0-9.,]+)",
         ], text)
 
         # 3. Line Items Extraction
         items = parsed.get("items") or []
-        doc_format = detect_document_number_format(raw_text or "")
         ambiguous_numbers: List[str] = list(parsed.get("ambiguous_numbers") or [])
         if not items and not tables.kinds:
             items = self._fallback_extract_line_items(text, doc_format=doc_format, ambiguities=ambiguous_numbers)
 
         # 4. Total Gross and Net Weight if specified on invoice
-        total_gross_weight_kg = parsed.get("total_gross_weight_kg") or self.find_float([
-            r"(?:الوزن\s*(?:الإجمالي[/\s]*القائم|القائم|الإجمالي))(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg)?[:\s]+([0-9,]+\.?\d*)",
-            r"(?:Total\s+Gross\s+Weight|Gross\s+Weight|G\.W\.)(?:\s*\([^\)]*\))?[:\s]+([0-9,]+\.?\d*)\s*(?:KGS?|KG)?",
+        total_gross_weight_kg = parsed.get("total_gross_weight_kg") or _find_flexible_float([
+            r"(?:الوزن\s*(?:الإجمالي[/\s]*القائم|القائم|الإجمالي))(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg)?[:\s]+([0-9.,]+)",
+            r"(?:Total\s+Gross\s+Weight|Gross\s+Weight|G\.W\.)(?:\s*\([^\)]*\))?[:\s]+([0-9.,]+)\s*(?:KGS?|KG)?",
         ], text)
 
-        total_net_weight_kg = parsed.get("total_net_weight_kg") or self.find_float([
-            r"(?:الوزن\s*الصافي)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg)?[:\s]+([0-9,]+\.?\d*)",
-            r"(?:Total\s+Net\s+Weight|Net\s+Weight|N\.W\.)(?:\s*\([^\)]*\))?[:\s]+([0-9,]+\.?\d*)\s*(?:KGS?|KG)?",
+        total_net_weight_kg = parsed.get("total_net_weight_kg") or _find_flexible_float([
+            r"(?:الوزن\s*الصافي)(?:\s*\([^\)]*\))?(?:\s*kgs?|\s*kg)?[:\s]+([0-9.,]+)",
+            r"(?:Total\s+Net\s+Weight|Net\s+Weight|N\.W\.)(?:\s*\([^\)]*\))?[:\s]+([0-9.,]+)\s*(?:KGS?|KG)?",
         ], text)
 
         result: Dict[str, Any] = {
@@ -152,6 +173,9 @@ class CommercialInvoiceExtractor(BaseExtractor):
             "currency": currency,
             "invoice_value": parsed.get("total_amount", invoice_value),
             "subtotal": parsed.get("subtotal"),
+            **{key: parsed[key] for key in (
+                "advance_deducted_amount", "amount_is_net_after_advance", "origin_tax_amount"
+            ) if key in parsed},
             "freight_amount": freight_amount,
             "insurance_amount": insurance_amount,
             "total_gross_weight_kg": total_gross_weight_kg,
@@ -258,37 +282,6 @@ class CommercialInvoiceExtractor(BaseExtractor):
                     "gross_weight_kg": gw,
                     "net_weight_kg": nw,
                 })
-            return items
-
-        lines = text.split("\n")
-        # Look for table rows formatted as: Description/Code ... Qty ... [UOM] ... Price ... Total
-        pattern = re.compile(
-            r"^\s*([A-Za-z0-9\-_./\s]{4,40})\s+([0-9.,]+)\s+(?:(PCS|UNITS|KG|SETS|M|ROLLS)\s+)?([0-9.,]+)\s+([0-9.,]+)",
-            re.IGNORECASE,
-        )
-        for line in lines:
-            line_str = line.strip()
-            m = pattern.search(line_str)
-            if m:
-                desc = m.group(1).strip()
-                if desc.lower() in ["total", "subtotal", "vat", "freight", "description", "item"]:
-                    continue
-                try:
-                    qty = _parse_num(m.group(2))
-                    uom = m.group(3).upper() if m.group(3) else None
-                    unit_price = _parse_num(m.group(4))
-                    tot_price = _parse_num(m.group(5))
-                    items.append({
-                        "item_code": None,
-                        "description": desc,
-                        "hs_code": None,
-                        "quantity": qty,
-                        "unit_of_measure": uom,
-                        "unit_price": unit_price,
-                        "total_price": tot_price,
-                        "gross_weight_kg": None,
-                        "net_weight_kg": None,
-                    })
-                except Exception:
-                    continue
+        # Generic lines have already passed through the shared parser. Re-parsing rejected
+        # rows here used to turn invoice dates, bank references and charges into products.
         return items
