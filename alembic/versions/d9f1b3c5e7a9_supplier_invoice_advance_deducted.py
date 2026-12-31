@@ -1,7 +1,7 @@
 """CUSTOMS-ADVANCE: Add supplier_invoices.advance_deducted_fx and allow ADVANCE_DEDUCTION charge_type.
 
 Revision ID: d9f1b3c5e7a9
-Revises: e4a6c8d0f2b4
+Revises: e0f2a4c6b8d1
 Create Date: 2026-12-31
 
 Owner Policy (DECISIONS.md 2026-12-31 §2):
@@ -22,7 +22,7 @@ import sqlalchemy as sa
 
 
 revision: str = "d9f1b3c5e7a9"
-down_revision: Union[str, Sequence[str], None] = "e4a6c8d0f2b4"
+down_revision: Union[str, Sequence[str], None] = "e0f2a4c6b8d1"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -681,18 +681,20 @@ class CargoInsuranceService:
             inv_fx = _rate_to_egp(inv_ccy, exchange_rate if inv_ccy == tgt_ccy else None)
             inv_egp = (inv_fc * inv_fx).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         elif imp_file.invoices_data and isinstance(imp_file.invoices_data, list):
+            from modules.financial_settlement.commercial_value import invoice_value
+
             seen_ccy: List[str] = []
             for item in imp_file.invoices_data:
                 if not isinstance(item, dict):
                     continue
-                amt = float(item.get("amount") or 0.0)
-                if amt <= 0:
+                amt_dec = invoice_value(item).goods
+                if amt_dec <= 0:
                     continue
                 item_ccy = normalize_currency(item.get("currency") or imp_file.estimated_cost_currency or "USD") or "USD"
                 seen_ccy.append(item_ccy)
                 item_fx = _rate_to_egp(item_ccy, exchange_rate if item_ccy == tgt_ccy else None)
-                inv_egp += Decimal(str(amt)) * item_fx
-                inv_fc += Decimal(str(amt))
+                inv_egp += amt_dec * item_fx
+                inv_fc += amt_dec
             if seen_ccy:
                 inv_ccy = seen_ccy[0]
                 if len(set(seen_ccy)) > 1:

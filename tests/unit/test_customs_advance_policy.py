@@ -561,7 +561,7 @@ def test_migration_d9f1b3c5e7a9_roundtrip_and_constraints(tmp_path: Path):
         # Build exact pre-d9f1b3c5e7a9 schema for supplier_invoices & supplier_invoice_charges
         with engine.begin() as conn:
             conn.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
-            conn.execute(text("INSERT INTO alembic_version (version_num) VALUES ('e4a6c8d0f2b4')"))
+            conn.execute(text("INSERT INTO alembic_version (version_num) VALUES ('e0f2a4c6b8d1')"))
             conn.execute(
                 text(
                     "CREATE TABLE suppliers ("
@@ -610,7 +610,7 @@ def test_migration_d9f1b3c5e7a9_roundtrip_and_constraints(tmp_path: Path):
         cfg = migration_runner.build_alembic_config()
         cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file.as_posix()}")
 
-        # Upgrade e4a6c8d0f2b4 -> d9f1b3c5e7a9
+        # Upgrade e0f2a4c6b8d1 -> d9f1b3c5e7a9
         with engine.connect() as conn:
             conn.execute(text("PRAGMA foreign_keys = ON"))
             cfg.attributes["connection"] = conn
@@ -659,7 +659,7 @@ def test_migration_d9f1b3c5e7a9_roundtrip_and_constraints(tmp_path: Path):
             conn.execute(text("PRAGMA foreign_keys = ON"))
             cfg.attributes["connection"] = conn
             with pytest.raises(RuntimeError, match="ADVANCE_DEDUCTION"):
-                command.downgrade(cfg, "e4a6c8d0f2b4")
+                command.downgrade(cfg, "e0f2a4c6b8d1")
             conn.rollback()
 
         # Delete ADVANCE_DEDUCTION row and verify clean downgrade -> upgrade
@@ -669,7 +669,7 @@ def test_migration_d9f1b3c5e7a9_roundtrip_and_constraints(tmp_path: Path):
         with engine.connect() as conn:
             cfg.attributes["connection"] = conn
             with pytest.raises(RuntimeError, match="advance_deducted_fx"):
-                command.downgrade(cfg, "e4a6c8d0f2b4")
+                command.downgrade(cfg, "e0f2a4c6b8d1")
             conn.rollback()
         with engine.begin() as conn:
             assert conn.scalar(text("SELECT advance_deducted_fx FROM supplier_invoices")) == 15000
@@ -678,7 +678,7 @@ def test_migration_d9f1b3c5e7a9_roundtrip_and_constraints(tmp_path: Path):
         with engine.connect() as conn:
             conn.execute(text("PRAGMA foreign_keys = ON"))
             cfg.attributes["connection"] = conn
-            command.downgrade(cfg, "e4a6c8d0f2b4")
+            command.downgrade(cfg, "e0f2a4c6b8d1")
             conn.commit()
 
         insp2 = inspect(engine)

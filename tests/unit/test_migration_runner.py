@@ -452,8 +452,12 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> a6c8e0f2b4d6 (M4-BATCH3B migrate 27 ops/form4-exemptions/cargox/quotes/multimodal/requirements/updates Float columns to Numeric(20,6)/(20,8))
     # -> b7d9f1a3c5e7 (M4-BATCH3C migrate 23 clearance/broker/consultation/banking/declaration/reconciliation Float columns to Numeric(20,6)/(20,8))
     # -> c8e0a2b4d6f8 (M4-BATCH3D migrate 23 import_files/esp/claims/exceptions/master_items/simulation/warehouse Float columns to Numeric(20,6)/(20,8))
-    assert HEAD_REVISION == "c8e0a2b4d6f8"
-    assert script.get_revision(HEAD_REVISION).down_revision == "b7d9f1a3c5e7"
+    # -> e0f2a4c6b8d1 (WHT-POLICY add nullable wht_subject + broker vat_included/vat_amount)
+    # -> d9f1b3c5e7a9 (CUSTOMS-ADVANCE add advance_deducted_fx and ADVANCE_DEDUCTION charge type)
+    assert HEAD_REVISION == "d9f1b3c5e7a9"
+    assert script.get_revision(HEAD_REVISION).down_revision == "e0f2a4c6b8d1"
+    assert script.get_revision("e0f2a4c6b8d1").down_revision == "c8e0a2b4d6f8"
+    assert script.get_revision("c8e0a2b4d6f8").down_revision == "b7d9f1a3c5e7"
     assert script.get_revision("b7d9f1a3c5e7").down_revision == "a6c8e0f2b4d6"
     assert script.get_revision("a6c8e0f2b4d6").down_revision == "f5b7d9e1a3c5"
     assert script.get_revision("f5b7d9e1a3c5").down_revision == "e4a6c8d0f2b4"
