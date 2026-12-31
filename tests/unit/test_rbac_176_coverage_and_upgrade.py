@@ -1063,27 +1063,44 @@ def test_authorized_crud_returns_exact_success_codes(client, rbac_db):
     )
     assert loc_create.status_code == 201, loc_create.text
     loc_id = loc_create.json()["location_id"]
+    loc_version = loc_create.json()["version"]
 
     assert (
         client.put(
             f"/api/v1/transport-locations/{loc_id}",
             headers=hdrs["LOGISTICS_OPERATOR"],
-            json={"location_name": "Blocked Edit"},
+            json={"location_name": "Blocked Edit", "version": loc_version},
         ).status_code
         == 403
     )
-    assert (
-        client.put(
-            f"/api/v1/transport-locations/{loc_id}",
-            headers=hdrs["OPERATIONS_MANAGER"],
-            json={"location_name": "Port Said Updated"},
-        ).status_code
-        == 200
+    loc_update = client.put(
+        f"/api/v1/transport-locations/{loc_id}",
+        headers=hdrs["OPERATIONS_MANAGER"],
+        json={"location_name": "Port Said Updated", "version": loc_version},
     )
-    assert client.delete(f"/api/v1/transport-locations/{loc_id}", headers=hdrs["OPERATIONS_MANAGER"]).status_code == 403
-    assert client.delete(f"/api/v1/transport-locations/{loc_id}", headers=hdrs["LOGISTICS_OPERATOR"]).status_code == 403
-    assert client.delete(f"/api/v1/transport-locations/{loc_id}", headers=hdrs["ADMIN"]).status_code == 200
-    assert client.post(f"/api/v1/transport-locations/{loc_id}/restore", headers=hdrs["ADMIN"]).status_code == 200
+    assert loc_update.status_code == 200
+    loc_version = loc_update.json()["version"]
+    assert client.delete(
+        f"/api/v1/transport-locations/{loc_id}",
+        params={"version": loc_version},
+        headers=hdrs["OPERATIONS_MANAGER"],
+    ).status_code == 403
+    assert client.delete(
+        f"/api/v1/transport-locations/{loc_id}",
+        params={"version": loc_version},
+        headers=hdrs["LOGISTICS_OPERATOR"],
+    ).status_code == 403
+    loc_delete = client.delete(
+        f"/api/v1/transport-locations/{loc_id}",
+        params={"version": loc_version},
+        headers=hdrs["ADMIN"],
+    )
+    assert loc_delete.status_code == 200
+    assert client.post(
+        f"/api/v1/transport-locations/{loc_id}/restore",
+        params={"version": loc_delete.json()["version"]},
+        headers=hdrs["ADMIN"],
+    ).status_code == 200
 
     # 2. Currencies: LO creates (201), FO edits (200), LO cannot edit/delete (403), ADMIN deletes/restores (200).
     cur_create = client.post(
@@ -1126,23 +1143,35 @@ def test_authorized_crud_returns_exact_success_codes(client, rbac_db):
     )
     assert mi_create.status_code == 201, mi_create.text
     item_id = mi_create.json()["item_id"]
+    item_version = mi_create.json()["version"]
 
     assert (
         client.put(
             f"/api/v1/master-items/{item_id}",
             headers=hdrs["LOGISTICS_OPERATOR"],
-            json={"description_en": "Blocked Valve"},
+            json={"description_en": "Blocked Valve", "version": item_version},
         ).status_code
         == 403
     )
-    assert (
-        client.put(
-            f"/api/v1/master-items/{item_id}",
-            headers=hdrs["FINANCE_OFFICER"],
-            json={"description_en": "Updated Valve"},
-        ).status_code
-        == 200
+    mi_update = client.put(
+        f"/api/v1/master-items/{item_id}",
+        headers=hdrs["FINANCE_OFFICER"],
+        json={"description_en": "Updated Valve", "version": item_version},
     )
-    assert client.delete(f"/api/v1/master-items/{item_id}", headers=hdrs["FINANCE_OFFICER"]).status_code == 403
-    assert client.delete(f"/api/v1/master-items/{item_id}", headers=hdrs["LOGISTICS_OPERATOR"]).status_code == 403
-    assert client.delete(f"/api/v1/master-items/{item_id}", headers=hdrs["ADMIN"]).status_code == 200
+    assert mi_update.status_code == 200
+    item_version = mi_update.json()["version"]
+    assert client.delete(
+        f"/api/v1/master-items/{item_id}",
+        params={"version": item_version},
+        headers=hdrs["FINANCE_OFFICER"],
+    ).status_code == 403
+    assert client.delete(
+        f"/api/v1/master-items/{item_id}",
+        params={"version": item_version},
+        headers=hdrs["LOGISTICS_OPERATOR"],
+    ).status_code == 403
+    assert client.delete(
+        f"/api/v1/master-items/{item_id}",
+        params={"version": item_version},
+        headers=hdrs["ADMIN"],
+    ).status_code == 200

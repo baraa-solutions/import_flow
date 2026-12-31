@@ -119,7 +119,7 @@ def test_deactivated_user_websocket_closes_immediately_with_1008(client, ws_db):
         assert ws.receive_json() == {"event": "pong"}
 
         # Admin deactivates the user -> open socket must be closed immediately with 1008
-        AuthService(ws_db).toggle_user_status(user.user_id, actor=admin)
+        AuthService(ws_db).toggle_user_status(user.user_id, actor=admin, expected_version=user.version)
 
         _assert_closed_with_1008(ws, expected_active_count=before, timeout_seconds=1.0)
 
@@ -182,7 +182,7 @@ def test_admin_password_reset_closes_open_websocket_immediately_with_1008(client
 
         AuthService(ws_db).update_user(
             user.user_id,
-            UserUpdate(password="ResetPass789"),
+            UserUpdate(password="ResetPass789", version=user.version),
             actor=admin,
         )
 
@@ -234,7 +234,7 @@ def test_revoking_one_user_does_not_disconnect_other_active_users(client, ws_db)
         assert ws_b.receive_json() == {"event": "auth_ok"}
         assert len(websocket_manager.active_connections) == before + 2
 
-        AuthService(ws_db).toggle_user_status(user_a.user_id, actor=admin)
+        AuthService(ws_db).toggle_user_status(user_a.user_id, actor=admin, expected_version=user_a.version)
 
         _assert_closed_with_1008(ws_a, expected_active_count=before + 1, timeout_seconds=1.0)
 
@@ -277,9 +277,9 @@ def test_update_user_role_change_disconnects_websocket(client, ws_db):
         assert len(websocket_manager.active_connections) == before + 1
 
         # Updating non-role profile field keeps socket open
-        AuthService(ws_db).update_user(
+        updated_user = AuthService(ws_db).update_user(
             user.user_id,
-            UserUpdate(full_name="Same Role Updated"),
+            UserUpdate(full_name="Same Role Updated", version=user.version),
             actor=admin,
         )
         ws.send_text("ping")
@@ -288,7 +288,7 @@ def test_update_user_role_change_disconnects_websocket(client, ws_db):
         # Changing role via update_user closes open WebSocket immediately with 1008
         AuthService(ws_db).update_user(
             user.user_id,
-            UserUpdate(role="GENERAL_MANAGER"),
+            UserUpdate(role="GENERAL_MANAGER", version=updated_user.version),
             actor=admin,
         )
         _assert_closed_with_1008(ws, expected_active_count=before, timeout_seconds=1.0)
@@ -331,6 +331,7 @@ def test_permission_revocation_without_role_change_disconnects_websocket_only(cl
         UserPermissionsUpdatePayload(
             role_id=role_op.role_id,
             permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+            version=user.version,
         ),
         actor=admin,
     )
@@ -343,9 +344,10 @@ def test_permission_revocation_without_role_change_disconnects_websocket_only(cl
         assert ws.receive_json() == {"event": "auth_ok"}
         assert len(websocket_manager.active_connections) == before + 1
 
+        ws_db.refresh(user)
         svc.update_user_permissions(
             user.user_id,
-            UserPermissionsUpdatePayload(role_id=role_op.role_id, permissions=[]),
+            UserPermissionsUpdatePayload(role_id=role_op.role_id, permissions=[], version=user.version),
             actor=admin,
         )
         _assert_closed_with_1008(ws, expected_active_count=before, timeout_seconds=1.0)
@@ -357,11 +359,13 @@ def test_permission_revocation_without_role_change_disconnects_websocket_only(cl
     _, refresh_2, _, _ = svc.rotate_refresh_token(refresh_1)
 
     # Case 2: Flipping an existing grant override to explicit deny (is_granted=False) disconnects WS only
+    ws_db.refresh(user)
     svc.update_user_permissions(
         user.user_id,
         UserPermissionsUpdatePayload(
             role_id=role_op.role_id,
             permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+            version=user.version,
         ),
         actor=admin,
     )
@@ -370,11 +374,13 @@ def test_permission_revocation_without_role_change_disconnects_websocket_only(cl
         assert ws2.receive_json() == {"event": "auth_ok"}
         assert len(websocket_manager.active_connections) == before + 1
 
+        ws_db.refresh(user)
         svc.update_user_permissions(
             user.user_id,
             UserPermissionsUpdatePayload(
                 role_id=role_op.role_id,
                 permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=False)],
+                version=user.version,
             ),
             actor=admin,
         )
@@ -428,6 +434,7 @@ def test_permission_grant_or_non_revoking_update_keeps_websocket_open(client, ws
         UserPermissionsUpdatePayload(
             role_id=role_op.role_id,
             permissions=[UserPermissionItem(permission_code="shipments.edit", is_granted=False)],
+            version=user.version,
         ),
         actor=admin,
     )
@@ -439,6 +446,7 @@ def test_permission_grant_or_non_revoking_update_keeps_websocket_open(client, ws
         assert len(websocket_manager.active_connections) == before + 1
 
         # Granting a new permission while keeping existing deny unchanged keeps socket open
+        ws_db.refresh(user)
         svc.update_user_permissions(
             user.user_id,
             UserPermissionsUpdatePayload(
@@ -447,6 +455,7 @@ def test_permission_grant_or_non_revoking_update_keeps_websocket_open(client, ws
                     UserPermissionItem(permission_code="shipments.edit", is_granted=False),
                     UserPermissionItem(permission_code="shipments.view", is_granted=True),
                 ],
+                version=user.version,
             ),
             actor=admin,
         )
@@ -455,11 +464,13 @@ def test_permission_grant_or_non_revoking_update_keeps_websocket_open(client, ws
         assert len(websocket_manager.active_connections) == before + 1
 
         # Removing a deny override (restoring access without revoking anything) keeps socket open
+        ws_db.refresh(user)
         svc.update_user_permissions(
             user.user_id,
             UserPermissionsUpdatePayload(
                 role_id=role_op.role_id,
                 permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+                version=user.version,
             ),
             actor=admin,
         )
@@ -514,6 +525,7 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
         UserPermissionsUpdatePayload(
             role_id=role_op.role_id,
             permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+            version=user_perm.version,
         ),
         actor=admin,
     )
@@ -545,7 +557,9 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
         _inject_before_register(
             user_deact.user_id,
             lambda s, a: (
-                AuthService(s).toggle_user_status(user_deact.user_id, actor=a),
+                AuthService(s).toggle_user_status(
+                    user_deact.user_id, actor=a, expected_version=s.get(User, user_deact.user_id).version
+                ),
                 len(websocket_manager.get_user_connections(user_deact.user_id)),
             )[1],
         ),
@@ -562,7 +576,11 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
         _inject_before_register(
             user_role.user_id,
             lambda s, a: (
-                AuthService(s).update_user(user_role.user_id, UserUpdate(role="GENERAL_MANAGER"), actor=a),
+                AuthService(s).update_user(
+                    user_role.user_id,
+                    UserUpdate(role="GENERAL_MANAGER", version=s.get(User, user_role.user_id).version),
+                    actor=a,
+                ),
                 len(websocket_manager.get_user_connections(user_role.user_id)),
             )[1],
         ),
@@ -581,7 +599,11 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
             lambda s, a: (
                 AuthService(s).update_user_permissions(
                     user_perm.user_id,
-                    UserPermissionsUpdatePayload(role_id=role_op.role_id, permissions=[]),
+                    UserPermissionsUpdatePayload(
+                        role_id=role_op.role_id,
+                        permissions=[],
+                        version=s.get(User, user_perm.user_id).version,
+                    ),
                     actor=a,
                 ),
                 len(websocket_manager.get_user_connections(user_perm.user_id)),
@@ -595,11 +617,13 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
 
     # Sub-case 4: Permission-only revocation racing right as authenticate_ws_token returns (before auth_ok)
     monkeypatch.setattr(websocket_manager, "register", orig_register)
+    ws_db.refresh(user_perm)
     AuthService(ws_db).update_user_permissions(
         user_perm.user_id,
         UserPermissionsUpdatePayload(
             role_id=role_op.role_id,
             permissions=[UserPermissionItem(permission_code="shipments.view", is_granted=True)],
+            version=user_perm.version,
         ),
         actor=admin,
     )
@@ -615,7 +639,11 @@ def test_revocation_between_ws_auth_and_register_closes_with_1008_and_unregister
                 db_admin = session.get(User, admin.user_id)
                 AuthService(session).update_user_permissions(
                     user_perm.user_id,
-                    UserPermissionsUpdatePayload(role_id=role_op.role_id, permissions=[]),
+                    UserPermissionsUpdatePayload(
+                        role_id=role_op.role_id,
+                        permissions=[],
+                        version=session.get(User, user_perm.user_id).version,
+                    ),
                     actor=db_admin,
                 )
             finally:

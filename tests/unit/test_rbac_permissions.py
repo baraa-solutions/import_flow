@@ -426,6 +426,7 @@ class TestRBACPermissionsBackend(unittest.TestCase):
                 {"permission_code": "freight_booking.confirm", "is_granted": True},
                 {"permission_code": "financial_approval.approve", "is_granted": False},
             ],
+            "version": op.version,
         }
         res_update = self.client.put(f"/api/v1/auth/users/{op.user_id}/permissions", json=payload, headers=admin_headers)
         self.assertEqual(res_update.status_code, status.HTTP_200_OK)

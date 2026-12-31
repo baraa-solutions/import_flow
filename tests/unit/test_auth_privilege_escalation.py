@@ -142,16 +142,18 @@ def test_non_admin_cannot_register_admin_by_role_id(db, delegate):
 def test_non_admin_cannot_promote_to_admin_via_update_user(db, delegate, finance):
     service = AuthService(db)
     with pytest.raises(HTTPException) as exc:
-        service.update_user(finance.user_id, UserUpdate(role=" admin "), actor=delegate)
+        service.update_user(finance.user_id, UserUpdate(role=" admin ", version=finance.version), actor=delegate)
     _assert_403(exc, MSG_ADMIN_ROLE_GRANT_FORBIDDEN)
 
     with pytest.raises(HTTPException) as exc:
-        service.update_user(finance.user_id, UserUpdate(role_id=_role(db, "ADMIN").role_id), actor=delegate)
+        service.update_user(
+            finance.user_id, UserUpdate(role_id=_role(db, "ADMIN").role_id, version=finance.version), actor=delegate
+        )
     _assert_403(exc, MSG_ADMIN_ROLE_GRANT_FORBIDDEN)
 
 
 def test_non_admin_cannot_promote_to_admin_via_permissions_endpoint(db, delegate, finance):
-    payload = UserPermissionsUpdatePayload(role_id=_role(db, "ADMIN").role_id, permissions=[])
+    payload = UserPermissionsUpdatePayload(role_id=_role(db, "ADMIN").role_id, permissions=[], version=finance.version)
     with pytest.raises(HTTPException) as exc:
         AuthService(db).update_user_permissions(finance.user_id, payload, actor=delegate)
     _assert_403(exc, MSG_ADMIN_ROLE_GRANT_FORBIDDEN)
@@ -192,7 +194,10 @@ def test_non_admin_cannot_change_admin_permissions(db, delegate, admin):
 # ─── Granting permissions ────────────────────────────────────────────────────
 
 def test_non_admin_cannot_grant_users_manage(db, delegate, finance):
-    payload = UserPermissionsUpdatePayload(permissions=[{"permission_code": "users.manage", "is_granted": True}])
+    payload = UserPermissionsUpdatePayload(
+        permissions=[{"permission_code": "users.manage", "is_granted": True}],
+        version=finance.version,
+    )
     with pytest.raises(HTTPException) as exc:
         AuthService(db).update_user_permissions(finance.user_id, payload, actor=delegate)
     _assert_403(exc, MSG_PERMISSION_GRANT_FORBIDDEN)
@@ -205,7 +210,10 @@ def test_non_admin_cannot_grant_permission_they_do_not_hold(db, delegate, financ
         p.permission_code for p in db.query(Permission).all() if p.permission_code not in held
     )
     assert not_held, "seed catalog should contain permissions outside GENERAL_MANAGER"
-    payload = UserPermissionsUpdatePayload(permissions=[{"permission_code": not_held[0], "is_granted": True}])
+    payload = UserPermissionsUpdatePayload(
+        permissions=[{"permission_code": not_held[0], "is_granted": True}],
+        version=finance.version,
+    )
     with pytest.raises(HTTPException) as exc:
         AuthService(db).update_user_permissions(finance.user_id, payload, actor=delegate)
     _assert_403(exc, MSG_PERMISSION_GRANT_FORBIDDEN)
@@ -217,10 +225,13 @@ def test_non_admin_can_grant_held_permission_and_revoke(db, delegate, finance):
     grantable = sorted(held - operator_has - {"users.manage"})
     assert grantable
     revocable = sorted(operator_has)[0]
-    payload = UserPermissionsUpdatePayload(permissions=[
-        {"permission_code": grantable[0], "is_granted": True},
-        {"permission_code": revocable, "is_granted": False},
-    ])
+    payload = UserPermissionsUpdatePayload(
+        permissions=[
+            {"permission_code": grantable[0], "is_granted": True},
+            {"permission_code": revocable, "is_granted": False},
+        ],
+        version=finance.version,
+    )
     result = AuthService(db).update_user_permissions(finance.user_id, payload, actor=delegate)
     assert grantable[0] in result["effective_permissions"]
     assert revocable not in result["effective_permissions"]
@@ -232,7 +243,9 @@ def test_non_admin_cannot_assign_role_with_permissions_they_lack(db):
     auditor = _make_user(db, "auditor_target", "AUDITOR_VIEWER")
     with pytest.raises(HTTPException) as exc:
         AuthService(db).update_user(
-            auditor.user_id, UserUpdate(role_id=_role(db, "GENERAL_MANAGER").role_id), actor=narrow_delegate
+            auditor.user_id,
+            UserUpdate(role_id=_role(db, "GENERAL_MANAGER").role_id, version=auditor.version),
+            actor=narrow_delegate,
         )
     _assert_403(exc, MSG_PERMISSION_GRANT_FORBIDDEN)
 
@@ -240,7 +253,11 @@ def test_non_admin_cannot_assign_role_with_permissions_they_lack(db):
 def test_non_admin_cannot_self_promote_to_wider_role(db):
     narrow_delegate = _make_user(db, "self_promoter", "AUDITOR_VIEWER", extra_grants=("users.manage",))
     with pytest.raises(HTTPException) as exc:
-        AuthService(db).update_user(narrow_delegate.user_id, UserUpdate(role="MANAGER"), actor=narrow_delegate)
+        AuthService(db).update_user(
+            narrow_delegate.user_id,
+            UserUpdate(role="MANAGER", version=narrow_delegate.version),
+            actor=narrow_delegate,
+        )
     _assert_403(exc, MSG_PERMISSION_GRANT_FORBIDDEN)
     db.refresh(narrow_delegate)
     assert narrow_delegate.role == "AUDITOR_VIEWER"
@@ -259,11 +276,13 @@ def test_non_admin_can_register_and_edit_regular_user(db, delegate, finance):
     assert created.role == "FINANCE_OFFICER"
 
     updated = service.update_user(
-        finance.user_id, UserUpdate(full_name="Renamed Fin", password="NewPassword123"), actor=delegate
+        finance.user_id,
+        UserUpdate(full_name="Renamed Fin", password="NewPassword123", version=finance.version),
+        actor=delegate,
     )
     assert updated.full_name == "Renamed Fin"
 
-    toggled = service.toggle_user_status(finance.user_id, actor=delegate)
+    toggled = service.toggle_user_status(finance.user_id, actor=delegate, expected_version=updated.version)
     assert toggled.is_active is False
 
 
@@ -274,18 +293,25 @@ def test_admin_can_create_and_manage_admins(db, admin, operator):
     new_admin = service.register_user(_new_user_payload("second_admin", role="ADMIN"), actor=admin)
     assert new_admin.role == "ADMIN"
 
-    renamed = service.update_user(new_admin.user_id, UserUpdate(full_name="Second Admin"), actor=admin)
+    renamed = service.update_user(
+        new_admin.user_id, UserUpdate(full_name="Second Admin", version=new_admin.version), actor=admin
+    )
     assert renamed.full_name == "Second Admin"
 
-    toggled = service.toggle_user_status(new_admin.user_id, actor=admin)
+    toggled = service.toggle_user_status(new_admin.user_id, actor=admin, expected_version=renamed.version)
     assert toggled.is_active is False
 
-    promoted = service.update_user(operator.user_id, UserUpdate(role_id=_role(db, "ADMIN").role_id), actor=admin)
+    promoted = service.update_user(
+        operator.user_id, UserUpdate(role_id=_role(db, "ADMIN").role_id, version=operator.version), actor=admin
+    )
     assert promoted.role == "ADMIN"
 
 
 def test_admin_can_grant_users_manage(db, admin, operator):
-    payload = UserPermissionsUpdatePayload(permissions=[{"permission_code": "users.manage", "is_granted": True}])
+    payload = UserPermissionsUpdatePayload(
+        permissions=[{"permission_code": "users.manage", "is_granted": True}],
+        version=operator.version,
+    )
     result = AuthService(db).update_user_permissions(operator.user_id, payload, actor=admin)
     assert "users.manage" in result["custom_grants"]
 
@@ -332,7 +358,7 @@ def test_http_non_admin_toggle_admin_is_403(client, delegate, admin):
 
 
 def test_http_non_admin_grant_users_manage_is_403(client, delegate, finance):
-    body = {"permissions": [{"permission_code": "users.manage", "is_granted": True}]}
+    body = {"permissions": [{"permission_code": "users.manage", "is_granted": True}], "version": finance.version}
     response = client.put(f"/api/v1/auth/users/{finance.user_id}/permissions", json=body, headers=_bearer(delegate))
     assert response.status_code == 403
     assert response.json()["detail"] == MSG_PERMISSION_GRANT_FORBIDDEN
@@ -434,7 +460,10 @@ def test_non_admin_cannot_wipe_own_deny(db, delegate, admin):
     _deny(db, delegate, denied, admin)
     assert denied not in get_user_effective_permissions(db, delegate.user_id)
     # Keep users.manage explicitly; drop the deny by omitting it.
-    payload = UserPermissionsUpdatePayload(permissions=[{"permission_code": "users.manage", "is_granted": True}])
+    payload = UserPermissionsUpdatePayload(
+        permissions=[{"permission_code": "users.manage", "is_granted": True}],
+        version=delegate.version,
+    )
     with pytest.raises(HTTPException) as exc:
         AuthService(db).update_user_permissions(delegate.user_id, payload, actor=delegate)
     _assert_403(exc, MSG_PERMISSION_GRANT_FORBIDDEN)
@@ -447,7 +476,7 @@ def test_non_admin_empty_payload_on_self_is_403(db, delegate, admin):
     _deny(db, delegate, denied, admin)
     with pytest.raises(HTTPException) as exc:
         AuthService(db).update_user_permissions(
-            delegate.user_id, UserPermissionsUpdatePayload(permissions=[]), actor=delegate
+            delegate.user_id, UserPermissionsUpdatePayload(permissions=[], version=delegate.version), actor=delegate
         )
     _assert_403(exc, MSG_PERMISSION_GRANT_FORBIDDEN)
 
@@ -466,7 +495,7 @@ def test_non_admin_cannot_wipe_deny_on_other_user_for_code_they_lack(db, delegat
     # With the denies in place the operator is no longer wider than the delegate: only the diff rule applies.
     with pytest.raises(HTTPException) as exc:
         AuthService(db).update_user_permissions(
-            operator.user_id, UserPermissionsUpdatePayload(permissions=[]), actor=delegate
+            operator.user_id, UserPermissionsUpdatePayload(permissions=[], version=operator.version), actor=delegate
         )
     _assert_403(exc, MSG_PERMISSION_GRANT_FORBIDDEN)
     invalidate_permission_cache()
@@ -476,7 +505,9 @@ def test_non_admin_cannot_wipe_deny_on_other_user_for_code_they_lack(db, delegat
 def test_http_non_admin_wipe_deny_is_403(client, db, delegate, operator, admin):
     _deny_codes_delegate_lacks(db, delegate, operator, admin)
     response = client.put(
-        f"/api/v1/auth/users/{operator.user_id}/permissions", json={"permissions": []}, headers=_bearer(delegate)
+        f"/api/v1/auth/users/{operator.user_id}/permissions",
+        json={"permissions": [], "version": operator.version},
+        headers=_bearer(delegate),
     )
     assert response.status_code == 403
     assert response.json()["detail"] == MSG_PERMISSION_GRANT_FORBIDDEN
@@ -486,7 +517,7 @@ def test_non_admin_can_wipe_deny_for_code_they_hold(db, delegate, finance, admin
     held_by_finance = sorted(get_user_effective_permissions(db, finance.user_id))[0]
     _deny(db, finance, held_by_finance, admin)
     result = AuthService(db).update_user_permissions(
-        finance.user_id, UserPermissionsUpdatePayload(permissions=[]), actor=delegate
+        finance.user_id, UserPermissionsUpdatePayload(permissions=[], version=finance.version), actor=delegate
     )
     assert held_by_finance in result["effective_permissions"]
 
@@ -494,7 +525,7 @@ def test_non_admin_can_wipe_deny_for_code_they_hold(db, delegate, finance, admin
 def test_admin_can_wipe_any_deny(db, admin, operator):
     _deny(db, operator, "import_files.create", admin)
     result = AuthService(db).update_user_permissions(
-        operator.user_id, UserPermissionsUpdatePayload(permissions=[]), actor=admin
+        operator.user_id, UserPermissionsUpdatePayload(permissions=[], version=operator.version), actor=admin
     )
     assert "import_files.create" in result["effective_permissions"]
     assert result["custom_revocations"] == []
@@ -526,11 +557,11 @@ def test_non_admin_cannot_change_email_or_role_of_wider_user(db, field):
 def test_non_admin_cannot_reactivate_wider_user(db, admin):
     narrow_delegate = _make_user(db, "narrow_hr3", "FINANCE_OFFICER", extra_grants=("users.manage",))
     manager = _make_user(db, "disabled_gm", "GENERAL_MANAGER")
-    AuthService(db).toggle_user_status(manager.user_id, actor=admin)
+    AuthService(db).toggle_user_status(manager.user_id, actor=admin, expected_version=manager.version)
     db.refresh(manager)
     assert manager.is_active is False
     with pytest.raises(HTTPException) as exc:
-        AuthService(db).toggle_user_status(manager.user_id, actor=narrow_delegate)
+        AuthService(db).toggle_user_status(manager.user_id, actor=narrow_delegate, expected_version=manager.version)
     _assert_403(exc, MSG_WIDER_TARGET_FORBIDDEN)
     db.refresh(manager)
     assert manager.is_active is False
@@ -562,16 +593,28 @@ def test_non_admin_cannot_touch_legacy_manager_role_string(db):
 def test_non_admin_can_manage_equal_and_narrower_users(db, delegate, finance):
     peer_gm = _make_user(db, "peer_gm", "GENERAL_MANAGER")
     service = AuthService(db)
-    assert service.update_user(peer_gm.user_id, UserUpdate(password="Rotated123"), actor=delegate).user_id == peer_gm.user_id
-    assert service.toggle_user_status(peer_gm.user_id, actor=delegate).is_active is False
-    assert service.toggle_user_status(peer_gm.user_id, actor=delegate).is_active is True
-    assert service.update_user(finance.user_id, UserUpdate(email="fin2@test.com"), actor=delegate).email == "fin2@test.com"
+    updated_peer = service.update_user(
+        peer_gm.user_id, UserUpdate(password="Rotated123", version=peer_gm.version), actor=delegate
+    )
+    assert updated_peer.user_id == peer_gm.user_id
+    deact_peer = service.toggle_user_status(peer_gm.user_id, actor=delegate, expected_version=updated_peer.version)
+    assert deact_peer.is_active is False
+    react_peer = service.toggle_user_status(peer_gm.user_id, actor=delegate, expected_version=deact_peer.version)
+    assert react_peer.is_active is True
+    assert (
+        service.update_user(
+            finance.user_id, UserUpdate(email="fin2@test.com", version=finance.version), actor=delegate
+        ).email
+        == "fin2@test.com"
+    )
 
 
 def test_non_admin_rename_only_is_not_blocked_by_wider_rule(db):
     narrow_delegate = _make_user(db, "narrow_hr6", "FINANCE_OFFICER", extra_grants=("users.manage",))
     manager = _make_user(db, "the_gm3", "GENERAL_MANAGER")
-    updated = AuthService(db).update_user(manager.user_id, UserUpdate(full_name="Display Name"), actor=narrow_delegate)
+    updated = AuthService(db).update_user(
+        manager.user_id, UserUpdate(full_name="Display Name", version=manager.version), actor=narrow_delegate
+    )
     assert updated.full_name == "Display Name"
 
 
