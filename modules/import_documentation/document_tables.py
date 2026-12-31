@@ -187,9 +187,12 @@ def _header(line: str, number: int) -> _Table | None:
         separator = "wide" if len(_WIDE.findall(line.strip())) >= 2 else "words"
     labels = _SIMPLE_HEADER.findall(line) if separator == "words" else _cells(line, separator)
     columns = [_column(label) for label in labels]
-    if "itemcode" in {_key(label) for label in labels}:
+    label_keys = [_key(label) for label in labels]
+    if columns.count("item_code") > 1 and "itemno" in label_keys and any(
+        col == "item_code" and lk != "itemno" for col, lk in zip(columns, label_keys)
+    ):
         # A separate ordinal is not a second product identifier.
-        columns = ["line_number" if _key(label) == "itemno" else col for label, col in zip(labels, columns)]
+        columns = ["line_number" if lk == "itemno" else col for lk, col in zip(label_keys, columns)]
     # Prefer explicit total weight columns (T.N.W. / T.G.W.) over per-carton N.W. / G.W.
     if "total_net_weight_kg_col" in columns:
         columns = [

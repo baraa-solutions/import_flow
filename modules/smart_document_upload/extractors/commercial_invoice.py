@@ -43,7 +43,7 @@ class CommercialInvoiceExtractor(BaseExtractor):
 
         # 2. Extract or supplement fields with robust regex fallbacks
         invoice_number = parsed.get("invoice_number") or self.find_first([
-            r"(?:رقم\s*الفاتورة|رقم\s*فاتورة)[: \t]*([A-Za-z0-9/\-]+(?:[ \t](?!(?:Date|Page|ACID|Currency|Terms|PO)\b)[A-Za-z0-9/\-]+)?)",
+            r"(?:رقم\s*الفاتورة|رقم\s*فاتورة)[: \t]*([A-Za-z0-9/\-]+(?:[ \t](?!(?:Date|Page|ACID|Currency|Terms|PO|Ref|Tax|VAT|Customer|Buyer|Seller|Shipper|Exporter|Importer|Tel|Fax|Order|Due|Status|Proforma|Draft|Final|Amount|Total)\b)[A-Za-z0-9/\-]+\b(?![ \t]*:))?)",
             r"(?:Invoice\s+No\.?|Invoice\s+#|INV\s*#|INV\s+NO)[: \t]*([A-Z0-9/\-]{3,30})",
             r"(?:Commercial\s+Invoice)[: \t#]+(?=[A-Z0-9/-]*\d)([A-Z0-9/\-]{3,30})",
             r"Invoice\s*:\s*([A-Z0-9/\-]{3,30})",

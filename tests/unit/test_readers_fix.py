@@ -948,3 +948,79 @@ Net to pay: EUR 300.00
     assert not fields.get("amount_is_net_after_advance")
     assert fields["requires_review"] is True
     assert any(w["code"] == "INVOICE_PAYMENT_REVIEW" for w in fields["extraction_warnings"])
+
+
+# ─── Review polish: 4 MEDIUM fixes ──────────────────────────────────────────
+
+
+def test_pl_range_values_do_not_backtrack_to_truncated_numbers():
+    """GROSS WEIGHT: 10 - 20 kgs and CBM: 1.5 - 2.5 must not backtrack to 1.0 / 1."""
+    raw = """PACKING LIST
+GROSS WEIGHT: 10 - 20 kgs
+NET WEIGHT: 8 - 16 kgs
+TOTAL PACKAGES: 1 - 5
+CBM: 1.5 - 2.5
+"""
+    parsed = extract_packing_list_data(raw)
+    assert parsed.get("total_gross_weight_kg") is None
+    assert parsed.get("total_net_weight_kg") is None
+    assert parsed.get("total_packages") is None
+    assert parsed.get("total_cbm") is None
+
+    # Followed by explicit real totals: must skip ranges and capture real totals
+    raw_with_totals = raw + "TOTAL GROSS WEIGHT: 500 kgs\nTOTAL NET WEIGHT: 450 kgs\nTOTAL PACKAGES: 10\nTOTAL CBM: 12.5\n"
+    parsed2 = extract_packing_list_data(raw_with_totals)
+    assert parsed2["total_gross_weight_kg"] == pytest.approx(500.0)
+    assert parsed2["total_net_weight_kg"] == pytest.approx(450.0)
+    assert parsed2["total_packages"] == 10
+    assert parsed2["total_cbm"] == pytest.approx(12.5)
+
+
+def test_nontable_currency_detection_and_dollar_prefix_guard():
+    """Non-table invoices must detect currency symbols/conflicts, and A$/CA$/HK$/NZ$/SG$/R$ != USD."""
+    # Multiple currency symbols on non-table invoice must flag MULTIPLE_CURRENCIES
+    multi = "COMMERCIAL INVOICE\nInvoice No: NT-1\nSubtotal: $ 100.00\nTax: € 20.00\n"
+    parsed_multi = extract_commercial_invoice_data(multi)
+    assert parsed_multi.get("currency") is None
+    assert any(w.get("code") == "MULTIPLE_CURRENCIES" for w in parsed_multi.get("extraction_warnings", []))
+
+    # Non-USD dollar prefixes must not be misread as USD
+    for prefix in ("A$", "CA$", "HK$", "NZ$", "SG$", "R$"):
+        text = f"COMMERCIAL INVOICE\nInvoice No: NT-{prefix.strip('$')}\nGrand Total: {prefix} 100.00\n"
+        parsed = extract_commercial_invoice_data(text)
+        assert parsed.get("currency") is None, f"{prefix} should not resolve to USD"
+
+    # Plain $ still resolves to USD on non-table invoice
+    plain = "COMMERCIAL INVOICE\nInvoice No: NT-US\nGrand Total: $ 250.00\n"
+    assert extract_commercial_invoice_data(plain)["currency"] == "USD"
+
+
+def test_item_no_disambiguated_against_item_column():
+    """'Item No | Item | Description | Qty | Price | Amount' must not fail DUPLICATE_TABLE_COLUMN."""
+    text = """Item No | Item | Description | Qty | Price | Amount
+1 | WID-10 | Steel Bracket | 5 | 10.00 | 50.00
+2 | WID-20 | Brass Nut | 10 | 2.00 | 20.00
+"""
+    tables = read_document_tables(text)
+    assert not tables.warnings
+    assert len(tables.invoice) == 2
+    assert [r["line_number"] for r in tables.invoice] == ["1", "2"]
+    assert [r["item_code"] for r in tables.invoice] == ["WID-10", "WID-20"]
+
+    # Genuine duplicate Item No | Item No must still warn DUPLICATE_TABLE_COLUMN
+    dup = "Item No | Item No | Qty | Price\n1 | 2 | 5 | 10.00\n"
+    dup_tables = read_document_tables(dup)
+    assert any(w["code"] == "DUPLICATE_TABLE_COLUMN" for w in dup_tables.warnings)
+
+
+def test_invoice_number_stops_before_label_colon_and_expanded_stoplist():
+    """'Invoice No: 2026-01 Order: 999' and similar label-colon pairs must return '2026-01'."""
+    for label in ("Order", "Due", "Status", "Proforma", "Draft", "Final", "Amount", "Total", "CustomLabel"):
+        raw = f"COMMERCIAL INVOICE\nInvoice No: 2026-01 {label}: 999\n"
+        parsed = extract_commercial_invoice_data(raw)
+        assert parsed["invoice_number"] == "2026-01", f"failed for {label}"
+
+    # Arabic label in CommercialInvoiceExtractor fallback
+    ar = "رقم الفاتورة: INV-99 Order: 777\n"
+    res = extract_commercial_invoice_service(raw_text=ar)
+    assert res["extracted_fields"]["invoice_number"] == "INV-99"

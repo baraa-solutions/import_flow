@@ -87,6 +87,24 @@ def extract_packing_list_data(raw_text: str, *, tables: DocumentTables | None = 
     return _parse_commercial_document(raw_text, "packing", tables)
 
 
+def _apply_invoice_currency(raw_text: str, parsed: dict, tables: DocumentTables) -> None:
+    currency_map = {"$": "USD", "€": "EUR", "£": "GBP"}
+    found_currencies = set(re.findall(r"\b(?:USD|EUR|GBP|EGP|CNY|SAR|AED|CHF|JPY)\b", raw_text.upper()))
+    # Guard "$" against letter prefixes such as A$, CA$, HK$, NZ$, SG$, R$.
+    for sym_m in re.finditer(
+        r"(?:(?<![A-Za-z])\$|[€£])(?=\s*\d)|(?<=\d)[ \t]*(?:(?<![A-Za-z])\$|[€£])(?![A-Za-z])",
+        raw_text,
+    ):
+        sym = sym_m.group(0).strip()
+        if sym in currency_map:
+            found_currencies.add(currency_map[sym])
+    if len(found_currencies) == 1:
+        parsed["currency"] = next(iter(found_currencies))
+    elif len(found_currencies) > 1:
+        parsed.pop("currency", None)
+        tables.warn("MULTIPLE_CURRENCIES", 0)
+
+
 def _parse_commercial_document(raw_text: str, kind: str, tables: DocumentTables | None = None) -> dict:
     parse = _invoice_fields if kind == "invoice" else _packing_fields
     tables = tables or read_document_tables(raw_text or "")
@@ -97,6 +115,9 @@ def _parse_commercial_document(raw_text: str, kind: str, tables: DocumentTables 
         records = numbered_invoice_blocks(raw_text) if kind == "invoice" else parcel_pairs(raw_text)
         if records:
             parsed["items"] = records
+        if kind == "invoice":
+            _apply_invoice_currency(raw_text, parsed, tables)
+            tables.apply_warnings(parsed)
         return parsed
     # Do not allow positional heuristics to re-interpret table rows or fill empty cells.
     parsed = parse(tables.outside)
@@ -106,17 +127,7 @@ def _parse_commercial_document(raw_text: str, kind: str, tables: DocumentTables 
         parsed["items"] = numbered_invoice_blocks(tables.outside) if kind == "invoice" else parcel_pairs(tables.outside)
     parsed.update({k: v for k, v in tables.totals.items() if (k == "total_amount") == (kind == "invoice")})
     if kind == "invoice":
-        currency_map = {"$": "USD", "€": "EUR", "£": "GBP"}
-        found_currencies = set(re.findall(r"\b(?:USD|EUR|GBP|EGP|CNY|SAR|AED|CHF|JPY)\b", raw_text.upper()))
-        for sym_m in re.finditer(r"([$€£])(?=\s*\d)|(?<=\d)\s*([$€£])", raw_text):
-            sym = sym_m.group(1) or sym_m.group(2)
-            if sym in currency_map:
-                found_currencies.add(currency_map[sym])
-        if len(found_currencies) == 1:
-            parsed["currency"] = next(iter(found_currencies))
-        elif len(found_currencies) > 1:
-            parsed.pop("currency", None)
-            tables.warn("MULTIPLE_CURRENCIES", 0)
+        _apply_invoice_currency(raw_text, parsed, tables)
     if kind not in tables.kinds and not parsed["items"]:
         tables.warn("TABLE_DOCUMENT_TYPE_MISMATCH", 0)
     tables.apply_warnings(parsed)
@@ -177,9 +188,13 @@ def _invoice_fields(raw_text: str) -> dict:
         parsed["exporter_registration_no"] = m_exp_reg.group(1).strip()
 
     # 4. Invoice Number / Order Number
+    inv_stop = (
+        r'(?:Date|Page|ACID|Currency|Terms|PO|Ref|Tax|VAT|Customer|Buyer|Seller|Shipper|'
+        r'Exporter|Importer|Tel|Fax|Order|Due|Status|Proforma|Draft|Final|Amount|Total)'
+    )
     m_inv = re.search(
         r'(?:INV\.?\s*NO\.?|INVOICE\s+NO\b\.?|INVOICE\s+NUMBER|COMMERCIAL\s+INVOICE\s+NO\b\.?|INV\s*#|BILL\s+NO\.?|رقم\s*الفاتورة|رقم\s*فاتورة)[: \t]*'
-        r'([A-Z0-9/_\-]+(?:[ \t](?!(?:Date|Page|ACID|Currency|Terms|PO|Ref|Tax|VAT|Customer|Buyer|Seller|Shipper|Exporter|Importer|Tel|Fax)\b)[A-Z0-9/_\-]+)?)',
+        rf'([A-Z0-9/_\-]+(?:[ \t](?!{inv_stop}\b)[A-Z0-9/_\-]+\b(?![ \t]*:))?)',
         raw_text,
         re.IGNORECASE,
     )
@@ -196,7 +211,7 @@ def _invoice_fields(raw_text: str) -> dict:
                     break
     if m_inv:
         inv_str = re.split(
-            r'[ \t]{2,}|\s+(?:Date|Page|ACID|Currency|Terms|PO|Ref|Tax|VAT|Customer|Buyer|Seller|Shipper|Exporter|Importer|Tel|Fax)\b',
+            rf'[ \t]{{2,}}|\s+{inv_stop}\b',
             m_inv.group(1),
             maxsplit=1,
             flags=re.IGNORECASE,
@@ -221,7 +236,7 @@ def _invoice_fields(raw_text: str) -> dict:
         parsed["purchase_order"] = m_po.group(1).strip().rstrip('.')
 
     # 7. Currency & Totals
-    m_curr_explicit = re.search(r'\b(?:USD|\$)\b|Amount\s*\(USD\)|Unit\s+price\s*[（(]USD[）)]|TOTAL\s+USD|دولار', raw_text, re.IGNORECASE)
+    m_curr_explicit = re.search(r'\bUSD\b|(?<![A-Za-z])\$(?=\s*\d)|Amount\s*\(USD\)|Unit\s+price\s*[（(]USD[）)]|TOTAL\s+USD|دولار', raw_text, re.IGNORECASE)
     m_curr_eur = re.search(r'\b(?:EUR|€)\b|Amount\s*\(EUR\)|Unit\s+price\s*[（(]EUR[）)]|TOTAL\s+EUR|يورو', raw_text, re.IGNORECASE)
     m_curr_egp = re.search(r'\b(?:EGP)\b|جنيه', raw_text, re.IGNORECASE)
 
@@ -849,20 +864,20 @@ def _packing_fields(raw_text: str) -> dict:
             parsed["total_gross_weight_kg"] = _pnum(m_tot_colli.group(2))
             parsed["total_packages"] = int(_pnum(m_tot_colli.group(3)))
         else:
-            m_gw = re.search(r'(?:GROSS\s+(?:CARGO\s+)?WEIGHT|TOTAL\s+GROSS(?:\s+WEIGHT)?|GROSS\s*(?:\(KGS?\))?|GROSS)[: \t]*([\d.,]+)(?![ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
+            m_gw = re.search(r'(?:GROSS\s+(?:CARGO\s+)?WEIGHT|TOTAL\s+GROSS(?:\s+WEIGHT)?|GROSS\s*(?:\(KGS?\))?|GROSS)[: \t]*(?<![\d.,])([\d.,]+)(?![\d.,]|[ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
             if m_gw:
                 parsed["total_gross_weight_kg"] = _pnum(m_gw.group(1))
-            m_nw = re.search(r'(?:NET\s+WEIGHT|TOTAL\s+NET(?:\s+WEIGHT)?|NET\s*(?:\(KGS?\))?|NET)[: \t]*([\d.,]+)(?![ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
+            m_nw = re.search(r'(?:NET\s+WEIGHT|TOTAL\s+NET(?:\s+WEIGHT)?|NET\s*(?:\(KGS?\))?|NET)[: \t]*(?<![\d.,])([\d.,]+)(?![\d.,]|[ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
             if m_nw:
                 parsed["total_net_weight_kg"] = _pnum(m_nw.group(1))
-            m_pk = re.search(r'(?:TOTAL\s+(?:PARCEL\s+QUANTITY|PACKAGES|ITEMS|PALLETS|BOXES|COLLI)|PACKAGES|TOTAL\s+COLLI)[: \t]*(\d+)(?![ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
+            m_pk = re.search(r'(?:TOTAL\s+(?:PARCEL\s+QUANTITY|PACKAGES|ITEMS|PALLETS|BOXES|COLLI)|PACKAGES|TOTAL\s+COLLI)[: \t]*(?<![\d.,])(\d+)(?![\d.,]|[ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
             if not m_pk:
                 m_pk = re.search(r'(?<![\d.,])\b(\d+)[ \t]+(?:COLLI|PACKAGES|BOXES|PALLETS)\b', raw_text, re.IGNORECASE)
             if m_pk:
                 parsed["total_packages"] = int(m_pk.group(1))
 
     if "total_cbm" not in parsed:
-        m_cbm = re.search(r'(?:PARCEL[\s-]+VOLUME|MEASUREMENT|TOTAL[ \t]+CBM|VOLUME|\bCBM\b)[: \t]*([\d.,]+)(?![ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
+        m_cbm = re.search(r'(?:PARCEL[\s-]+VOLUME|MEASUREMENT|TOTAL[ \t]+CBM|VOLUME|\bCBM\b)[: \t]*(?<![\d.,])([\d.,]+)(?![\d.,]|[ \t]*[-–][ \t]*\d)', raw_text, re.IGNORECASE)
         if m_cbm:
             parsed["total_cbm"] = _pnum(m_cbm.group(1))
     m_loading_vol = re.search(r'(?:LOADING[\s-]+VOLUME)[: \t]*([\d.,]+)', raw_text, re.IGNORECASE)
