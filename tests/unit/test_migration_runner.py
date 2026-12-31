@@ -262,9 +262,15 @@ def test_4_behind_db_is_backed_up_and_upgraded_without_schema_change(tmp_path):
     assert _revisions(db_file) == [HEAD_REVISION]
     schema_after = _schema_sql(db_file)
     pr6a_triggers = {"trg_audit_logs_no_update", "trg_audit_logs_no_delete"}
-    installed_triggers = {name for name, _sql in schema_after if name in pr6a_triggers}
-    assert installed_triggers == pr6a_triggers
-    assert [row for row in schema_after if row[0] not in pr6a_triggers] == schema_before
+    batch_a_objects = {
+        "uq_import_files_root_acid",
+        "trg_import_files_acid_unique_ins",
+        "trg_import_files_acid_unique_upd",
+    }
+    expected_migration_objects = pr6a_triggers | batch_a_objects
+    installed_objects = {name for name, _sql in schema_after if name in expected_migration_objects}
+    assert installed_objects == expected_migration_objects
+    assert [row for row in schema_after if row[0] not in expected_migration_objects] == schema_before
     expected_counts = dict(counts_before)
     expected_counts["audit_change_reasons"] = 7  # PR-6A b4c6d8e0f2a5 seeds 7 default change reasons idempotently
     assert _row_counts(db_file) == expected_counts
@@ -454,8 +460,10 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> c8e0a2b4d6f8 (M4-BATCH3D migrate 23 import_files/esp/claims/exceptions/master_items/simulation/warehouse Float columns to Numeric(20,6)/(20,8))
     # -> e0f2a4c6b8d1 (WHT-POLICY add nullable wht_subject + broker vat_included/vat_amount)
     # -> d9f1b3c5e7a9 (CUSTOMS-ADVANCE add advance_deducted_fx and ADVANCE_DEDUCTION charge type)
-    assert HEAD_REVISION == "d9f1b3c5e7a9"
-    assert script.get_revision(HEAD_REVISION).down_revision == "e0f2a4c6b8d1"
+    # -> a8c4e2f1b9d3 (Batch A: family-aware ACID DB guard & reopened_after_export)
+    assert HEAD_REVISION == "a8c4e2f1b9d3"
+    assert script.get_revision(HEAD_REVISION).down_revision == "d9f1b3c5e7a9"
+    assert script.get_revision("d9f1b3c5e7a9").down_revision == "e0f2a4c6b8d1"
     assert script.get_revision("e0f2a4c6b8d1").down_revision == "c8e0a2b4d6f8"
     assert script.get_revision("c8e0a2b4d6f8").down_revision == "b7d9f1a3c5e7"
     assert script.get_revision("b7d9f1a3c5e7").down_revision == "a6c8e0f2b4d6"

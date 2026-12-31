@@ -340,6 +340,24 @@ async def lifespan(app: FastAPI):
     import os
     run_startup_database_upgrade()
 
+    try:
+        from utils.db_safety import harden_database_file_permissions
+        harden_database_file_permissions(DB_PATH)
+    except Exception as _acl_exc:  # noqa: BLE001
+        _logging.getLogger("main").warning("Startup DB ACL hardening skipped: %s", _acl_exc)
+
+    try:
+        from database.database import SessionLocal
+        from modules.auth.security import token_revocation_manager
+
+        _rev_db = SessionLocal()
+        try:
+            token_revocation_manager.init_from_db(_rev_db)
+        finally:
+            _rev_db.close()
+    except Exception as _rev_exc:  # noqa: BLE001
+        _logging.getLogger("main").warning("Startup token revocation preload skipped: %s", _rev_exc)
+
     eta_stop_event = None
     eta_scheduler_task = None
     if getattr(_settings, "ENABLE_ETA_SCHEDULER", True) and not os.getenv("PYTEST_CURRENT_TEST"):

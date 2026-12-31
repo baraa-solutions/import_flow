@@ -117,6 +117,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilen
 Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: postinstall nowait skipifsilent
 ; Silent in-app update (plan C11): relaunch the app only when /RELAUNCH=1 is passed.
 Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: ShouldRelaunchAfterSilentInstall
+; #8: NTFS ACL hardening on sorour_logistics.db (+ -wal/-shm) runs non-fatally in [Code] CurStepChanged(ssPostInstall) via HardenDatabasePermissions.
 
 ; R3: no [UninstallDelete] section on purpose. Uninstall removes only files Setup installed;
 ; sorour_logistics.db (+ -wal/-shm), .env, backups\ and updates\ stay on disk.
@@ -1023,6 +1024,33 @@ begin
     'Backup copy: ' + MigrationBackupDir;
 end;
 
+procedure HardenDatabasePermissions;
+var
+  DbPath, UserName, SidePath, Args: String;
+  ResultCode: Integer;
+begin
+  DbPath := ExpandConstant('{app}\' + DbFileName);
+  if not FileExists(DbPath) then
+    Exit;
+  UserName := ExpandConstant('{username}');
+  Args := '/inheritance:r /grant:r "' + UserName + ':(F)" "*S-1-5-18:(F)" "*S-1-5-32-544:(F)"';
+  if Exec(ExpandConstant('{sys}\icacls.exe'), '"' + DbPath + '" ' + Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    if ResultCode <> 0 then
+      Log('Warning: icacls exited with code ' + IntToStr(ResultCode) + ' on ' + DbPath);
+  end
+  else
+    Log('Warning: failed to invoke icacls on ' + DbPath);
+
+  SidePath := DbPath + '-wal';
+  if FileExists(SidePath) then
+    Exec(ExpandConstant('{sys}\icacls.exe'), '"' + SidePath + '" ' + Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  SidePath := DbPath + '-shm';
+  if FileExists(SidePath) then
+    Exec(ExpandConstant('{sys}\icacls.exe'), '"' + SidePath + '" ' + Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
 #ifdef RehearsalAbortAfterPrepare
@@ -1032,6 +1060,8 @@ begin
     Abort;
   end;
 #endif
+  if CurStep = ssPostInstall then
+    HardenDatabasePermissions;
   // retire the old installation only once the new version is completely installed
   if (CurStep = ssPostInstall) and (MigratedFromDir <> '') then
     RetireOldInstallAfterInstall;

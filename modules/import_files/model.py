@@ -248,6 +248,7 @@ class ImportFile(Base):
     # Comprehensive Shipment Dossier Export (Stage 9: Landed Cost & File Closure - CLO-03)
     dossier_exported_at = Column(DateTime, nullable=True)
     dossier_exported_by = Column(String(100), nullable=True)
+    reopened_after_export = Column(Boolean, default=False, server_default=text("0"), nullable=False)
 
     estimated_cost = Column(Numeric(20, 6), nullable=False, default=Decimal("0")) # 24500.0
     estimated_cost_currency = Column(String(10), nullable=False, default="USD") # USD, EUR, EGP, etc.
