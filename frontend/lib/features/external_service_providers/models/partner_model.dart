@@ -42,6 +42,8 @@ class PartnerModel {
   final double creditLimit;
   final double rating;
   final String? notes;
+  final bool isForeign;
+  final bool whtSubject;
   final bool isActive;
 
   List<String> get categoriesList => partnerType
@@ -95,6 +97,8 @@ class PartnerModel {
     this.creditLimit = 0.0,
     this.rating = 5.0,
     this.notes,
+    this.isForeign = false,
+    this.whtSubject = false,
     this.isActive = true,
   });
 
@@ -153,6 +157,9 @@ class PartnerModel {
       creditLimit: (json['credit_limit'] as num?)?.toDouble() ?? 0.0,
       rating: (json['rating'] as num?)?.toDouble() ?? 5.0,
       notes: json['notes']?.toString(),
+      isForeign: parseBool(json['is_foreign'], defaultValue: true),
+      whtSubject: !parseBool(json['is_foreign'], defaultValue: true) &&
+          parseBool(json['wht_subject'], defaultValue: false),
       isActive: parseBool(json['is_active'], defaultValue: true),
     );
   }
@@ -201,6 +208,7 @@ class PartnerModel {
       'credit_limit': creditLimit,
       'rating': rating,
       'notes': notes,
+      'wht_subject': !isForeign && whtSubject,
       'is_active': isActive,
     };
   }

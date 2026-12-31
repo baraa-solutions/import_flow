@@ -13227,6 +13227,17 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get ccExpAmountLabel => 'مبلغ الفاتورة الأساسي (ج.م) *';
   @override String get ccExpAmountRequired => 'يرجى إدخال مبلغ الفاتورة';
   @override String get ccExpAmountPositive => 'أدخل مبلغاً أكبر من صفر';
+  @override String get whtSubjectQuestion => 'هل المورد خاضع لخصم من المنبع؟';
+  @override String get whtForeignLockedHint => 'مورد أجنبي — مقفل على غير خاضع';
+  @override String get whtExemptCategoryLockedHint => 'بند رسمي معفى — مقفل على غير خاضع';
+  @override String get whtBackendRateHint => 'سيتم احتساب الخصم من المنبع تلقائياً بالخادم وفق النسبة السارية';
+  @override String get whtVatRequiredError => 'أدخل قيمة ضريبة القيمة المضافة للفاتورة الشاملة للضريبة قبل تطبيق الخصم من المنبع';
+  @override String get whtProviderRequiredError => 'اختر مورداً مسجلاً قبل تطبيق الخصم من المنبع';
+  @override String whtBaseHint(String amount) => 'وعاء الخصم قبل الضريبة: $amount';
+  @override String get whtSubjectBadgeYes => 'خاضع لخصم من المنبع';
+  @override String get whtSubjectBadgeNo => 'غير خاضع لخصم من المنبع';
+  @override String get ccExpSelectProviderLabel => 'مقدم الخدمة المسجل';
+  @override String get ccExpSelectProviderHint => 'اختر من قائمة الشركاء ومقدمي الخدمات';
   @override String get ccExpWhtCheckbox => 'خصم ضريبة الأرباح التجارية والصناعية';
   @override String get ccExpNotesLabel => 'ملاحظات وتفاصيل إضافية عن الفاتورة';
   @override String get ccExpNotesHint => 'أي تفاصيل عن أتعاب الشحن والتفريغ أو رقم إيصال الميناء...';

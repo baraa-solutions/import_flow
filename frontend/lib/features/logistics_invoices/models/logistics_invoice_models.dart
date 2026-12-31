@@ -17,6 +17,7 @@ class LogisticsInvoiceModel {
   final double totalAmountEgp;
   final bool vatIncluded;
   final double vatAmount;
+  final bool? whtSubject;
   final bool whtDeducted;
   final double whtAmount;
   final double netPayableEgp;
@@ -51,6 +52,7 @@ class LogisticsInvoiceModel {
     required this.totalAmountEgp,
     required this.vatIncluded,
     required this.vatAmount,
+    this.whtSubject,
     required this.whtDeducted,
     required this.whtAmount,
     required this.netPayableEgp,
@@ -89,6 +91,7 @@ class LogisticsInvoiceModel {
       totalAmountEgp: (json['total_amount_egp'] as num?)?.toDouble() ?? 0.0,
       vatIncluded: json['vat_included'] as bool? ?? false,
       vatAmount: (json['vat_amount'] as num?)?.toDouble() ?? 0.0,
+      whtSubject: json['wht_subject'] as bool?,
       whtDeducted: json['wht_deducted'] as bool? ?? false,
       whtAmount: (json['wht_amount'] as num?)?.toDouble() ?? 0.0,
       netPayableEgp: (json['net_payable_egp'] as num?)?.toDouble() ?? 0.0,
@@ -133,6 +136,7 @@ class LogisticsInvoiceModel {
       'total_amount_egp': totalAmountEgp,
       'vat_included': vatIncluded,
       'vat_amount': vatAmount,
+      if (whtSubject != null) 'wht_subject': whtSubject,
       'wht_deducted': whtDeducted,
       'wht_amount': whtAmount,
       'net_payable_egp': netPayableEgp,

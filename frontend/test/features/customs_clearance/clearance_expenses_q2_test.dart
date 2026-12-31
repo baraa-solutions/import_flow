@@ -11,9 +11,30 @@ import 'package:frontend/features/customs_clearance/widgets/clearance_expenses_d
 import 'package:frontend/features/customs_clearance/widgets/expenses/clearance_add_invoice_form.dart';
 import 'package:frontend/features/customs_clearance/widgets/expenses/clearance_expenses_kpis.dart';
 import 'package:frontend/features/customs_clearance/widgets/expenses/clearance_invoice_card.dart';
+import 'package:frontend/features/external_service_providers/models/partner_model.dart';
+import 'package:frontend/features/external_service_providers/providers/partners_provider.dart';
 import 'package:frontend/features/import_files/models/import_file_model.dart';
 
 import '../../helpers/localized_app.dart';
+
+class _StaticPartnersNotifier extends AllPartnersNotifier {
+  _StaticPartnersNotifier(List<PartnerModel> partners) : super(dio: Dio()) {
+    state = AsyncValue.data(partners);
+  }
+
+  @override
+  Future<void> fetchPartners() async {}
+}
+
+PartnerModel _domesticBroker() => PartnerModel(
+      providerId: 12,
+      partnerCode: 'ESP-000012',
+      partnerName: 'Al-Safa Brokerage',
+      partnerType: 'Customs Broker',
+      country: 'Egypt',
+      isForeign: false,
+      whtSubject: true,
+    );
 
 class _RecordingClearanceNotifier extends CustomsClearanceNotifier {
   _RecordingClearanceNotifier() : super(Dio());
@@ -174,7 +195,10 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [customsClearanceProvider.overrideWith((_) => notifier)],
+          overrides: [
+            customsClearanceProvider.overrideWith((_) => notifier),
+            allPartnersProvider.overrideWith((_) => _StaticPartnersNotifier([_domesticBroker()])),
+          ],
           child: localizedApp(
             locale: AppLocales.english,
             home: Scaffold(body: ClearanceExpensesDialog(file: _sampleFile())),
@@ -186,7 +210,10 @@ void main() {
       await tester.tap(find.byKey(const Key('addClearanceInvoiceBtn')));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byKey(const Key('invoiceProviderNameField')), 'Al-Safa Brokerage');
+      await tester.tap(find.byKey(const Key('invoiceProviderPicker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Al-Safa Brokerage').last);
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('invoiceNumberField')), 'INV-Q2-INCL');
       await tester.enterText(find.byKey(const Key('invoiceAmountField')), '1000');
 
@@ -196,11 +223,15 @@ void main() {
       expect(find.byKey(const Key('invoiceVatAmountField')), findsOneWidget);
       await tester.enterText(find.byKey(const Key('invoiceVatAmountField')), '140');
 
-      // Check wht_deducted == true
+      // Domestic WHT-subject partner defaults whtSubject=true
       await tester.tap(find.byKey(const Key('invoiceWhtDeductedCheckbox')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('invoiceWhtAmountField')), '10');
       await tester.pumpAndSettle();
+
+      // Pre-VAT WHT base hint shows 860.00 (1000 - 140)
+      expect(find.byKey(const Key('invoiceWhtBaseHint')), findsOneWidget);
+      expect(find.textContaining('860.00'), findsOneWidget);
 
       // Live preview displays 990.00 (VAT NOT double-added)
       final preview = tester.widget<LtrText>(find.byKey(const Key('invoiceNetPayablePreview')));
@@ -212,6 +243,8 @@ void main() {
 
       expect(notifier.submittedPayloads, hasLength(1));
       final payload = notifier.submittedPayloads.single;
+      expect(payload['provider_id'], 12);
+      expect(payload['wht_subject'], isTrue);
       expect(payload['amount_egp'], 1000.0);
       expect(payload['vat_included'], isTrue);
       expect(payload['vat_amount'], 140.0);
@@ -233,7 +266,10 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [customsClearanceProvider.overrideWith((_) => notifier)],
+          overrides: [
+            customsClearanceProvider.overrideWith((_) => notifier),
+            allPartnersProvider.overrideWith((_) => _StaticPartnersNotifier([_domesticBroker()])),
+          ],
           child: localizedApp(
             locale: AppLocales.english,
             home: Scaffold(body: ClearanceExpensesDialog(file: _sampleFile())),
@@ -248,7 +284,10 @@ void main() {
       // VAT field must be visible and editable even when vat_included == false
       expect(find.byKey(const Key('invoiceVatAmountField')), findsOneWidget);
 
-      await tester.enterText(find.byKey(const Key('invoiceProviderNameField')), 'Al-Safa Brokerage');
+      await tester.tap(find.byKey(const Key('invoiceProviderPicker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Al-Safa Brokerage').last);
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('invoiceNumberField')), 'INV-Q2-EXCL');
       await tester.enterText(find.byKey(const Key('invoiceAmountField')), '1000');
       await tester.enterText(find.byKey(const Key('invoiceVatAmountField')), '140');
@@ -341,7 +380,10 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [customsClearanceProvider.overrideWith((_) => notifier)],
+          overrides: [
+            customsClearanceProvider.overrideWith((_) => notifier),
+            allPartnersProvider.overrideWith((_) => _StaticPartnersNotifier([_domesticBroker()])),
+          ],
           child: localizedApp(
             locale: AppLocales.arabic,
             home: Scaffold(body: ClearanceExpensesDialog(file: _sampleFile())),
@@ -353,7 +395,10 @@ void main() {
       await tester.tap(find.byKey(const Key('addClearanceInvoiceBtn')));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byKey(const Key('invoiceProviderNameField')), 'شركة الصفا');
+      await tester.tap(find.byKey(const Key('invoiceProviderPicker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Al-Safa Brokerage').last);
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('invoiceNumberField')), 'INV-AR-1');
       await tester.enterText(find.byKey(const Key('invoiceAmountField')), '1000');
 
@@ -399,14 +444,17 @@ void main() {
       );
     });
 
-    testWidgets('vat_included == true with empty VAT field submits vat_amount == 0.0 and net == 990.0',
+    testWidgets('vat_included == true with empty VAT blocks submit when whtSubject == true (no / 1.14)',
         (tester) async {
       await _setLargeSurface(tester);
       final notifier = _RecordingClearanceNotifier();
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [customsClearanceProvider.overrideWith((_) => notifier)],
+          overrides: [
+            customsClearanceProvider.overrideWith((_) => notifier),
+            allPartnersProvider.overrideWith((_) => _StaticPartnersNotifier([_domesticBroker()])),
+          ],
           child: localizedApp(
             locale: AppLocales.english,
             home: Scaffold(body: ClearanceExpensesDialog(file: _sampleFile())),
@@ -418,7 +466,10 @@ void main() {
       await tester.tap(find.byKey(const Key('addClearanceInvoiceBtn')));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byKey(const Key('invoiceProviderNameField')), 'Al-Safa Brokerage');
+      await tester.tap(find.byKey(const Key('invoiceProviderPicker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Al-Safa Brokerage').last);
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('invoiceNumberField')), 'INV-Q2-EMPTY-VAT');
       await tester.enterText(find.byKey(const Key('invoiceAmountField')), '1000');
       await tester.tap(find.byKey(const Key('invoiceVatIncludedCheckbox')));
@@ -432,11 +483,26 @@ void main() {
       await tester.tap(find.byKey(const Key('saveClearanceInvoiceBtn')));
       await tester.pumpAndSettle();
 
+      // Must block submit with explicit VAT required message instead of dividing by 1.14
+      expect(notifier.submittedPayloads, isEmpty);
+      expect(
+        find.text('Enter the explicit VAT amount for a VAT-inclusive invoice before applying withholding tax'),
+        findsOneWidget,
+      );
+
+      // When whtSubject == false, empty VAT is allowed and WHT is forced to 0
+      await tester.tap(find.byKey(const Key('invoiceWhtSubjectField')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('saveClearanceInvoiceBtn')));
+      await tester.pumpAndSettle();
+
       expect(notifier.submittedPayloads, hasLength(1));
       expect(notifier.submittedPayloads.single['vat_included'], isTrue);
       expect(notifier.submittedPayloads.single['vat_amount'], 0.0);
-      expect(notifier.submittedPayloads.single['wht_amount'], 10.0);
-      expect(notifier.submittedPayloads.single['net_payable_egp'], 990.0);
+      expect(notifier.submittedPayloads.single['wht_subject'], isFalse);
+      expect(notifier.submittedPayloads.single['wht_deducted'], isFalse);
+      expect(notifier.submittedPayloads.single['wht_amount'], 0.0);
+      expect(notifier.submittedPayloads.single['net_payable_egp'], 1000.0);
     });
 
     testWidgets('Submit preserves unrounded float net_payable_egp (no unwanted local rounding)',

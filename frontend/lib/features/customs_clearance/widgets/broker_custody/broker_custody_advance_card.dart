@@ -116,7 +116,12 @@ class BrokerCustodyAdvanceCard extends StatelessWidget {
                       const SizedBox(width: 12),
                       Text('الإجمالي: ${item.amount.toStringAsFixed(2)} ج.م', style: const TextStyle(fontSize: 12)),
                       const SizedBox(width: 12),
-                      Text('خصم 1%: ${item.taxWithheldAmount.toStringAsFixed(2)} ج.م', style: const TextStyle(fontSize: 12, color: AppTheme.crimson)),
+                      Text(
+                        item.taxWithholdingRate > 0
+                            ? 'خصم ${(item.taxWithholdingRate * 100).toStringAsFixed((item.taxWithholdingRate * 100) == (item.taxWithholdingRate * 100).roundToDouble() ? 0 : 2)}%: ${item.taxWithheldAmount.toStringAsFixed(2)} ج.م'
+                            : 'خصم من المنبع: ${item.taxWithheldAmount.toStringAsFixed(2)} ج.م',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.crimson),
+                      ),
                       const SizedBox(width: 12),
                       Text('الصافي: ${item.netSettledAmount.toStringAsFixed(2)} ج.م', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.emerald)),
                       const SizedBox(width: 12),

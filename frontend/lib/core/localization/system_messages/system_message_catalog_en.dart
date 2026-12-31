@@ -1984,6 +1984,18 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'WHT_RATE_NOT_CONFIGURED': {
     'note': 'No withholding tax rate ({tax_code}) is valid on {on_date} for clearance invoice {invoice_code}: configure the rate or enter the deducted amount on the invoice.',
   },
+  'WHT_FOREIGN_FORBIDDEN': {
+    'note': 'Withholding tax cannot be applied to a foreign vendor.',
+  },
+  'WHT_PROVIDER_REQUIRED': {
+    'note': 'Select a registered vendor before applying withholding tax.',
+  },
+  'WHT_VAT_INVALID': {
+    'note': 'Check the VAT amount, invoice amount, and withholding tax rate.',
+  },
+  'WHT_VAT_REQUIRED': {
+    'note': 'Enter the explicit VAT amount for a VAT-inclusive invoice before applying withholding tax.',
+  },
   'RECALC_NO_VARIANCE': {
     'note': 'No variance: all costs match the live sources.',
   },

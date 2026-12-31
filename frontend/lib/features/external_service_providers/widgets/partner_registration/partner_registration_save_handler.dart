@@ -1,3 +1,4 @@
+import 'package:frontend/core/widgets/wht_subject_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,6 +45,7 @@ class PartnerRegistrationSaveHandler {
     required String secondaryEmail,
     required String website,
     required String address,
+    bool whtSubject = false,
     required String country,
   }) async {
     final l10n = context.l10n;
@@ -127,6 +129,8 @@ class PartnerRegistrationSaveHandler {
       fax: fax.trim().isEmpty ? null : fax.trim(),
       website: website.trim().isEmpty ? null : website.trim(),
       address: address.trim().isEmpty ? null : address.trim(),
+      isForeign: isForeignDomicile(country),
+      whtSubject: !isForeignDomicile(country) && whtSubject,
       country: country.trim(),
       isActive: partnerToEdit?.isActive ?? true,
     );
@@ -256,6 +260,13 @@ class PartnerRegistrationSaveHandler {
             fieldName: l10n.diffPartnerAddress,
             oldValue: partnerToEdit.address,
             newValue: partner.address));
+      }
+      if (partnerToEdit.whtSubject != partner.whtSubject) {
+        changes.add(FieldChangeItem(
+          fieldName: l10n.whtSubjectQuestion,
+          oldValue: partnerToEdit.whtSubject ? l10n.reqBadgeYes : l10n.reqBadgeNo,
+          newValue: partner.whtSubject ? l10n.reqBadgeYes : l10n.reqBadgeNo,
+        ));
       }
       if (FieldChangeItem.isDifferent(
           partnerToEdit.country, partner.country)) {

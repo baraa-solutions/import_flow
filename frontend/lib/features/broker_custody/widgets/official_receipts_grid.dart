@@ -72,7 +72,7 @@ class OfficialReceiptsGrid extends StatelessWidget {
                   _GridHeaderCell('نوع الإيصال والجهة المصدرة'),
                   _GridHeaderCell('رقم الإيصال'),
                   _GridHeaderCell('المبلغ الإجمالي'),
-                  _GridHeaderCell('ضريبة الخصم 1%'),
+                  _GridHeaderCell('ضريبة الخصم'),
                   _GridHeaderCell('الصافي المسدد'),
                   _GridHeaderCell('حالة التدقيق'),
                 ],

@@ -58,6 +58,11 @@ class ApiErrorCode {
   static const recordLockExpired = 'RECORD_LOCK_EXPIRED';
   static const recordLockRequired = 'RECORD_LOCK_REQUIRED';
   static const versionRequired = 'VERSION_REQUIRED';
+  static const whtForeignForbidden = 'WHT_FOREIGN_FORBIDDEN';
+  static const whtProviderRequired = 'WHT_PROVIDER_REQUIRED';
+  static const whtVatInvalid = 'WHT_VAT_INVALID';
+  static const whtVatRequired = 'WHT_VAT_REQUIRED';
+  static const whtRateNotConfigured = 'WHT_RATE_NOT_CONFIGURED';
 }
 
 /// User-facing, localized text for a failed API call.

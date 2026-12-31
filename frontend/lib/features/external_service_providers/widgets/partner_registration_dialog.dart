@@ -1,3 +1,4 @@
+import 'package:frontend/core/widgets/wht_subject_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -131,6 +132,7 @@ class _PartnerRegistrationDialogState
       secondaryEmail: _ctrls.secondaryEmail.text,
       website: _ctrls.website.text,
       address: _ctrls.address.text,
+      whtSubject: _ctrls.whtSubject.value,
       country: _ctrls.country.text,
     );
 
@@ -291,6 +293,10 @@ class _PartnerRegistrationDialogState
                         ),
                         const SizedBox(height: 16),
 
+                        WhtProfileField(
+                          subject: _ctrls.whtSubject,
+                          country: _ctrls.country,
+                        ),
                         // Contact info: Email, Secondary Email, Phone, Mobile, Fax, Website
                         PartnerContactInfoFields(
                           emailCtrl: _ctrls.email,

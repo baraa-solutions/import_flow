@@ -6,6 +6,8 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/domain_enum_labels.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../external_service_providers/models/partner_model.dart';
+import '../../external_service_providers/providers/partners_provider.dart';
 import '../../import_files/models/import_file_model.dart';
 import '../models/clearance_expense_invoice_model.dart';
 import '../models/customs_clearance_model.dart';
@@ -65,6 +67,10 @@ class _ClearanceExpensesDialogState
   late TextEditingController _whtAmountController;
   late TextEditingController _notesController;
 
+  int? _providerId;
+  String? _selectedProviderName;
+  bool _isForeignProvider = false;
+  bool _whtSubject = false;
   String _expenseCategory = 'BROKER_FEES';
   DateTime _invoiceDate = DateTime.now();
   bool _vatIncluded = false;
@@ -82,7 +88,7 @@ class _ClearanceExpensesDialogState
   }
 
   void _initControllers() {
-    _providerNameController = TextEditingController();
+    _providerNameController = TextEditingController()..addListener(_onProviderNameEdited);
     _invoiceNumberController = TextEditingController();
     _amountEgpController = TextEditingController();
     _vatAmountController = TextEditingController(text: '0.00');
@@ -128,6 +134,20 @@ class _ClearanceExpensesDialogState
     }
   }
 
+  void _onProviderNameEdited() {
+    if (_providerId == null || _selectedProviderName == null) return;
+    if (_providerNameController.text.trim() != _selectedProviderName!.trim()) {
+      setState(() {
+        _providerId = null;
+        _selectedProviderName = null;
+        _isForeignProvider = false;
+        _whtSubject = false;
+        _whtDeducted = false;
+        _whtAmountController.text = '0.00';
+      });
+    }
+  }
+
   void _resetForm() {
     _formKey.currentState?.reset();
     _providerNameController.clear();
@@ -137,12 +157,37 @@ class _ClearanceExpensesDialogState
     _whtAmountController.text = '0.00';
     _notesController.clear();
     setState(() {
+      _providerId = null;
+      _selectedProviderName = null;
+      _isForeignProvider = false;
+      _whtSubject = false;
       _expenseCategory = 'BROKER_FEES';
       _invoiceDate = DateTime.now();
       _vatIncluded = false;
       _whtDeducted = false;
       _allocationRule = 'Equal';
       _showAddForm = false;
+    });
+  }
+
+  void _onProviderSelected(PartnerModel? partner) {
+    setState(() {
+      _providerId = partner?.providerId;
+      _selectedProviderName = partner?.partnerName;
+      if (partner != null) {
+        _providerNameController.text = partner.partnerName;
+        _isForeignProvider = partner.isForeign;
+        _whtSubject = partner.isForeign ? false : partner.whtSubject;
+        if (!_whtSubject) {
+          _whtDeducted = false;
+          _whtAmountController.text = '0.00';
+        }
+      } else {
+        _isForeignProvider = false;
+        _whtSubject = false;
+        _whtDeducted = false;
+        _whtAmountController.text = '0.00';
+      }
     });
   }
 
@@ -153,9 +198,29 @@ class _ClearanceExpensesDialogState
 
     final amountEgp = double.tryParse(_amountEgpController.text.trim()) ?? 0.0;
     final vatAmount = double.tryParse(_vatAmountController.text.trim()) ?? 0.0;
-    final whtAmount = _whtDeducted
+    final effectiveSubject = !_isForeignProvider && _whtSubject;
+    final effectiveWhtDeducted = effectiveSubject && _whtDeducted;
+    final whtAmount = effectiveWhtDeducted
         ? (double.tryParse(_whtAmountController.text.trim()) ?? 0.0)
         : 0.0;
+    if (effectiveSubject && _providerId == null) {
+      messenger.showSnackBar(
+        AppTheme.snackBar(context, l.whtProviderRequiredError, severity: AppSeverity.danger),
+      );
+      return;
+    }
+    if (_vatIncluded && amountEgp > 0 && vatAmount > amountEgp) {
+      messenger.showSnackBar(
+        AppTheme.snackBar(context, l.ccExpTaxAmountInvalid, severity: AppSeverity.danger),
+      );
+      return;
+    }
+    if (_vatIncluded && effectiveSubject && amountEgp > 0 && vatAmount <= 0) {
+      messenger.showSnackBar(
+        AppTheme.snackBar(context, l.whtVatRequiredError, severity: AppSeverity.danger),
+      );
+      return;
+    }
     final netPayable = ClearanceAddInvoiceForm.computeNetPayable(
       amountEgp: amountEgp,
       vatAmount: vatAmount,
@@ -167,6 +232,7 @@ class _ClearanceExpensesDialogState
       'import_file_id': widget.file.importFileId,
       if (widget.clearanceRecord?.customsClearanceId != null)
         'customs_clearance_id': widget.clearanceRecord!.customsClearanceId,
+      if (_providerId != null) 'provider_id': _providerId,
       'invoice_number': _invoiceNumberController.text.trim(),
       'invoice_date': CcFormat.date(_invoiceDate),
       'provider_name': _providerNameController.text.trim(),
@@ -177,7 +243,8 @@ class _ClearanceExpensesDialogState
       'amount_egp': amountEgp,
       'vat_included': _vatIncluded,
       'vat_amount': vatAmount,
-      'wht_deducted': _whtDeducted,
+      'wht_subject': effectiveSubject,
+      'wht_deducted': effectiveWhtDeducted,
       'wht_amount': whtAmount,
       'net_payable_egp': netPayable,
       'allocation_rule': _allocationRule,
@@ -354,6 +421,20 @@ class _ClearanceExpensesDialogState
                     vatAmountController: _vatAmountController,
                     whtAmountController: _whtAmountController,
                     notesController: _notesController,
+                    partners: ref.watch(allPartnersProvider).valueOrNull ?? const <PartnerModel>[],
+                    selectedProviderId: _providerId,
+                    onProviderChanged: _onProviderSelected,
+                    isForeignProvider: _isForeignProvider,
+                    whtSubject: _whtSubject,
+                    onWhtSubjectChanged: (subject) {
+                      setState(() {
+                        _whtSubject = _isForeignProvider ? false : subject;
+                        if (!_whtSubject) {
+                          _whtDeducted = false;
+                          _whtAmountController.text = '0.00';
+                        }
+                      });
+                    },
                     expenseCategory: _expenseCategory,
                     onExpenseCategoryChanged: (cat) => setState(() => _expenseCategory = cat),
                     expenseCategories: _expenseCategories,

@@ -1,3 +1,4 @@
+import 'package:frontend/core/widgets/wht_subject_field.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
@@ -12,6 +13,7 @@ class SupplierFormControllers {
   String selectedRegType;
   final TextEditingController expIdCtrl;
   final TextEditingController cargoxPlatformIdCtrl;
+  final ValueNotifier<bool> whtSubject;
   final TextEditingController countryCtrl;
   final TextEditingController countryCodeCtrl;
   final TextEditingController addressCtrl;
@@ -56,6 +58,7 @@ class SupplierFormControllers {
     required this.selectedRegType,
     required this.expIdCtrl,
     required this.cargoxPlatformIdCtrl,
+    required this.whtSubject,
     required this.countryCtrl,
     required this.countryCodeCtrl,
     required this.addressCtrl,
@@ -100,6 +103,7 @@ class SupplierFormControllers {
       selectedRegType: s?.registrationType ?? 'Factory Registration',
       expIdCtrl: TextEditingController(text: s?.foreignExporterId ?? ''),
       cargoxPlatformIdCtrl: TextEditingController(text: s?.cargoxPlatformId ?? ''),
+      whtSubject: ValueNotifier(s?.whtSubject ?? false),
       countryCtrl: TextEditingController(text: s?.foreignExporterCountry ?? ''),
       countryCodeCtrl: TextEditingController(text: s?.foreignExporterCountryCode ?? ''),
       addressCtrl: TextEditingController(text: s?.address ?? ''),
@@ -145,6 +149,7 @@ class SupplierFormControllers {
     nameCtrl.dispose();
     expIdCtrl.dispose();
     cargoxPlatformIdCtrl.dispose();
+    whtSubject.dispose();
     countryCtrl.dispose();
     countryCodeCtrl.dispose();
     addressCtrl.dispose();
@@ -191,6 +196,9 @@ class SupplierFormControllers {
       registrationType: selectedRegType,
       foreignExporterId: expIdCtrl.text.trim(),
       cargoxPlatformId: cargoxPlatformIdCtrl.text.trim().isEmpty ? null : cargoxPlatformIdCtrl.text.trim(),
+      isForeign: isForeignDomicile(countryCtrl.text, countryCodeCtrl.text),
+      whtSubject: !isForeignDomicile(countryCtrl.text, countryCodeCtrl.text) &&
+          whtSubject.value,
       foreignExporterCountry: countryCtrl.text.trim(),
       foreignExporterCountryCode: countryCodeCtrl.text.trim(),
       address: addressCtrl.text.trim(),

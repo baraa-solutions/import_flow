@@ -1,3 +1,4 @@
+import 'package:frontend/core/widgets/wht_subject_field.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
@@ -178,6 +179,11 @@ class SupplierGeneralInfoFields extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
+        WhtProfileField(
+          subject: controllers.whtSubject,
+          country: controllers.countryCtrl,
+          code: controllers.countryCodeCtrl,
+        ),
         CustomTextField(
           controller: controllers.addressCtrl,
           suffixIcon: controllers.buildCopySuffix(context, controllers.addressCtrl),

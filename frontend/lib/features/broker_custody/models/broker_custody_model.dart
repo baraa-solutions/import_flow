@@ -6,6 +6,9 @@ class BrokerSettlementReceiptModel {
   final String receiptDate;
   final String issuingEntity;
   final double amount;
+  final bool? whtSubject;
+  final bool vatIncluded;
+  final double vatAmount;
   final double taxWithholdingRate;
   final double taxWithheldAmount;
   final double netAmount;
@@ -22,6 +25,9 @@ class BrokerSettlementReceiptModel {
     required this.receiptDate,
     required this.issuingEntity,
     required this.amount,
+    this.whtSubject,
+    this.vatIncluded = false,
+    this.vatAmount = 0.0,
     required this.taxWithholdingRate,
     required this.taxWithheldAmount,
     required this.netAmount,
@@ -40,6 +46,9 @@ class BrokerSettlementReceiptModel {
       receiptDate: json['receipt_date'] as String? ?? '',
       issuingEntity: json['issuing_entity'] as String? ?? '',
       amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      whtSubject: json['wht_subject'] as bool?,
+      vatIncluded: json['vat_included'] as bool? ?? false,
+      vatAmount: (json['vat_amount'] as num?)?.toDouble() ?? 0.0,
       taxWithholdingRate: (json['tax_withholding_rate'] as num?)?.toDouble() ?? 0.0,
       taxWithheldAmount: (json['tax_withheld_amount'] as num?)?.toDouble() ?? 0.0,
       netAmount: (json['net_amount'] as num?)?.toDouble() ?? 0.0,

@@ -20,6 +20,13 @@ class SupplierFormSubmitHelper {
     String? errorMessage;
     if (isEditing && supplierToEdit.supplierId != null) {
       final List<FieldChangeItem> changes = [];
+      if (supplierToEdit.whtSubject != supplier.whtSubject) {
+        changes.add(FieldChangeItem(
+          fieldName: l10n.whtSubjectQuestion,
+          oldValue: supplierToEdit.whtSubject ? l10n.reqBadgeYes : l10n.reqBadgeNo,
+          newValue: supplier.whtSubject ? l10n.reqBadgeYes : l10n.reqBadgeNo,
+        ));
+      }
       if (FieldChangeItem.isDifferent(supplierToEdit.companyName, supplier.companyName)) {
         changes.add(FieldChangeItem(fieldName: l10n.diffSupplierCompanyName, oldValue: supplierToEdit.companyName, newValue: supplier.companyName));
       }
