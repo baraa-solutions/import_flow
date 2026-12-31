@@ -13,9 +13,11 @@ Covers:
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
+import threading
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -31,12 +33,15 @@ import modules.auth.permissions as auth_permissions
 from modules.auth.grace_cache import refresh_grace_cache
 from modules.auth.permissions import invalidate_permission_cache
 from modules.auth.rate_limiter import login_limiter
+from modules.auth.refresh_token_model import RefreshToken
 from modules.auth.router import router as auth_router
 from modules.auth.security import (
     create_access_token,
     hash_password,
+    hash_refresh_token,
     token_revocation_manager,
 )
+from modules.auth.service import AuthService
 from modules.common.system_parameters import (
     SESSION_IDLE_TIMEOUT_SECONDS,
     SystemParameter,
@@ -478,3 +483,230 @@ def test_8_legacy_jwt_without_sid_still_resolves(isolated_app):
     assert "sid" not in _decode_jwt(raw_token)
     resp = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw_token}"})
     assert resp.status_code == 200
+
+
+# ─── Round 2 Security & Concurrency Regression Tests ──────────────────────────
+
+
+def test_9_idle_expiry_via_me_revokes_refresh_and_blocks_sidless_mint(isolated_app, monkeypatch):
+    """HIGH #1 regression: /me after idle expiry must clear session, revoke refresh tokens,
+    invalidate grace cache, and block /refresh from ever minting a sid-less JWT."""
+    client, SessionFactory, user_id, _ = isolated_app
+    monkeypatch.setattr(settings, "SESSION_IDLE_TIMEOUT_SECONDS", 300)
+
+    sess_a = client.post(
+        "/api/v1/auth/login",
+        json={"username_or_email": "operator_s1", "password": "OpPass123!", "device_name": "Device A"},
+    ).json()
+    acc_a = sess_a["access_token"]
+    ref_a = sess_a["refresh_token"]
+
+    # Rotate once to also populate refresh_grace_cache
+    rot = client.post("/api/v1/auth/refresh", json={"refresh_token": ref_a})
+    assert rot.status_code == 200
+    acc_a2 = rot.json()["access_token"]
+    ref_a2 = rot.json()["refresh_token"]
+    assert refresh_grace_cache.count_entries(user_id=user_id) >= 1
+
+    # Age active_last_seen_at past idle timeout
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        u.active_last_seen_at = datetime.now(timezone.utc) - timedelta(seconds=310)
+        db.commit()
+    finally:
+        db.close()
+
+    # /me detects idle expiry -> 401 and calls expire_user_session atomically
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {acc_a2}"}).status_code == 401
+    assert refresh_grace_cache.count_entries(user_id=user_id) == 0
+
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        assert u.active_session_id is None
+        active_rts = (
+            db.query(RefreshToken)
+            .filter(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+            .count()
+        )
+        assert active_rts == 0
+    finally:
+        db.close()
+
+    # /refresh with ref_a2 MUST fail 401 (never mint a sid-less JWT)
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": ref_a2}).status_code == 401
+
+    # Also test defensive case: even if a bound refresh token somehow stayed unrevoked while
+    # active_session_id was cleared, /refresh MUST revoke it and return 401.
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        _, orphan_ref, _ = AuthService(db).issue_tokens(u, session_id="cleared-sid-999")
+    finally:
+        db.close()
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": orphan_ref}).status_code == 401
+    db = SessionFactory()
+    try:
+        row = db.query(RefreshToken).filter(RefreshToken.token_hash == hash_refresh_token(orphan_ref)).one()
+        assert row.revoked_at is not None
+    finally:
+        db.close()
+
+    # Device B can now log in cleanly
+    resp_b = client.post(
+        "/api/v1/auth/login",
+        json={"username_or_email": "operator_s1", "password": "OpPass123!", "device_name": "Device B"},
+    )
+    assert resp_b.status_code == 200, resp_b.text
+    assert _decode_jwt(resp_b.json()["access_token"]).get("sid")
+
+
+def test_10_direct_refresh_after_idle_expiry_returns_401_and_clears_session(isolated_app, monkeypatch):
+    """HIGH #2 regression: direct /refresh after idle expiry must NOT resurrect the session."""
+    client, SessionFactory, user_id, _ = isolated_app
+    monkeypatch.setattr(settings, "SESSION_IDLE_TIMEOUT_SECONDS", 300)
+
+    sess_a = client.post(
+        "/api/v1/auth/login",
+        json={"username_or_email": "operator_s1", "password": "OpPass123!", "device_name": "Device A"},
+    ).json()
+    ref_a = sess_a["refresh_token"]
+    acc_a = sess_a["access_token"]
+
+    # Rotate once to populate grace cache
+    rot = client.post("/api/v1/auth/refresh", json={"refresh_token": ref_a})
+    assert rot.status_code == 200
+    ref_a2 = rot.json()["refresh_token"]
+
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        u.active_last_seen_at = datetime.now(timezone.utc) - timedelta(seconds=310)
+        db.commit()
+    finally:
+        db.close()
+
+    # Even replaying ref_a (within grace window) or presenting ref_a2 MUST return 401
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": ref_a}).status_code == 401
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": ref_a2}).status_code == 401
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {acc_a}"}).status_code == 401
+
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        assert u.active_session_id is None
+        assert u.active_device_name is None
+    finally:
+        db.close()
+
+
+def test_11_stale_secondary_refresh_logout_does_not_wipe_device_b_session(isolated_app):
+    """MEDIUM #4 regression: revoking a stale/secondary refresh token family must NOT clear Device B's session."""
+    client, SessionFactory, user_id, _ = isolated_app
+
+    sess_b = client.post(
+        "/api/v1/auth/login",
+        json={"username_or_email": "operator_s1", "password": "OpPass123!", "device_name": "Device B"},
+    ).json()
+    sid_b = _decode_jwt(sess_b["access_token"])["sid"]
+
+    # Insert a secondary/stale refresh token bound to a different old session_id
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        _, stale_ref, _ = AuthService(db).issue_tokens(u, session_id="stale-device-a-sid")
+    finally:
+        db.close()
+
+    # Logging out the stale refresh token revokes ONLY its own family
+    resp = client.post("/api/v1/auth/logout", json={"refresh_token": stale_ref})
+    assert resp.status_code == 200, resp.text
+
+    # Device B's active session remains intact and usable
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        assert u.active_session_id == sid_b
+        assert u.active_device_name == "Device B"
+    finally:
+        db.close()
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {sess_b['access_token']}"}).status_code == 200
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": sess_b["refresh_token"]}).status_code == 200
+
+
+def test_12_logout_with_stale_access_and_valid_secondary_refresh_succeeds_safely(isolated_app):
+    """MEDIUM #3 regression: unexpired access token with stale/cleared sid + valid refresh token
+    falls back cleanly to revoking that refresh family without clearing another active device."""
+    client, SessionFactory, user_id, _ = isolated_app
+
+    sess_b = client.post(
+        "/api/v1/auth/login",
+        json={"username_or_email": "operator_s1", "password": "OpPass123!", "device_name": "Device B"},
+    ).json()
+    sid_b = _decode_jwt(sess_b["access_token"])["sid"]
+
+    # Stale unexpired access token from Device A + unrevoked secondary refresh token for Device A
+    stale_acc_a = create_access_token(
+        {"sub": str(user_id), "username": "operator_s1", "role": "LOGISTICS_OPERATOR", "tv": 0, "sid": "old-sid-a"}
+    )
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        _, ref_a, _ = AuthService(db).issue_tokens(u, session_id="old-sid-a")
+    finally:
+        db.close()
+
+    resp = client.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": f"Bearer {stale_acc_a}"},
+        json={"refresh_token": ref_a},
+    )
+    assert resp.status_code == 200, resp.text
+
+    # ref_a is revoked, while Device B stays logged in
+    db = SessionFactory()
+    try:
+        row_a = db.query(RefreshToken).filter(RefreshToken.token_hash == hash_refresh_token(ref_a)).one()
+        assert row_a.revoked_at is not None
+        u = db.get(User, user_id)
+        assert u.active_session_id == sid_b
+    finally:
+        db.close()
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {sess_b['access_token']}"}).status_code == 200
+
+
+def test_13_concurrent_two_thread_login_race_exactly_one_200_one_409(isolated_app):
+    """Concurrency regression: two simultaneous /login calls for the same user produce [200, 409]."""
+    client, SessionFactory, user_id, _ = isolated_app
+    barrier = threading.Barrier(2)
+
+    def _do_login(device_label: str):
+        barrier.wait(timeout=5.0)
+        return client.post(
+            "/api/v1/auth/login",
+            json={
+                "username_or_email": "operator_s1",
+                "password": "OpPass123!",
+                "device_name": device_label,
+            },
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(_do_login, "Race Device 1")
+        f2 = pool.submit(_do_login, "Race Device 2")
+        r1 = f1.result(timeout=10.0)
+        r2 = f2.result(timeout=10.0)
+
+    statuses = sorted([r1.status_code, r2.status_code])
+    assert statuses == [200, 409], f"Expected [200, 409], got {[ (r1.status_code, r1.text), (r2.status_code, r2.text) ]}"
+    conflict = r1 if r1.status_code == 409 else r2
+    winner = r1 if r1.status_code == 200 else r2
+    assert conflict.json()["detail"]["code"] == "AUTH_SESSION_ALREADY_ACTIVE"
+
+    winner_sid = _decode_jwt(winner.json()["access_token"])["sid"]
+    db = SessionFactory()
+    try:
+        assert db.get(User, user_id).active_session_id == winner_sid
+    finally:
+        db.close()

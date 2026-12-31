@@ -221,6 +221,54 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
+def is_session_currently_active(db: Session, user: User, now_utc: Optional[datetime] = None) -> bool:
+    """True if user holds an active_session_id whose last_seen/login timestamp is within idle timeout."""
+    if not user.active_session_id:
+        return False
+    last_seen = _as_utc(user.active_last_seen_at) or _as_utc(user.active_login_at)
+    if last_seen is None:
+        return False
+    now = now_utc or datetime.now(timezone.utc)
+    timeout_seconds = session_idle_timeout_seconds(db)
+    return (now - last_seen).total_seconds() < timeout_seconds
+
+
+def expire_user_session(
+    db: Session,
+    user: User,
+    *,
+    now_utc: Optional[datetime] = None,
+    commit: bool = True,
+) -> None:
+    """Atomically expire a user's active session: clear session fields, revoke all unrevoked
+    refresh tokens, invalidate grace cache, permission cache, and disconnect WebSockets."""
+    from modules.auth.refresh_token_model import RefreshToken
+    from modules.auth.grace_cache import refresh_grace_cache
+    from modules.notifications.websocket_manager import websocket_manager
+
+    ts = now_utc or datetime.now(timezone.utc)
+    user.active_session_id = None
+    user.active_device_name = None
+    user.active_login_at = None
+    user.active_last_seen_at = None
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == user.user_id,
+        RefreshToken.revoked_at.is_(None),
+    ).update({"revoked_at": ts})
+    if commit:
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+    refresh_grace_cache.invalidate_user(user.user_id)
+    invalidate_permission_cache(user.user_id)
+    try:
+        websocket_manager.disconnect_user_sockets(user.user_id)
+    except Exception:
+        pass
+
+
 def _dev_bypass_fallback_user(
     db: Session,
     x_user_role: Optional[str] = None,
@@ -335,15 +383,10 @@ def resolve_user(
             timeout_seconds = session_idle_timeout_seconds(db)
             if last_seen is not None and (now_utc - last_seen).total_seconds() >= timeout_seconds:
                 if not db.new and not db.dirty and not db.deleted:
-                    user.active_session_id = None
-                    user.active_device_name = None
-                    user.active_login_at = None
-                    user.active_last_seen_at = None
                     try:
-                        db.commit()
+                        expire_user_session(db, user, now_utc=now_utc, commit=True)
                     except Exception:
-                        db.rollback()
-                    invalidate_permission_cache(user.user_id)
+                        pass
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Token session expired due to inactivity."

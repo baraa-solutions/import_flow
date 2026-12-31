@@ -397,13 +397,16 @@ def test_logout_2_invalid_expired_revoked_or_rotated_refresh_returns_401_and_lea
 def test_logout_3_expired_or_absent_access_with_valid_refresh_revokes_only_that_family(isolated_auth_app):
     client, SessionFactory, user_a, user_b, _ = isolated_auth_app
 
-    # User A has an active login session (A1) plus a second refresh-token family (A2, e.g. pre-upgrade
-    # legacy family issued directly in DB — /login itself strictly enforces single active session -> 409).
+    # User A has an active login session (A1) plus a second pre-upgrade legacy refresh-token family
+    # (A2, session_id=None — /login itself strictly enforces single active session -> 409).
     sess_a1 = _login(client, "auth_user_a", "UserAPass123!")
     db = SessionFactory()
     try:
         db_user_a = db.get(User, user_a.user_id)
         _acc_a2, ref_a2, _exp_a2 = AuthService(db).issue_tokens(db_user_a)
+        rec_a2 = db.query(RefreshToken).filter(RefreshToken.token_hash == hash_refresh_token(ref_a2)).one()
+        rec_a2.session_id = None
+        db.commit()
         sess_a2 = {"refresh_token": ref_a2}
     finally:
         db.close()

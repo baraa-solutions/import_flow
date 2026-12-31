@@ -262,7 +262,7 @@ class TokenRevocationManager:
             except Exception:
                 logger.exception("Failed to initialize revoked tokens from database")
 
-    def revoke(self, token: str, user_id: Optional[int], expires_at: datetime, db):
+    def revoke(self, token: str, user_id: Optional[int], expires_at: datetime, db, *, commit: bool = True) -> str:
         t_hash = hash_token(token)
         try:
             from modules.auth.revoked_token_model import RevokedToken
@@ -275,14 +275,24 @@ class TokenRevocationManager:
                     expires_at=expires_at,
                 )
                 db.add(rev)
-                db.commit()
+                if commit:
+                    db.commit()
+                else:
+                    db.flush()
         except Exception:
-            db.rollback()
+            if commit:
+                db.rollback()
             logger.exception("Failed to persist revoked token to database")
             raise
 
+        if commit:
+            with self._lock:
+                self._revoked_hashes.add(t_hash)
+        return t_hash
+
+    def mark_revoked_in_memory(self, token_hash: str) -> None:
         with self._lock:
-            self._revoked_hashes.add(t_hash)
+            self._revoked_hashes.add(token_hash)
 
     def is_revoked(self, token: str, db=None) -> bool:
         if not self._initialized:
