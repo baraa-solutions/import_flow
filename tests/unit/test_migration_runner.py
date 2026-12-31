@@ -461,8 +461,10 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> e0f2a4c6b8d1 (WHT-POLICY add nullable wht_subject + broker vat_included/vat_amount)
     # -> d9f1b3c5e7a9 (CUSTOMS-ADVANCE add advance_deducted_fx and ADVANCE_DEDUCTION charge type)
     # -> a8c4e2f1b9d3 (Batch A: family-aware ACID DB guard & reopened_after_export)
-    assert HEAD_REVISION == "a8c4e2f1b9d3"
-    assert script.get_revision(HEAD_REVISION).down_revision == "d9f1b3c5e7a9"
+    # -> f2a4c6e8b0d1 (Batch B: single active session on users + refresh_tokens.session_id)
+    assert HEAD_REVISION == "f2a4c6e8b0d1"
+    assert script.get_revision(HEAD_REVISION).down_revision == "a8c4e2f1b9d3"
+    assert script.get_revision("a8c4e2f1b9d3").down_revision == "d9f1b3c5e7a9"
     assert script.get_revision("d9f1b3c5e7a9").down_revision == "e0f2a4c6b8d1"
     assert script.get_revision("e0f2a4c6b8d1").down_revision == "c8e0a2b4d6f8"
     assert script.get_revision("c8e0a2b4d6f8").down_revision == "b7d9f1a3c5e7"

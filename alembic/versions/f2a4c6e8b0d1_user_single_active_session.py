@@ -1,7 +1,7 @@
 """Single active session columns on users (Batch B / item #5 part a).
 
 Revision ID: f2a4c6e8b0d1
-Revises: d9f1b3c5e7a9
+Revises: a8c4e2f1b9d3
 Create Date: 2026-12-31
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 
 revision: str = "f2a4c6e8b0d1"
-down_revision: Union[str, Sequence[str], None] = "d9f1b3c5e7a9"
+down_revision: Union[str, Sequence[str], None] = "a8c4e2f1b9d3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
