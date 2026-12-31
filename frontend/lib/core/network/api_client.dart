@@ -170,6 +170,12 @@ String? resolveEditLockRegistryKey(RequestOptions options) {
     if (segments.length >= 3 && segments[1] == 'adjustments') {
       return 'customs_declaration_adjustments:${segments[2]}';
     }
+    if (segments.length >= 3 &&
+        (segments[1] == 'lock-declaration' ||
+            segments[1] == 'exemption-resolution') &&
+        RegExp(r'^\d+$').hasMatch(segments[2])) {
+      return 'customs_clearance_records:${segments[2]}';
+    }
     if (segments.length >= 2 && RegExp(r'^\d+$').hasMatch(segments[1])) {
       return 'customs_clearance_records:${segments[1]}';
     }

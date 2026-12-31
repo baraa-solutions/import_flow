@@ -753,6 +753,14 @@ void main() {
         'customs_declaration_adjustments:44',
       );
       expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/customs-clearance/lock-declaration/22')),
+        'customs_clearance_records:22',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/customs-clearance/exemption-resolution/22')),
+        'customs_clearance_records:22',
+      );
+      expect(
         resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/import-documentation/acid-sessions/55')),
         'acid_registration_sessions:55',
       );
