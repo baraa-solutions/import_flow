@@ -3,6 +3,7 @@ SQLAlchemy Model for Multimodal Freight Details (Air, LCL, Ro-Ro, Bulk)
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -11,6 +12,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Float,
+    Numeric,
     ForeignKey,
     Index,
     func,
@@ -46,12 +48,12 @@ class MultimodalFreightDetails(Base):
     awb_number = Column(String(100), nullable=True)
     airline_code = Column(String(20), nullable=True)
     flight_number = Column(String(50), nullable=True)
-    terminal_handling_charges = Column(Float, nullable=True, default=0.0, server_default=text("0.0"))
+    terminal_handling_charges = Column(Numeric(20, 6), nullable=True, default=Decimal("0"), server_default=text("0.0"))
 
     # LCL (Less than Container Load) Specifics
     lcl_cbm = Column(Float, nullable=True, default=0.0, server_default=text("0.0"))
-    lcl_rate_per_cbm = Column(Float, nullable=True, default=0.0, server_default=text("0.0"))
-    lcl_cfs_fee = Column(Float, nullable=True, default=0.0, server_default=text("0.0"))  # CFS handling fee
+    lcl_rate_per_cbm = Column(Numeric(20, 8), nullable=True, default=Decimal("0"), server_default=text("0.0"))
+    lcl_cfs_fee = Column(Numeric(20, 6), nullable=True, default=Decimal("0"), server_default=text("0.0"))  # CFS handling fee
 
     # Ro-Ro (Roll-on/Roll-off) Specifics
     roro_vehicle_type = Column(String(100), nullable=True)  # TRUCK, PASSENGER_CAR, HEAVY_MACHINERY

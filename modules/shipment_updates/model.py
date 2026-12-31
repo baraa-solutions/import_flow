@@ -3,7 +3,8 @@ SQLAlchemy Models for Operational & Daily Shipment Update Engine
 """
 
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, Float, ForeignKey, Index
+from decimal import Decimal
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, Numeric, ForeignKey, Index
 from database.database import Base
 
 
@@ -26,8 +27,8 @@ class ShipmentUpdateLog(Base):
     
     # Financial / Cost adjustment fields (optional for Type B)
     adjusted_cost_item = Column(String(100), nullable=True)
-    previous_cost = Column(Float, default=0.0)
-    new_cost = Column(Float, default=0.0)
+    previous_cost = Column(Numeric(20, 6), default=Decimal("0"))
+    new_cost = Column(Numeric(20, 6), default=Decimal("0"))
     
     # Future Alert / Priority fields (optional for Type C)
     alert_priority = Column(String(50), default="Normal", nullable=False)  # Normal, High, Critical

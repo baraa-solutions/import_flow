@@ -11,6 +11,7 @@ from collections import defaultdict, OrderedDict
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.decimal_money import to_decimal
 from .model import CargoXCustomsInvoiceTrack
 from .schemas import (
     DualExtractionRequest,
@@ -454,7 +455,7 @@ class CargoXDualExtractionEngine:
         track_code = f"CX-CUST-{file.import_file_code}-{existing_count + 1:03d}"
 
         # مجاميع من الفاتورة
-        total_amount = sum(r.payload.total_amount for r in dual_response.invoice_results)
+        total_amount = sum(to_decimal(r.payload.total_amount) for r in dual_response.invoice_results)
         total_gross = sum(r.payload.gross_weight for r in dual_response.invoice_results)
         total_net = sum(r.payload.net_weight for r in dual_response.invoice_results)
         source_invs = [r.invoice_number for r in dual_response.invoice_results if r.invoice_number]
@@ -499,7 +500,7 @@ class CargoXDualExtractionEngine:
             include_pallets=payload.include_pallets,
             pallets_data=pallets_snapshot,
             # Totals
-            customs_total_amount=round(total_amount, 2),
+            customs_total_amount=to_decimal(total_amount),
             customs_gross_weight=round(total_gross, 2),
             customs_net_weight=round(total_net, 2),
             customs_packages_count=sum(r.payload.total_packages for r in dual_response.packing_list_results),

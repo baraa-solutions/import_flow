@@ -4,6 +4,8 @@ Business Logic & Workflows for Operational & Daily Shipment Update Engine
 
 import logging
 from typing import List, Optional, Tuple
+from decimal import Decimal
+from modules.common.decimal_money import to_decimal
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
@@ -64,11 +66,11 @@ def create_update_log_service(db: Session, schema: ShipmentUpdateLogCreate, user
     file_code = import_file.import_file_code or import_file.custom_file_number
 
     old_stage = import_file.current_stage
-    server_prev_cost: Optional[float] = None
+    server_prev_cost: Optional[Decimal] = None
     # Cost Adjustment (Type B)
     if schema.update_category == "Phase Cost Adjustment":
-        server_prev_cost = float(import_file.estimated_cost or 0.0)
-        import_file.estimated_cost = schema.new_cost
+        server_prev_cost = to_decimal(import_file.estimated_cost)
+        import_file.estimated_cost = to_decimal(schema.new_cost)
         import_file.updated_at = datetime.now(timezone.utc)
     # Milestone progression: target_phase is validated as "Phase 1".."Phase 10" by the schema. Only the board
     # phase moves (through the shared tracking writer), never backwards, and never the GP-002 step.
@@ -215,8 +217,8 @@ def soft_delete_update_log_service(db: Session, update_id: int, user_name: str =
         )
         if latest_cost_log and latest_cost_log.update_id == record.update_id:
             import_file = db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first()
-            if import_file and abs((import_file.estimated_cost or 0.0) - (record.new_cost or 0.0)) < 1e-6:
-                import_file.estimated_cost = record.previous_cost or 0.0
+            if import_file and to_decimal(import_file.estimated_cost) == to_decimal(record.new_cost):
+                import_file.estimated_cost = to_decimal(record.previous_cost)
                 import_file.updated_at = datetime.now(timezone.utc)
 
     repo.soft_delete_update_log(db, update_id, deleted_by=user_name)
@@ -237,8 +239,8 @@ def restore_update_log_service(db: Session, update_id: int, user_name: str = "Sy
 
     if record.update_category == "Phase Cost Adjustment" and record.import_file_id:
         import_file = db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first()
-        if import_file and abs((import_file.estimated_cost or 0.0) - (record.previous_cost or 0.0)) < 1e-6:
-            import_file.estimated_cost = record.new_cost or 0.0
+        if import_file and to_decimal(import_file.estimated_cost) == to_decimal(record.previous_cost):
+            import_file.estimated_cost = to_decimal(record.new_cost)
             import_file.updated_at = datetime.now(timezone.utc)
 
     db.commit()

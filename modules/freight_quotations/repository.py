@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+from modules.common.decimal_money import q_money, to_decimal
 from modules.common.sequence_generator import next_yearly_code
 from modules.freight_quotations.model import FreightRFQRequest, FreightQuotationItem
 from modules.freight_quotations.schemas import FreightRFQRequestCreate, FreightRFQRequestUpdate
@@ -60,7 +61,10 @@ class FreightQuotationRepository:
         db.flush()
 
         for q_in in rfq_in.quotations:
-            tot_cost = q_in.ocean_freight_cost + q_in.local_charges_cost + q_in.inland_cost
+            ocean_d = to_decimal(q_in.ocean_freight_cost)
+            local_d = to_decimal(q_in.local_charges_cost)
+            inland_d = to_decimal(q_in.inland_cost)
+            tot_cost = q_money(ocean_d + local_d + inland_d)
             t_days = (q_in.estimated_arrival_date - q_in.sailing_date).days
 
             db_quote = FreightQuotationItem(
@@ -70,9 +74,9 @@ class FreightQuotationRepository:
                 vessel_name=q_in.vessel_name,
                 voyage_number=q_in.voyage_number,
                 currency_code=q_in.currency_code,
-                ocean_freight_cost=q_in.ocean_freight_cost,
-                local_charges_cost=q_in.local_charges_cost,
-                inland_cost=q_in.inland_cost,
+                ocean_freight_cost=ocean_d,
+                local_charges_cost=local_d,
+                inland_cost=inland_d,
                 total_cost=tot_cost,
                 sailing_date=q_in.sailing_date,
                 estimated_arrival_date=q_in.estimated_arrival_date,
@@ -165,7 +169,10 @@ class FreightQuotationRepository:
             existing_by_id = {q.quotation_id: q for q in db_rfq.quotations}
 
             for q_in in update_in.quotations:
-                tot_cost = q_in.ocean_freight_cost + q_in.local_charges_cost + q_in.inland_cost
+                ocean_d = to_decimal(q_in.ocean_freight_cost)
+                local_d = to_decimal(q_in.local_charges_cost)
+                inland_d = to_decimal(q_in.inland_cost)
+                tot_cost = q_money(ocean_d + local_d + inland_d)
                 t_days = (q_in.estimated_arrival_date - q_in.sailing_date).days
 
                 if q_in.quotation_id and q_in.quotation_id in existing_by_id:
@@ -175,9 +182,9 @@ class FreightQuotationRepository:
                     q_obj.vessel_name = q_in.vessel_name
                     q_obj.voyage_number = q_in.voyage_number
                     q_obj.currency_code = q_in.currency_code
-                    q_obj.ocean_freight_cost = q_in.ocean_freight_cost
-                    q_obj.local_charges_cost = q_in.local_charges_cost
-                    q_obj.inland_cost = q_in.inland_cost
+                    q_obj.ocean_freight_cost = ocean_d
+                    q_obj.local_charges_cost = local_d
+                    q_obj.inland_cost = inland_d
                     q_obj.total_cost = tot_cost
                     q_obj.sailing_date = q_in.sailing_date
                     q_obj.estimated_arrival_date = q_in.estimated_arrival_date
@@ -193,9 +200,9 @@ class FreightQuotationRepository:
                         vessel_name=q_in.vessel_name,
                         voyage_number=q_in.voyage_number,
                         currency_code=q_in.currency_code,
-                        ocean_freight_cost=q_in.ocean_freight_cost,
-                        local_charges_cost=q_in.local_charges_cost,
-                        inland_cost=q_in.inland_cost,
+                        ocean_freight_cost=ocean_d,
+                        local_charges_cost=local_d,
+                        inland_cost=inland_d,
                         total_cost=tot_cost,
                         sailing_date=q_in.sailing_date,
                         estimated_arrival_date=q_in.estimated_arrival_date,
