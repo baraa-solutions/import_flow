@@ -11408,6 +11408,18 @@ class AppLocalizationsAr extends AppLocalizations {
   @override String get darkMode => 'الوضع الداكن';
   @override String get lightMode => 'الوضع النهاري';
   @override String get systemMode => 'حسب إعدادات النظام';
+  @override String get settingsColorPaletteLabel => 'لوحة الألوان:';
+  @override String get settingsPaletteBeigeTitle => 'لوحة الدفتر الدافئ';
+  @override String get settingsPaletteBeigeBadge => 'المعتمدة';
+  @override String get settingsPaletteBeigeSubtitle => 'بيج دافئ للوضع الفاتح وداكن كحلي من ثلاث طبقات مع خطوط عربية ورقمية واضحة';
+  @override String get settingsPaletteClassicTitle => 'اللوحة الكلاسيكية';
+  @override String get settingsPaletteClassicBadge => 'تقليدي';
+  @override String get settingsPaletteClassicSubtitle => 'اللوحة الرمادية والزرقاء السابقة للتوافق مع التفضيلات القديمة';
+  @override String get settingsPaletteBadgePrimary => 'الأساسي';
+  @override String get settingsPaletteBadgeBrand => 'الهوية';
+  @override String get settingsPaletteBadgeSuccess => 'النجاح';
+  @override String get settingsPaletteBadgeWarning => 'التحذير';
+  @override String get settingsPaletteBadgeDanger => 'الخطر';
 
   // ── Desktop Command Palette ──
   @override String get commandPaletteTitle => 'لوحة الأوامر والبحث الشامل للمشغل المحترف';

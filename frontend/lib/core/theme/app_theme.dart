@@ -820,14 +820,17 @@ class AppTheme {
         waitDuration: const Duration(milliseconds: 400),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: isBeige ? PaletteTokens.lightBrand : (dark ? const Color(0xFF0F172A) : charcoal),
+          color: isBeige
+              ? (dark ? semantic.surfaceSub : PaletteTokens.lightBrand)
+              : (dark ? const Color(0xFF0F172A) : charcoal),
           borderRadius: BorderRadius.circular(rMd),
+          border: isBeige && dark ? Border.all(color: semantic.border) : null,
           boxShadow: shadowFloating,
         ),
-        textStyle: const TextStyle(
+        textStyle: TextStyle(
             fontFamily: AppTypography.uiFontFamily,
             fontFamilyFallback: fontFamilyFallback,
-            color: white,
+            color: isBeige && dark ? semantic.textPrimary : white,
             fontSize: 12,
             height: 1.4,
             letterSpacing: 0),
@@ -836,19 +839,27 @@ class AppTheme {
       // SnackBar: floating, rounded
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: isBeige ? PaletteTokens.lightBrand : (dark ? darkElevatedSurface : charcoal),
-        contentTextStyle: const TextStyle(
+        backgroundColor: isBeige
+            ? (dark ? semantic.surfaceSub : PaletteTokens.lightBrand)
+            : (dark ? darkElevatedSurface : charcoal),
+        contentTextStyle: TextStyle(
             fontFamily: AppTypography.uiFontFamily,
             fontFamilyFallback: fontFamilyFallback,
-            color: white,
+            color: isBeige && dark ? semantic.textPrimary : white,
             fontSize: 13.5,
             height: 1.4,
             letterSpacing: 0),
-        actionTextColor: dark ? darkHyperlink : const Color(0xFF8FD0FF),
+        actionTextColor: isBeige && dark
+            ? semantic.accentText
+            : (dark ? darkHyperlink : const Color(0xFF8FD0FF)),
         elevation: 6,
         insetPadding: const EdgeInsets.all(16),
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(rMd)),
+          borderRadius: BorderRadius.circular(rMd),
+          side: isBeige && dark
+              ? BorderSide(color: semantic.border)
+              : BorderSide.none,
+        ),
       ),
 
       // Menus / popups

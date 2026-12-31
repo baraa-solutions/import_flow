@@ -7,15 +7,20 @@
 //   and AppTypography.numericStyle / tabularNumbers.
 // - ThemeModeNotifier (Light <-> Dark) & ThemePaletteNotifier
 //   (beigePalette <-> classic) toggling + secure-storage persistence.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/localization/app_localizations.dart';
+import 'package:frontend/core/localization/app_localizations_ar.dart';
+import 'package:frontend/core/localization/app_localizations_en.dart';
 import 'package:frontend/core/theme/app_theme.dart';
 import 'package:frontend/core/theme/density_provider.dart';
 import 'package:frontend/core/theme/theme_provider.dart';
+import 'package:frontend/core/widgets/system_settings/settings_theme_section.dart';
 
 const double _aa = 4.5;
 
@@ -486,5 +491,179 @@ void main() {
       expect(darkExt.surfaceSub, PaletteTokens.darkSurfaceSub);
       expect(darkExt.textMuted, PaletteTokens.darkTextMuted);
     });
+
+    testWidgets('context.semanticColors fallback returns beigeLight / beigeDark', (tester) async {
+      late AppSemanticColors lightFallback;
+      late AppSemanticColors darkFallback;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          darkTheme: ThemeData.dark(),
+          themeMode: ThemeMode.light,
+          home: Builder(builder: (context) {
+            lightFallback = context.semanticColors;
+            return const SizedBox.shrink();
+          }),
+        ),
+      );
+      expect(lightFallback.palette, ThemePalette.beigePalette);
+      expect(lightFallback.frameBg, PaletteTokens.lightFrameBg);
+      expect(lightFallback.cardBg, PaletteTokens.lightCardBg);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          darkTheme: ThemeData.dark(),
+          themeMode: ThemeMode.dark,
+          home: Builder(builder: (context) {
+            darkFallback = context.semanticColors;
+            return const SizedBox.shrink();
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(darkFallback.palette, ThemePalette.beigePalette);
+      expect(darkFallback.frameBg, PaletteTokens.darkFrameBg);
+      expect(darkFallback.surfaceSub, PaletteTokens.darkSurfaceSub);
+    });
+
+    test('AppSemanticColors copyWith and lerp behave accurately', () {
+      final light = AppSemanticColors.beigeLight();
+      final dark = AppSemanticColors.beigeDark();
+
+      final copied = light.copyWith(
+        accent: const Color(0xFF123456),
+        rowHeight: 44.0,
+      );
+      expect(copied.accent, const Color(0xFF123456));
+      expect(copied.rowHeight, 44.0);
+      expect(copied.frameBg, light.frameBg);
+
+      expect(identical(light.lerp(null, 0.5), light), isTrue);
+
+      final start = light.lerp(dark, 0.0);
+      final mid = light.lerp(dark, 0.5);
+      final end = light.lerp(dark, 1.0);
+      expect(start.frameBg, light.frameBg);
+      expect(start.brightness, Brightness.light);
+      expect(mid.frameBg, Color.lerp(light.frameBg, dark.frameBg, 0.5));
+      expect(end.frameBg, dark.frameBg);
+      expect(end.brightness, Brightness.dark);
+    });
+
+    test('beigeDarkTheme tooltip and snackBar use Layer 3 surface, border, and pass AA', () {
+      final dark = AppTheme.beigeDarkTheme;
+      final tooltipDeco = dark.tooltipTheme.decoration! as BoxDecoration;
+      expect(tooltipDeco.color, PaletteTokens.darkSurfaceSub);
+      expect(tooltipDeco.border, equals(Border.all(color: PaletteTokens.darkBorder)));
+      _expectAA(dark.tooltipTheme.textStyle!.color!, tooltipDeco.color!, 'dark tooltip text');
+
+      final snackBg = dark.snackBarTheme.backgroundColor!;
+      final snackShape = dark.snackBarTheme.shape! as RoundedRectangleBorder;
+      expect(snackBg, PaletteTokens.darkSurfaceSub);
+      expect(snackShape.side, equals(const BorderSide(color: PaletteTokens.darkBorder)));
+      _expectAA(dark.snackBarTheme.contentTextStyle!.color!, snackBg, 'dark snackBar text');
+      _expectAA(dark.snackBarTheme.actionTextColor!, snackBg, 'dark snackBar action');
+    });
+
+    test('ThemePaletteNotifier delayed read cannot overwrite explicit setPalette()', () async {
+      final readCompleter = Completer<String?>();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+        if (call.method == 'read') return readCompleter.future;
+        return null;
+      });
+
+      final notifier = ThemePaletteNotifier();
+      await notifier.setPalette(ThemePalette.beigePalette);
+      readCompleter.complete(ThemePalette.classic.name);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(notifier.state, ThemePalette.beigePalette);
+      notifier.dispose();
+    });
+  });
+
+  group('SettingsThemeSection l10n & no internal token leak', () {
+    test('Arabic palette strings are pure Arabic with 0 Latin characters', () {
+      const ar = AppLocalizationsAr();
+      final latinRegex = RegExp(r'[a-zA-Z]');
+      final strings = [
+        ar.settingsColorPaletteLabel,
+        ar.settingsPaletteBeigeTitle,
+        ar.settingsPaletteBeigeBadge,
+        ar.settingsPaletteBeigeSubtitle,
+        ar.settingsPaletteClassicTitle,
+        ar.settingsPaletteClassicBadge,
+        ar.settingsPaletteClassicSubtitle,
+        ar.settingsPaletteBadgePrimary,
+        ar.settingsPaletteBadgeBrand,
+        ar.settingsPaletteBadgeSuccess,
+        ar.settingsPaletteBadgeWarning,
+        ar.settingsPaletteBadgeDanger,
+      ];
+      for (final s in strings) {
+        expect(s.isNotEmpty, isTrue);
+        expect(s.contains('palette_tokens'), isFalse);
+        expect(latinRegex.hasMatch(s), isFalse, reason: 'Unexpected Latin in AR string: $s');
+      }
+    });
+
+    for (final locale in [const Locale('ar'), const Locale('en')]) {
+      testWidgets('renders localized palette cards and tooltips (${locale.languageCode})', (tester) async {
+        final isAr = locale.languageCode == 'ar';
+        final expected = isAr ? const AppLocalizationsAr() : const AppLocalizationsEn() as AppLocalizations;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: AppLocalizationsProvider(
+              locale: locale,
+              child: MaterialApp(
+                locale: locale,
+                theme: AppTheme.beigeLightTheme,
+                home: Scaffold(
+                  body: Consumer(
+                    builder: (context, ref, _) => SettingsThemeSection(
+                      isDark: false,
+                      isArabic: isAr,
+                      currentThemeMode: ThemeMode.light,
+                      cardBg: PaletteTokens.lightCardBg,
+                      borderColor: PaletteTokens.lightBorder,
+                      ref: ref,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('palette_tokens'), findsNothing);
+        expect(find.text(expected.settingsColorPaletteLabel), findsOneWidget);
+        expect(find.text(expected.settingsPaletteBeigeTitle), findsOneWidget);
+        expect(find.text(expected.settingsPaletteBeigeBadge), findsOneWidget);
+        expect(find.text(expected.settingsPaletteBeigeSubtitle), findsOneWidget);
+        expect(find.text(expected.settingsPaletteClassicTitle), findsOneWidget);
+        expect(find.text(expected.settingsPaletteClassicBadge), findsOneWidget);
+        expect(find.text(expected.settingsPaletteClassicSubtitle), findsOneWidget);
+
+        final tooltips = tester
+            .widgetList<Tooltip>(find.byType(Tooltip))
+            .map((t) => t.message)
+            .toList();
+        expect(
+          tooltips,
+          containsAll([
+            expected.settingsPaletteBadgePrimary,
+            expected.settingsPaletteBadgeBrand,
+            expected.settingsPaletteBadgeSuccess,
+            expected.settingsPaletteBadgeWarning,
+            expected.settingsPaletteBadgeDanger,
+          ]),
+        );
+      });
+    }
   });
 }

@@ -8820,6 +8820,18 @@ abstract class AppLocalizations {
   String get darkMode;
   String get lightMode;
   String get systemMode;
+  String get settingsColorPaletteLabel;
+  String get settingsPaletteBeigeTitle;
+  String get settingsPaletteBeigeBadge;
+  String get settingsPaletteBeigeSubtitle;
+  String get settingsPaletteClassicTitle;
+  String get settingsPaletteClassicBadge;
+  String get settingsPaletteClassicSubtitle;
+  String get settingsPaletteBadgePrimary;
+  String get settingsPaletteBadgeBrand;
+  String get settingsPaletteBadgeSuccess;
+  String get settingsPaletteBadgeWarning;
+  String get settingsPaletteBadgeDanger;
 
   // ── Desktop Command Palette (Ctrl + K) ──
   String get commandPaletteTitle;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../localization/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/theme_provider.dart';
 import 'settings_option_card.dart';
@@ -26,6 +27,7 @@ class SettingsThemeSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final currentPalette = ref.watch(themePaletteProvider);
     final semantic = context.semanticColors;
+    final l10n = context.l10n;
 
     return SingleChildScrollView(
       child: Column(
@@ -90,7 +92,7 @@ class SettingsThemeSection extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            isArabic ? 'لوحة الألوان:' : 'Color Palette:',
+            l10n.settingsColorPaletteLabel,
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
@@ -102,11 +104,9 @@ class SettingsThemeSection extends StatelessWidget {
             isDark: isDark,
             isSelected: currentPalette == ThemePalette.beigePalette,
             icon: Icons.layers_outlined,
-            title: isArabic ? 'لوحة الدفتر الدافئ' : 'Beige Ledger (palette_tokens)',
-            badge: isArabic ? 'المعتمدة' : 'Approved',
-            subtitle: isArabic
-                ? 'بيج دافئ للوضع الفاتح وداكن كحلي من 3 طبقات مع خط Cairo و JetBrains Mono'
-                : 'Warm beige light mode and 3-layer navy dark mode with Cairo & JetBrains Mono',
+            title: l10n.settingsPaletteBeigeTitle,
+            badge: l10n.settingsPaletteBeigeBadge,
+            subtitle: l10n.settingsPaletteBeigeSubtitle,
             onTap: () {
               ref.read(themePaletteProvider.notifier).setPalette(ThemePalette.beigePalette);
             },
@@ -118,11 +118,9 @@ class SettingsThemeSection extends StatelessWidget {
             isDark: isDark,
             isSelected: currentPalette == ThemePalette.classic,
             icon: Icons.palette_outlined,
-            title: isArabic ? 'اللوحة الكلاسيكية' : 'Classic Enterprise',
-            badge: isArabic ? 'تقليدي' : 'Legacy',
-            subtitle: isArabic
-                ? 'اللوحة الرمادية والزرقاء السابقة للتوافق مع التفضيلات القديمة'
-                : 'Previous slate and blue palette retained for compatibility',
+            title: l10n.settingsPaletteClassicTitle,
+            badge: l10n.settingsPaletteClassicBadge,
+            subtitle: l10n.settingsPaletteClassicSubtitle,
             onTap: () {
               ref.read(themePaletteProvider.notifier).setPalette(ThemePalette.classic);
             },
@@ -154,15 +152,15 @@ class SettingsThemeSection extends StatelessWidget {
                 ),
                 Row(
                   children: [
-                    _buildColorBadge('Primary', semantic.accent),
+                    _buildColorBadge(l10n.settingsPaletteBadgePrimary, semantic.accent),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Brand', semantic.brand),
+                    _buildColorBadge(l10n.settingsPaletteBadgeBrand, semantic.brand),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Success', semantic.successFg),
+                    _buildColorBadge(l10n.settingsPaletteBadgeSuccess, semantic.successFg),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Warning', semantic.warningFg),
+                    _buildColorBadge(l10n.settingsPaletteBadgeWarning, semantic.warningFg),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Danger', semantic.dangerFg),
+                    _buildColorBadge(l10n.settingsPaletteBadgeDanger, semantic.dangerFg),
                   ],
                 ),
               ],

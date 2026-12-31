@@ -583,7 +583,7 @@ extension AppSemanticColorsContext on BuildContext {
     final ext = Theme.of(this).extension<AppSemanticColors>();
     if (ext != null) return ext;
     return Theme.of(this).brightness == Brightness.dark
-        ? AppSemanticColors.classicDark()
-        : AppSemanticColors.classicLight();
+        ? AppSemanticColors.beigeDark()
+        : AppSemanticColors.beigeLight();
   }
 }

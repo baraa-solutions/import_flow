@@ -69,6 +69,7 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
 class ThemePaletteNotifier extends StateNotifier<ThemePalette> {
   static const _storageKey = 'importflow_theme_palette';
   static const _storage = FlutterSecureStorage();
+  bool _hasExplicitWrite = false;
 
   ThemePaletteNotifier() : super(ThemePalette.beigePalette) {
     _loadSavedPalette();
@@ -77,6 +78,7 @@ class ThemePaletteNotifier extends StateNotifier<ThemePalette> {
   Future<void> _loadSavedPalette() async {
     try {
       final saved = await _storage.read(key: _storageKey);
+      if (!mounted || _hasExplicitWrite) return;
       if (saved == ThemePalette.classic.name) {
         state = ThemePalette.classic;
       } else if (saved == ThemePalette.beigePalette.name) {
@@ -88,6 +90,7 @@ class ThemePaletteNotifier extends StateNotifier<ThemePalette> {
   }
 
   Future<void> setPalette(ThemePalette palette) async {
+    _hasExplicitWrite = true;
     state = palette;
     try {
       await _storage.write(key: _storageKey, value: palette.name);
