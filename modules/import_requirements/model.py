@@ -2,7 +2,8 @@
 SQLAlchemy Model for Import Requirements Assessment (BP-011)
 """
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, Float, ForeignKey, JSON
+from decimal import Decimal
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, Float, Numeric, ForeignKey, JSON
 from database.database import Base
 
 class ImportRequirementAssessment(Base):
@@ -18,8 +19,8 @@ class ImportRequirementAssessment(Base):
     commodity_description = Column(Text, nullable=True)
     country_of_origin = Column(String(100), nullable=True)
     currency = Column(String(10), nullable=True, default=None)
-    shipment_value = Column(Float, nullable=False, default=0.0)
-    shipment_value_usd = Column(Float, nullable=False, default=0.0)
+    shipment_value = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    shipment_value_usd = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     
     # Certificate of Origin (COO)
     coo_required = Column(Boolean, nullable=False, default=False)
@@ -111,7 +112,7 @@ class ImportRequirementAssessment(Base):
     sampling_required = Column(Boolean, nullable=False, default=False)
     lab_type = Column(String(100), nullable=True)
     detention_allowed = Column(Boolean, nullable=False, default=False)
-    estimated_lab_fees = Column(Float, nullable=False, default=0.0)
+    estimated_lab_fees = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
 
     # Special Logistics: Cold Chain & Hazmat (الركيزة 5: النقل المبرد والمواد الخطرة)
     cold_chain_required = Column(Boolean, nullable=False, default=False)

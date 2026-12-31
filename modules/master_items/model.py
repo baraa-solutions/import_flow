@@ -6,6 +6,7 @@ Central catalog for standardized import items, supplier linkages, and historical
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Boolean,
     Column,
@@ -52,9 +53,9 @@ class MasterItem(Base):
     net_weight_kg = Column(Float, nullable=True, default=0.0)
 
     # Cached duty and tax rates from tariff for fast display
-    last_customs_duty_pct = Column(Float, nullable=True)
-    last_vat_pct = Column(Float, nullable=True)
-    last_schedule_tax_pct = Column(Float, nullable=True)
+    last_customs_duty_pct = Column(Numeric(20, 8), nullable=True)
+    last_vat_pct = Column(Numeric(20, 8), nullable=True)
+    last_schedule_tax_pct = Column(Numeric(20, 8), nullable=True)
 
     # Categories
     product_category = Column(String(100), nullable=True, index=True)
@@ -119,7 +120,7 @@ class ItemSupplierCatalog(Base):
     spec_variant_key = Column(String(100), nullable=True)
     supplier_description = Column(String(500), nullable=True)
 
-    last_confirmed_price = Column(Float, nullable=True)
+    last_confirmed_price = Column(Numeric(20, 6), nullable=True)
     last_confirmed_currency = Column(String(10), nullable=True, default="USD")
     last_confirmed_date = Column(String(30), nullable=True)
     last_po_id = Column(
@@ -183,14 +184,14 @@ class ItemPriceHistory(Base):
         index=True,
     )
 
-    unit_price_fx = Column(Float, nullable=False)
+    unit_price_fx = Column(Numeric(20, 6), nullable=False)
     currency = Column(String(10), nullable=False, default="USD")
-    exchange_rate = Column(Float, nullable=True, default=1.0)
-    unit_price_egp = Column(Float, nullable=True)
+    exchange_rate = Column(Numeric(20, 8), nullable=True, default=Decimal("1"))
+    unit_price_egp = Column(Numeric(20, 6), nullable=True)
 
     # Landed Cost post-clearance settlement
-    landed_cost_egp = Column(Float, nullable=True)
-    landed_cost_markup = Column(Float, nullable=True)
+    landed_cost_egp = Column(Numeric(20, 6), nullable=True)
+    landed_cost_markup = Column(Numeric(20, 8), nullable=True)
 
     quantity = Column(Float, nullable=True)
     po_date = Column(String(30), nullable=True)

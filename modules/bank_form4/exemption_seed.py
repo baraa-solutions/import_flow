@@ -7,6 +7,7 @@ official decree / circular references and effective dates.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any, Dict, List
 
 from sqlalchemy.orm import Session
@@ -22,7 +23,7 @@ DEFAULT_FORM4_EXEMPTIONS: List[Dict[str, Any]] = [
         "name_en": "Shipment up to USD 2,000 (Non-Split)",
         "description_ar": "إعفاء الشحنات التجارية التي لا تتجاوز قيمتها 2000 دولار أمريكي بشرط عدم تجزئة الشحنة.",
         "description_en": "Exemption for shipments valued at or below USD 2,000 provided the shipment is not split.",
-        "max_amount_usd": 2000.0,
+        "max_amount_usd": Decimal("2000"),
         "window_months": None,
         "requires_original_shipment_link": False,
         "requires_doc_attachment": True,
@@ -39,7 +40,7 @@ DEFAULT_FORM4_EXEMPTIONS: List[Dict[str, Any]] = [
         "name_en": "Private Use up to USD 25,000 per 6 Months",
         "description_ar": "واردات للاستخدام الخاص بحد أقصى 25000 دولار أمريكي لكل شركة خلال 6 أشهر متتابعة.",
         "description_en": "Private-use imports capped at USD 25,000 per company across a rolling 6-month window.",
-        "max_amount_usd": 25000.0,
+        "max_amount_usd": Decimal("25000"),
         "window_months": 6,
         "requires_original_shipment_link": False,
         "requires_doc_attachment": True,

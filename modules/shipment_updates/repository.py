@@ -4,9 +4,11 @@ Database Repository for Shipment Update Engine
 
 from typing import List, Optional, Tuple
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
+from modules.common.decimal_money import to_decimal
 from modules.common.sequence_generator import next_yearly_code
 
 from modules.shipment_updates.model import ShipmentUpdateLog
@@ -19,7 +21,7 @@ def generate_update_code(db: Session) -> str:
 
 def create_update_log(db: Session, schema: ShipmentUpdateLogCreate, created_by: str = "System",
                       import_file_code: Optional[str] = None, assigned_user: Optional[str] = None,
-                      previous_cost: Optional[float] = None) -> ShipmentUpdateLog:
+                      previous_cost: Optional[Decimal] = None) -> ShipmentUpdateLog:
     """Adds and flushes the log row (the service commits)."""
     code = generate_update_code(db)
     db_obj = ShipmentUpdateLog(
@@ -32,8 +34,8 @@ def create_update_log(db: Session, schema: ShipmentUpdateLogCreate, created_by: 
         log_date=schema.log_date,
         note=schema.note,
         adjusted_cost_item=schema.adjusted_cost_item,
-        previous_cost=previous_cost if previous_cost is not None else (schema.previous_cost or 0.0),
-        new_cost=schema.new_cost or 0.0,
+        previous_cost=to_decimal(previous_cost if previous_cost is not None else schema.previous_cost),
+        new_cost=to_decimal(schema.new_cost),
         alert_priority=schema.alert_priority,
         assigned_user=assigned_user or schema.assigned_user or created_by,
         created_by=created_by,

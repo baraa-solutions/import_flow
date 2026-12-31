@@ -3,6 +3,7 @@ Import Documentation & Regulatory Compliance Models (Phase 3 - BP-014 to BP-019)
 """
 
 from datetime import datetime, date, timezone
+from decimal import Decimal
 from typing import Optional
 from sqlalchemy import CheckConstraint, Numeric, String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text, JSON, UniqueConstraint, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -157,7 +158,7 @@ class BankingDocumentSession(Base):
     bank_name: Mapped[str] = mapped_column(String(200), nullable=False)
 
     doc_reference_number: Mapped[str] = mapped_column(String(100), default="PENDING", nullable=False)
-    amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    amount: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     currency_code: Mapped[str] = mapped_column(String(10), default="USD", nullable=False)
 
     request_date: Mapped[date] = mapped_column(Date, default=date.today, nullable=False)
@@ -333,9 +334,9 @@ class CustomsDeclarationDraft(Base):
     form4_number: Mapped[str] = mapped_column(String(100), nullable=True)
     bl_number: Mapped[str] = mapped_column(String(100), nullable=True)
 
-    total_cif_val_egp: Mapped[float] = mapped_column(Float, default=0.0)
-    total_customs_duties_egp: Mapped[float] = mapped_column(Float, default=0.0)
-    total_vat_egp: Mapped[float] = mapped_column(Float, default=0.0)
+    total_cif_val_egp: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
+    total_customs_duties_egp: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
+    total_vat_egp: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
 
     # Status: 'Draft Prepared', 'Submitted to Customs Broker', 'Clearance Declaration 46 Issued'
     declaration_status: Mapped[str] = mapped_column(
@@ -758,7 +759,7 @@ class POPackingReconciliationSession(Base):
     acid_number: Mapped[str] = mapped_column(String(50), nullable=True)
     shipper_name: Mapped[str] = mapped_column(String(200), nullable=True)
 
-    total_invoice_amount: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    total_invoice_amount: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     currency: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
     amount_in_words: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
@@ -787,9 +788,9 @@ class POPackingReconciliationSession(Base):
     swift_exception_approver: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     swift_exception_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     swift_exception_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    swift_total_at_approval: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    swift_difference_amount: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    swift_difference_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    swift_total_at_approval: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
+    swift_difference_amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
+    swift_difference_pct: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 8), nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(

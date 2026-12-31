@@ -4,6 +4,7 @@ Banking Documents & Form 4 Workflow Service (Phase 3 - BP-015).
 
 import logging
 from datetime import date, datetime, timezone, timedelta
+from decimal import Decimal
 from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
@@ -84,7 +85,7 @@ def get_file_invoice_swift_comparison(
     if target_invoice_amount is not None:
         invoice_amount = float(target_invoice_amount or 0.0)
         invoice_currency = target_currency or (recon_session.currency if recon_session else None) or imp.estimated_cost_currency or "USD"
-    elif recon_session is not None and (recon_session.total_invoice_amount or 0.0) > 0:
+    elif recon_session is not None and (recon_session.total_invoice_amount or Decimal("0")) > 0:
         invoice_amount = float(recon_session.total_invoice_amount)
         invoice_currency = target_currency or recon_session.currency or "USD"
     else:
@@ -431,9 +432,9 @@ def approve_final_invoice_swift_exception_service(
     )
     if data and data.get("has_swift_record"):
         cmp = data["comparison"]
-        session.swift_total_at_approval = cmp["swift_amount"]
-        session.swift_difference_amount = cmp["difference_amount"]
-        session.swift_difference_pct = cmp["difference_percentage"]
+        session.swift_total_at_approval = Decimal(str(cmp["swift_amount"]))
+        session.swift_difference_amount = Decimal(str(cmp["difference_amount"]))
+        session.swift_difference_pct = Decimal(str(cmp["difference_percentage"]))
 
     session.swift_exception_approver = actor
     session.swift_exception_reason = clean_reason

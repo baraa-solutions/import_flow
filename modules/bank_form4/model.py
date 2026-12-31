@@ -84,7 +84,7 @@ class Form4ExemptionRule(Base):
     name_en = Column(String(255), nullable=False)
     description_ar = Column(Text, nullable=True)
     description_en = Column(Text, nullable=True)
-    max_amount_usd = Column(Float, nullable=True)
+    max_amount_usd = Column(Numeric(20, 6), nullable=True)
     window_months = Column(Integer, nullable=True)
     requires_original_shipment_link = Column(
         Boolean,
@@ -173,8 +173,8 @@ class ImportFileForm4Exemption(Base):
         ForeignKey("import_files.import_file_id", ondelete="SET NULL"),
         nullable=True,
     )
-    amount_usd_snapshot = Column(Float, nullable=True)
-    rolling_window_usd_snapshot = Column(Float, nullable=True)
+    amount_usd_snapshot = Column(Numeric(20, 6), nullable=True)
+    rolling_window_usd_snapshot = Column(Numeric(20, 6), nullable=True)
     reason = Column(Text, nullable=False)
     attachment_path = Column(String(500), nullable=True)
     attachment_uploaded_by = Column(String(100), nullable=True)

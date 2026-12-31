@@ -4,6 +4,7 @@ PO Packing Reconciliation Service & PO final adjustments persistence (Phase 3 - 
 
 import logging
 from datetime import date, datetime, timezone, timedelta
+from decimal import Decimal
 from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
@@ -275,9 +276,9 @@ def reconcile_po_final_adjustments_service(
     session = repo.get_po_reconciliation_session_by_file_id(db, request.import_file_id)
     if session is not None and swift_data.get("has_swift_record"):
         cmp = swift_data["comparison"]
-        session.swift_total_at_approval = cmp["swift_amount"]
-        session.swift_difference_amount = cmp["difference_amount"]
-        session.swift_difference_pct = cmp["difference_percentage"]
+        session.swift_total_at_approval = Decimal(str(cmp["swift_amount"]))
+        session.swift_difference_amount = Decimal(str(cmp["difference_amount"]))
+        session.swift_difference_pct = Decimal(str(cmp["difference_percentage"]))
         if (cmp["has_difference"] or swift_data.get("currency_mismatch")) and effective_exception_reason:
             session.swift_exception_approver = actor
             session.swift_exception_reason = effective_exception_reason.strip()
@@ -731,9 +732,9 @@ def create_po_reconciliation_session_service(
     swift_audit: Dict[str, Any] = {}
     if swift_data.get("has_swift_record"):
         cmp = swift_data["comparison"]
-        swift_audit["swift_total_at_approval"] = cmp["swift_amount"]
-        swift_audit["swift_difference_amount"] = cmp["difference_amount"]
-        swift_audit["swift_difference_pct"] = cmp["difference_percentage"]
+        swift_audit["swift_total_at_approval"] = Decimal(str(cmp["swift_amount"]))
+        swift_audit["swift_difference_amount"] = Decimal(str(cmp["difference_amount"]))
+        swift_audit["swift_difference_pct"] = Decimal(str(cmp["difference_percentage"]))
         if (cmp["has_difference"] or swift_data.get("currency_mismatch")) and schema.swift_exception_reason:
             swift_audit["swift_exception_approver"] = actor
             swift_audit["swift_exception_reason"] = schema.swift_exception_reason.strip()
@@ -895,9 +896,9 @@ def update_po_reconciliation_session_service(
     swift_audit: Dict[str, Any] = {}
     if swift_data.get("has_swift_record"):
         cmp = swift_data["comparison"]
-        swift_audit["swift_total_at_approval"] = cmp["swift_amount"]
-        swift_audit["swift_difference_amount"] = cmp["difference_amount"]
-        swift_audit["swift_difference_pct"] = cmp["difference_percentage"]
+        swift_audit["swift_total_at_approval"] = Decimal(str(cmp["swift_amount"]))
+        swift_audit["swift_difference_amount"] = Decimal(str(cmp["difference_amount"]))
+        swift_audit["swift_difference_pct"] = Decimal(str(cmp["difference_percentage"]))
         if (cmp["has_difference"] or swift_data.get("currency_mismatch")) and schema.swift_exception_reason:
             swift_audit["swift_exception_approver"] = actor
             swift_audit["swift_exception_reason"] = schema.swift_exception_reason.strip()
@@ -907,7 +908,10 @@ def update_po_reconciliation_session_service(
             swift_audit["swift_exception_reason"] = None
             swift_audit["swift_exception_date"] = None
     old_data = {k: getattr(session, k, None) for k in update_data.keys()}
-    old_data = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in old_data.items()}
+    old_data = {
+        k: (v.isoformat() if hasattr(v, "isoformat") else (str(v) if isinstance(v, Decimal) else v))
+        for k, v in old_data.items()
+    }
 
     updated = repo.update_po_reconciliation_session(db, session_id, schema, commit=False, user=actor)
     if updated is not None and swift_audit:

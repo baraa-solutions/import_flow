@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
@@ -7,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Float,
+    Numeric,
     JSON,
     Text,
 )
@@ -66,7 +68,7 @@ class WarehouseReceivingRecord(Base):
     root_cause = Column(String(150), nullable=True) # e.g. Port Mishandling, Transit Vibration, Packaging Failure, Water Ingress
     supplier_claim_filed = Column(Boolean, default=False)
     supplier_claim_ref = Column(String(100), nullable=True)
-    claim_amount_estimated = Column(Float, default=0.0)
+    claim_amount_estimated = Column(Numeric(20, 6), default=Decimal("0"))
     claim_currency = Column(String(10), default="EGP")
     discrepancy_rate_percent = Column(Float, default=0.0)
 

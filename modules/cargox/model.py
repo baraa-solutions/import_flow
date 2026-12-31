@@ -3,8 +3,9 @@ CargoX & ACI Dispatch Hub SQLAlchemy Models (BP-024 / CGX-001)
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import List, Optional
-from sqlalchemy import String, Float, Integer, DateTime, ForeignKey, Boolean, Text, JSON, text
+from sqlalchemy import String, Float, Numeric, Integer, DateTime, ForeignKey, Boolean, Text, JSON, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database.database import Base
 
@@ -180,11 +181,11 @@ class CargoXStandardInvoiceReviewSession(Base):
     net_weight_kg: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     weight_unit: Mapped[str] = mapped_column(String(10), default="KGM", nullable=False)
 
-    subtotal_amount: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
-    freight_cost: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
-    insurance_cost: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
-    other_costs: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
-    total_amount: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    subtotal_amount: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    freight_cost: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    insurance_cost: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    other_costs: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 
     line_items_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
@@ -274,7 +275,7 @@ class CargoXCustomsInvoiceTrack(Base):
     # لقطة بيانات البالتات المُدخلة من المستخدم (PalletInput list serialized)
 
     # Totals الجمركية
-    customs_total_amount: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    customs_total_amount: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     customs_gross_weight: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     customs_net_weight: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     customs_packages_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

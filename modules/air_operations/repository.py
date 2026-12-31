@@ -2,10 +2,12 @@
 Repository for Air Freight Operations & Draft AWB Review Sessions
 """
 
+from decimal import Decimal
 from typing import List, Optional, Tuple
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
+from modules.common.decimal_money import to_decimal
 from modules.common.sequence_generator import next_yearly_code
 from modules.air_operations.model import AirOperationRecord, AirOperationReviewSession
 from modules.air_operations.schemas import (
@@ -52,17 +54,17 @@ class AirFreightRepository:
             arrival_date=payload.arrival_date,
             actual_weight_kg=payload.actual_weight_kg or 0.0,
             chargeable_weight_kg=payload.chargeable_weight_kg or 0.0,
-            rate_per_kg=payload.rate_per_kg or 0.0,
-            freight_total_amount=payload.freight_total_amount or 0.0,
+            rate_per_kg=to_decimal(payload.rate_per_kg),
+            freight_total_amount=to_decimal(payload.freight_total_amount),
             currency=payload.currency or "USD",
             airport_terminal_name=payload.airport_terminal_name,
             storage_start_date=payload.storage_start_date,
             free_storage_days=payload.free_storage_days or 0,
-            daily_storage_rate=payload.daily_storage_rate or 0.0,
-            handling_fee=payload.handling_fee or 0.0,
-            xray_fee=payload.xray_fee or 0.0,
+            daily_storage_rate=to_decimal(payload.daily_storage_rate),
+            handling_fee=to_decimal(payload.handling_fee),
+            xray_fee=to_decimal(payload.xray_fee),
             air_release_number=payload.air_release_number,
-            air_release_fee=payload.air_release_fee or 0.0,
+            air_release_fee=to_decimal(payload.air_release_fee),
             status=payload.status or "DRAFT",
             notes=payload.notes,
             created_by=actor,
@@ -123,6 +125,16 @@ class AirFreightRepository:
         if not record:
             return None
         update_data = payload.model_dump(exclude_unset=True)
+        for dec_col in (
+            "rate_per_kg",
+            "freight_total_amount",
+            "daily_storage_rate",
+            "handling_fee",
+            "xray_fee",
+            "air_release_fee",
+        ):
+            if dec_col in update_data and update_data[dec_col] is not None:
+                update_data[dec_col] = to_decimal(update_data[dec_col])
         for key, value in update_data.items():
             setattr(record, key, value)
         record.updated_by = actor

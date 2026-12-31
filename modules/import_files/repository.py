@@ -685,7 +685,11 @@ def get_search_insights(
     latest_freight_cost = None
     latest_freight_currency = "USD"
     if latest_file:
-        latest_freight_cost = latest_file.estimated_cost
+        latest_freight_cost = (
+            float(latest_file.estimated_cost)
+            if latest_file.estimated_cost is not None
+            else None
+        )
         latest_freight_currency = latest_file.estimated_cost_currency or "USD"
 
     # 4. Average final landed cost

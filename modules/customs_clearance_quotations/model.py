@@ -5,8 +5,9 @@ Customs Clearance Quotations & Price Lists Models
 from __future__ import annotations
 
 from datetime import datetime, date, timezone
+from decimal import Decimal
 from typing import List, Optional
-from sqlalchemy import String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text
+from sqlalchemy import String, Float, Numeric, Integer, DateTime, Date, ForeignKey, Boolean, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database.database import Base
 
@@ -57,7 +58,7 @@ class CustomsClearanceRFQ(Base):
     )
 
     # Evaluated Summary Metrics
-    lowest_clearance_cost: Mapped[float] = mapped_column(Float, default=0.0)
+    lowest_clearance_cost: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
     fastest_turnaround_days: Mapped[int] = mapped_column(Integer, default=0)
 
     # Awarded Broker Information
@@ -111,12 +112,12 @@ class CustomsClearanceQuotationItem(Base):
     license_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
     # Cost Breakdown (EGP or USD)
-    clearance_fee: Mapped[float] = mapped_column(Float, default=0.0)
-    inland_transport_fee: Mapped[float] = mapped_column(Float, default=0.0)
-    inspection_fee: Mapped[float] = mapped_column(Float, default=0.0)
-    port_expenses: Mapped[float] = mapped_column(Float, default=0.0)
-    miscellaneous_fee: Mapped[float] = mapped_column(Float, default=0.0)
-    total_cost: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    clearance_fee: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
+    inland_transport_fee: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
+    inspection_fee: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
+    port_expenses: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
+    miscellaneous_fee: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
+    total_cost: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     currency: Mapped[str] = mapped_column(String(10), default="EGP", nullable=False)
 
     # Turnaround & Validity
@@ -160,7 +161,7 @@ class ClearanceServicePriceListItem(Base):
 
     service_category: Mapped[str] = mapped_column(String(100), default="CLEARANCE_FEE")  # CLEARANCE_QUOTE_SERVICE_CATEGORY code
     container_type: Mapped[str] = mapped_column(String(50), default="40HQ")
-    unit_price: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     currency: Mapped[str] = mapped_column(String(10), default="EGP", nullable=False)
 
     effective_from: Mapped[Optional[date]] = mapped_column(Date, nullable=True)

@@ -4,11 +4,13 @@ Part of Axis 1 Modalities Architectural Standards.
 """
 
 from datetime import datetime, date, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
     String,
     Float,
+    Numeric,
     Boolean,
     Date,
     DateTime,
@@ -59,19 +61,19 @@ class AirOperationRecord(Base):
 
     actual_weight_kg = Column(Float, nullable=True, default=0.0)
     chargeable_weight_kg = Column(Float, nullable=True, default=0.0)
-    rate_per_kg = Column(Float, nullable=True, default=0.0)
-    freight_total_amount = Column(Float, nullable=True, default=0.0)
+    rate_per_kg = Column(Numeric(20, 8), nullable=True, default=Decimal("0"))
+    freight_total_amount = Column(Numeric(20, 6), nullable=True, default=Decimal("0"))
     currency = Column(String(10), nullable=True, default="USD")
 
     airport_terminal_name = Column(String(200), nullable=True)
     storage_start_date = Column(Date, nullable=True)
     free_storage_days = Column(Integer, nullable=True, default=0)
-    daily_storage_rate = Column(Float, nullable=True, default=0.0)
-    handling_fee = Column(Float, nullable=True, default=0.0)
-    xray_fee = Column(Float, nullable=True, default=0.0)
+    daily_storage_rate = Column(Numeric(20, 8), nullable=True, default=Decimal("0"))
+    handling_fee = Column(Numeric(20, 6), nullable=True, default=Decimal("0"))
+    xray_fee = Column(Numeric(20, 6), nullable=True, default=Decimal("0"))
 
     air_release_number = Column(String(100), nullable=True)
-    air_release_fee = Column(Float, nullable=True, default=0.0)
+    air_release_fee = Column(Numeric(20, 6), nullable=True, default=Decimal("0"))
 
     status = Column(String(50), nullable=False, default="DRAFT", index=True)  # DRAFT, BOOKED, IN_TRANSIT, ARRIVED, RELEASED, DELIVERED
     notes = Column(Text, nullable=True)

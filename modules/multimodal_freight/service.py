@@ -3,10 +3,12 @@ Service for Multimodal Freight Details
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.decimal_money import q_money, to_decimal
 from modules.multimodal_freight.model import MultimodalFreightDetails
 from modules.multimodal_freight.repository import MultimodalFreightRepository
 from modules.multimodal_freight.schemas import (
@@ -46,10 +48,10 @@ class MultimodalFreightService:
             awb_number=payload.awb_number.strip().upper() if payload.awb_number else None,
             airline_code=payload.airline_code.strip().upper() if payload.airline_code else None,
             flight_number=payload.flight_number.strip().upper() if payload.flight_number else None,
-            terminal_handling_charges=payload.terminal_handling_charges or 0.0,
+            terminal_handling_charges=to_decimal(payload.terminal_handling_charges),
             lcl_cbm=payload.lcl_cbm or 0.0,
-            lcl_rate_per_cbm=payload.lcl_rate_per_cbm or 0.0,
-            lcl_cfs_fee=payload.lcl_cfs_fee or 0.0,
+            lcl_rate_per_cbm=to_decimal(payload.lcl_rate_per_cbm),
+            lcl_cfs_fee=to_decimal(payload.lcl_cfs_fee),
             roro_vehicle_type=payload.roro_vehicle_type.strip().upper() if payload.roro_vehicle_type else None,
             roro_dimensions_cbm=payload.roro_dimensions_cbm or 0.0,
             bulk_cargo_type=payload.bulk_cargo_type.strip().upper() if payload.bulk_cargo_type else None,
@@ -97,13 +99,13 @@ class MultimodalFreightService:
         if payload.flight_number is not None:
             details.flight_number = payload.flight_number.strip().upper() if payload.flight_number else None
         if payload.terminal_handling_charges is not None:
-            details.terminal_handling_charges = payload.terminal_handling_charges
+            details.terminal_handling_charges = to_decimal(payload.terminal_handling_charges)
         if payload.lcl_cbm is not None:
             details.lcl_cbm = payload.lcl_cbm
         if payload.lcl_rate_per_cbm is not None:
-            details.lcl_rate_per_cbm = payload.lcl_rate_per_cbm
+            details.lcl_rate_per_cbm = to_decimal(payload.lcl_rate_per_cbm)
         if payload.lcl_cfs_fee is not None:
-            details.lcl_cfs_fee = payload.lcl_cfs_fee
+            details.lcl_cfs_fee = to_decimal(payload.lcl_cfs_fee)
         if payload.roro_vehicle_type is not None:
             details.roro_vehicle_type = payload.roro_vehicle_type.strip().upper() if payload.roro_vehicle_type else None
         if payload.roro_dimensions_cbm is not None:
@@ -137,15 +139,15 @@ class MultimodalFreightService:
     def calculate_subtotal(self, details: MultimodalFreightDetails) -> float:
         mode = details.transport_mode
         if mode == "AIR":
-            return round(details.terminal_handling_charges or 0.0, 2)
+            return float(q_money(to_decimal(details.terminal_handling_charges)))
         elif mode == "LCL":
-            cbm_cost = (details.lcl_cbm or 0.0) * (details.lcl_rate_per_cbm or 0.0)
-            cfs_cost = details.lcl_cfs_fee or 0.0
-            return round(cbm_cost + cfs_cost, 2)
+            cbm_cost = to_decimal(details.lcl_cbm) * to_decimal(details.lcl_rate_per_cbm)
+            cfs_cost = to_decimal(details.lcl_cfs_fee)
+            return float(q_money(cbm_cost + cfs_cost))
         elif mode == "RORO":
-            return round((details.roro_dimensions_cbm or 0.0) * 120.0, 2)  # Benchmark baseline rate
+            return float(q_money(to_decimal(details.roro_dimensions_cbm) * Decimal("120")))  # Benchmark baseline rate
         elif mode == "BULK":
-            return round((details.bulk_tonnage or 0.0) * 45.0, 2)  # Benchmark baseline rate
+            return float(q_money(to_decimal(details.bulk_tonnage) * Decimal("45")))  # Benchmark baseline rate
         return 0.0
 
     def calculate_mode_costs(self, details_id: int) -> ModeCostCalculationResult:
@@ -162,10 +164,20 @@ class MultimodalFreightService:
             "subtotal": subtotal,
         }
         if details.transport_mode == "AIR":
-            breakdown["terminal_handling_charges"] = details.terminal_handling_charges
+            breakdown["terminal_handling_charges"] = (
+                float(details.terminal_handling_charges)
+                if details.terminal_handling_charges is not None
+                else None
+            )
         elif details.transport_mode == "LCL":
-            breakdown["cbm_charge"] = round((details.lcl_cbm or 0.0) * (details.lcl_rate_per_cbm or 0.0), 2)
-            breakdown["cfs_fee"] = details.lcl_cfs_fee
+            breakdown["cbm_charge"] = float(
+                q_money(to_decimal(details.lcl_cbm) * to_decimal(details.lcl_rate_per_cbm))
+            )
+            breakdown["cfs_fee"] = (
+                float(details.lcl_cfs_fee)
+                if details.lcl_cfs_fee is not None
+                else None
+            )
         elif details.transport_mode == "RORO":
             breakdown["cbm"] = details.roro_dimensions_cbm
         elif details.transport_mode == "BULK":
