@@ -710,18 +710,33 @@ def _extract_weight_and_value(
     invoices: Optional[List[Dict[str, Any]]],
     estimated_cost: Optional[float] = 0.0,
 ) -> Tuple[float, float]:
+    from decimal import Decimal
+    from modules.financial_settlement.commercial_value import invoice_value
+
     weight = 0.0
     if packing_lists:
         for pl in packing_lists:
             if isinstance(pl, dict):
                 weight += float(pl.get("gross_weight_kg") or 0.0)
 
-    val = 0.0
+    val_dec = Decimal("0")
+    currencies = set()
     if invoices:
         for inv in invoices:
             if isinstance(inv, dict):
-                val += float(inv.get("amount") or 0.0)
-    if val == 0.0 and estimated_cost:
+                raw_curr = inv.get("currency")
+                if raw_curr and str(raw_curr).strip():
+                    currencies.add(str(raw_curr).strip().upper())
+                val_dec += invoice_value(inv).goods
+    if len(currencies) > 1:
+        logger.warning(
+            "Mixed invoice currencies %s in _extract_weight_and_value; refusing to sum without FX conversion.",
+            sorted(currencies),
+        )
+        val = 0.0
+    else:
+        val = float(val_dec)
+    if val == 0.0 and len(currencies) <= 1 and estimated_cost:
         val = float(estimated_cost or 0.0)
     return weight, val
 
@@ -892,8 +907,17 @@ def create_import_file_service(
         try:
             created_file = repo.create_import_file(db, data_dict)
             break
-        except IntegrityError:
+        except IntegrityError as exc:
             db.rollback()
+            err_text = str(exc)
+            if "ACID_NUMBER_CONFLICT" in err_text or "uq_import_files_root_acid" in err_text:
+                from modules.common.acid_rules import mask_acid
+                from modules.common.errors import CodedHTTPException
+                raise CodedHTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    code="DOC_ACID_CONFLICT",
+                    detail=f"ACID number {mask_acid(payload.acid_number)} is already assigned to another active import file family.",
+                ) from exc
             if attempt == 2 or explicit_custom_num:
                 raise
 
@@ -1213,7 +1237,20 @@ def update_import_file_service(
     update_dict.pop("version", None)
     update_dict["version"] = verify_and_bump_version(existing, payload.version, table_name="import_files", db=db)
 
-    updated_file = repo.update_import_file(db, import_file_id, update_dict)
+    try:
+        updated_file = repo.update_import_file(db, import_file_id, update_dict)
+    except IntegrityError as exc:
+        db.rollback()
+        err_text = str(exc)
+        if "ACID_NUMBER_CONFLICT" in err_text or "uq_import_files_root_acid" in err_text:
+            from modules.common.acid_rules import mask_acid
+            from modules.common.errors import CodedHTTPException
+            raise CodedHTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                code="DOC_ACID_CONFLICT",
+                detail=f"ACID number {mask_acid(eff_acid)} is already assigned to another active import file family.",
+            ) from exc
+        raise
     if updated_file and updated_file.acid_requirement == "EXEMPT_POSTAL" and existing.acid_requirement != "EXEMPT_POSTAL":
         try:
             from modules.audit_logs.service import AuditLogService

@@ -192,8 +192,10 @@ def test_effective_role_code_deactivated_assigned_role_returns_none(env):
         db.close()
 
 
-@pytest.mark.parametrize("role_code", ["GENERAL_MANAGER", "ADMIN", "CUSTOMS_OFFICER", "CUSTOMS_BROKER"])
+@pytest.mark.parametrize("role_code", ["GENERAL_MANAGER", "ADMIN", "CUSTOMS_OFFICER"])
 def test_require_lock_declaration_actor_allows_authorized_roles(env, role_code):
+    from modules.audit_logs.model import AuditLog
+
     db = env["SessionLocal"]()
     try:
         user, headers = _make_user(db, f"allow_{role_code.lower()}", role_code)
@@ -207,8 +209,24 @@ def test_require_lock_declaration_actor_allows_authorized_roles(env, role_code):
     assert resp.status_code == 200, resp.text
     assert resp.json()["is_declaration_locked"] is True
 
+    db = env["SessionLocal"]()
+    try:
+        audit = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.entity_type == "CustomsClearanceRecord",
+                AuditLog.entity_id == rec_id,
+                AuditLog.action == "DECLARATION_LOCKED",
+            )
+            .first()
+        )
+        assert audit is not None, f"DECLARATION_LOCKED audit log missing for {role_code}"
+        assert audit.performed_by == f"allow_{role_code.lower()}"
+    finally:
+        db.close()
 
-@pytest.mark.parametrize("role_code", ["FINANCE_OFFICER", "LOGISTICS_OPERATOR", "AUDITOR_VIEWER", "WAREHOUSE_KEEPER"])
+
+@pytest.mark.parametrize("role_code", ["CUSTOMS_BROKER", "FINANCE_OFFICER", "LOGISTICS_OPERATOR", "AUDITOR_VIEWER", "WAREHOUSE_KEEPER"])
 def test_require_lock_declaration_actor_denies_unauthorized_roles(env, role_code):
     db = env["SessionLocal"]()
     try:
@@ -223,6 +241,52 @@ def test_require_lock_declaration_actor_denies_unauthorized_roles(env, role_code
 
     resp = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}", headers=headers)
     assert resp.status_code == 403, resp.text
+
+
+def test_require_lock_declaration_actor_denies_update_only_perm_and_allows_release(env):
+    from modules.audit_logs.model import AuditLog
+    from modules.users.model import Permission, UserPermission
+
+    db = env["SessionLocal"]()
+    try:
+        upd_perm = db.query(Permission).filter(Permission.permission_code == "customs_clearance.update").one()
+        rel_perm = db.query(Permission).filter(Permission.permission_code == "customs_clearance.release").one()
+
+        upd_user, upd_headers = _make_user(db, "upd_only_user", "AUDITOR_VIEWER")
+        db.add(UserPermission(user_id=upd_user.user_id, permission_id=upd_perm.permission_id, is_granted=True))
+
+        rel_user, rel_headers = _make_user(db, "rel_only_user", "AUDITOR_VIEWER")
+        db.add(UserPermission(user_id=rel_user.user_id, permission_id=rel_perm.permission_id, is_granted=True))
+
+        rec = _seed_clearance(db, "CLR-PERM-SPLIT")
+        rec_id = rec.customs_clearance_id
+        db.commit()
+        invalidate_permission_cache()
+    finally:
+        db.close()
+
+    resp_upd = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}", headers=upd_headers)
+    assert resp_upd.status_code == 403, resp_upd.text
+
+    resp_rel = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}", headers=rel_headers)
+    assert resp_rel.status_code == 200, resp_rel.text
+    assert resp_rel.json()["is_declaration_locked"] is True
+
+    db = env["SessionLocal"]()
+    try:
+        audit = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.entity_type == "CustomsClearanceRecord",
+                AuditLog.entity_id == rec_id,
+                AuditLog.action == "DECLARATION_LOCKED",
+            )
+            .first()
+        )
+        assert audit is not None
+        assert audit.performed_by == "rel_only_user"
+    finally:
+        db.close()
 
 
 @pytest.mark.parametrize("role_code", ["ADMIN", "GENERAL_MANAGER"])

@@ -544,3 +544,107 @@ def is_request_allowed_in_maintenance(method: str, path: str) -> bool:
     if (path.rstrip("/") or "/") in _WRITE_ALLOWED_EXACT:
         return True
     return any(path.startswith(prefix) for prefix in _WRITE_ALLOWED_PREFIXES)
+
+
+# ----------------------------------------------------------------------------
+# Database file NTFS ACL hardening (Windows, opt-in / frozen production only)
+# ----------------------------------------------------------------------------
+
+_TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
+
+
+def _is_temp_path(path: Path) -> bool:
+    """Return True when path resides inside a system/pytest temporary directory."""
+    import tempfile
+
+    try:
+        resolved = path.resolve()
+        temp_root = Path(tempfile.gettempdir()).resolve()
+        if resolved == temp_root or temp_root in resolved.parents:
+            return True
+    except OSError:
+        pass
+    lowered = str(path).replace("\\", "/").lower()
+    return "/temp/" in lowered or "/tmp/" in lowered or "pytest-" in lowered
+
+
+def _get_current_user_sid_windows() -> str:
+    """Return the current Windows user SID via ``whoami /user /fo csv /nh``."""
+    import csv
+    import io
+    import subprocess
+
+    res = subprocess.run(
+        ["whoami", "/user", "/fo", "csv", "/nh"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    row = next(csv.reader(io.StringIO(res.stdout)))
+    if len(row) >= 2 and row[1].strip().startswith("S-"):
+        return row[1].strip()
+    raise RuntimeError("Invalid whoami SID output")
+
+
+def harden_database_file_permissions(db_path: PathLike, *, force: bool = False) -> bool:
+    """Apply SID-based restrictive NTFS ACLs to the SQLite DB and its WAL/SHM sidecars.
+
+    Safe no-op returning ``False`` when:
+    - Not running on Windows (``os.name != 'nt'``)
+    - Running inside pytest (unless ``force=True``)
+    - Not a frozen production build and ``IMPORTFLOW_ENFORCE_DB_ACLS`` is not truthy (unless ``force=True``)
+    - Target lies under a temporary directory (unless ``force=True``)
+    - No target DB files exist on disk
+
+    Grants Full Control only to the current user SID, SYSTEM (``*S-1-5-18``), and
+    Administrators (``*S-1-5-32-544``). Never raises; logs warnings on failure.
+    """
+    if os.name != "nt":
+        return False
+    if not force:
+        if os.getenv("PYTEST_CURRENT_TEST"):
+            return False
+        opt_in = (os.getenv("IMPORTFLOW_ENFORCE_DB_ACLS") or "").strip().lower() in _TRUTHY_ENV
+        if not is_frozen_build() and not opt_in:
+            return False
+
+    base = Path(db_path)
+    if not force and _is_temp_path(base):
+        return False
+
+    targets = [p for p in (base, Path(f"{base}-wal"), Path(f"{base}-shm")) if p.exists()]
+    if not targets:
+        return False
+
+    import subprocess
+
+    try:
+        owner_sid = _get_current_user_sid_windows()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Skipping DB ACL hardening; could not resolve current user SID: %s", exc)
+        return False
+
+    all_ok = True
+    for target in targets:
+        try:
+            subprocess.run(
+                [
+                    "icacls",
+                    str(target),
+                    "/inheritance:r",
+                    "/grant:r",
+                    f"*{owner_sid}:(F)",
+                    "*S-1-5-18:(F)",
+                    "*S-1-5-32-544:(F)",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=True,
+            )
+            logger.info("Applied restrictive NTFS ACL to %s", target.name)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to apply NTFS ACL to %s: %s", target, exc)
+            all_ok = False
+    return all_ok

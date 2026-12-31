@@ -86,6 +86,9 @@ def reopen_closed_file_service(
     imp.current_stage = f"Reopened at {restored_phase} - {justification_clean}"
     imp.closure_reason = None
     imp.closed_at_phase = None
+    # OD-07: Preserve dossier export timestamp/actor when reopening after export.
+    if imp.dossier_exported_at is not None:
+        imp.reopened_after_export = True
     imp.updated_by = actor_username
     imp.updated_at = datetime.now(timezone.utc)
     set_file_tracking(imp, stage_code="REOPENED_IN_PROGRESS", next_action=msg("NA_RESUME_OPERATIONS"))
@@ -113,6 +116,7 @@ def reopen_closed_file_service(
             "current_module": restored_phase,
             "justification": justification_clean,
             "closure_code": closure_code,
+            "reopened_after_export": bool(imp.reopened_after_export),
         }),
         performed_at=datetime.now(timezone.utc),
         performed_by=actor_username,
@@ -147,6 +151,7 @@ def reopen_closed_file_service(
         "closure_code": closure_code,
         "justification": justification_clean,
         "reopened_by": actor_username,
+        "reopened_after_export": bool(imp.reopened_after_export),
         "message": f"تمت إعادة فتح ملف الشحنة {imp.import_file_code} بنجاح واستعادة العمل على المرحلة ({restored_phase}).",
     }
 

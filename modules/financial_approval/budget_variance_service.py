@@ -675,9 +675,11 @@ def get_budget_prefill_service(db: Session, import_file_id: int) -> BudgetPrefil
         ))
 
     if not invoice_parts and imp.invoices_data and isinstance(imp.invoices_data, list):
+        from modules.financial_settlement.commercial_value import invoice_value
+
         for inv in imp.invoices_data:
             if isinstance(inv, dict):
-                amt = float(inv.get("amount", 0.0) or 0.0)
+                amt = float(invoice_value(inv).goods)
                 if amt > 0:
                     source = inv.get("invoice_no") or "invoices_data"
                     invoice_parts.append((amt, _require_currency(inv.get("currency"), source)))

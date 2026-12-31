@@ -108,14 +108,21 @@ def get_landed_cost_summary_service(
             detail=f"ملف الاستيراد '{import_file_id}' غير موجود.",
         )
 
+    from decimal import Decimal
+    from modules.financial_settlement.commercial_value import invoice_value
+
     invoices = import_file.invoices_data or []
-    invoice_totals_by_currency: Dict[str, float] = {}
+    invoice_totals_dec: Dict[str, Decimal] = {}
     for inv in invoices:
-        amt = float(inv.get("amount") or 0.0)
-        curr = (inv.get("currency") or "USD").strip().upper()
-        invoice_totals_by_currency[curr] = round(
-            invoice_totals_by_currency.get(curr, 0.0) + amt, 2
-        )
+        if not isinstance(inv, dict):
+            continue
+        amt = invoice_value(inv).goods
+        raw_curr = inv.get("currency")
+        curr = str(raw_curr).strip().upper() if raw_curr and str(raw_curr).strip() else "UNKNOWN"
+        invoice_totals_dec[curr] = invoice_totals_dec.get(curr, Decimal("0")) + amt
+    invoice_totals_by_currency: Dict[str, float] = {
+        curr: round(float(total), 2) for curr, total in invoice_totals_dec.items()
+    }
 
     return {
         "import_file_id": import_file.import_file_id,

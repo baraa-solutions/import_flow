@@ -372,6 +372,7 @@ class ImportFileResponse(ImportFileBase, LegacyRowTolerantModel):
     next_action_params: Optional[Dict[str, Any]] = None
     hold_reason_code: Optional[str] = None
     is_active: bool = True
+    reopened_after_export: bool = False
     po_linkage_enforced: bool = False
     cloned_from_id: Optional[int] = None
     cloned_from_code: Optional[str] = None

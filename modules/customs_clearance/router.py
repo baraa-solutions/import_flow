@@ -121,7 +121,7 @@ def require_lock_declaration_actor(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> User:
-    """Allow clearance update/release permissions or admin/GM roles to lock a declaration."""
+    """Allow customs_clearance.release permission or ADMIN/GENERAL_MANAGER roles to lock a declaration."""
     if not current_user or not getattr(current_user, "is_active", False):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -132,12 +132,11 @@ def require_lock_declaration_actor(
         is_admin_user(current_user)
         or role_code in ("GENERAL_MANAGER", "ADMIN")
         or has_user_permission(db, current_user, "customs_clearance.release")
-        or has_user_permission(db, current_user, "customs_clearance.update")
     ):
         return current_user
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
-        detail="Access denied. Permission 'customs_clearance.update', 'customs_clearance.release', or manager/admin role required.",
+        detail="Access denied. Permission 'customs_clearance.release' or ADMIN/GENERAL_MANAGER role required.",
     )
 
 
