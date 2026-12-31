@@ -456,7 +456,13 @@ def test_services_use_decimal_round_half_up_and_no_mixed_type_errors():
         )
         # Update with float net_payable_egp must NOT raise TypeError against Decimal paid_amount_egp
         inv = lsi_svc.update_invoice(
-            inv.invoice_id, LogisticsInvoiceUpdate(version=inv.version, net_payable_egp=1200.0)
+            inv.invoice_id, LogisticsInvoiceUpdate(
+                version=inv.version, net_payable_egp=1200.0, vat_amount=210.0,
+                lines=[LogisticsInvoiceLineCreate(
+                    line_description="Clearance Fee", amount_egp=1000.0, vat_amount=210.0,
+                    vat_rate=21.0, wht_rate=1.0,
+                )],
+            )
         )
         assert inv.remaining_amount_egp == Decimal("1200.00")
 

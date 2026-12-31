@@ -241,6 +241,7 @@ class ClearanceExpenseInvoice(Base):
 
     vat_included = Column(Boolean, default=False)
     vat_amount = Column(Numeric(20, 6), default=Decimal("0"))
+    wht_subject = Column(Boolean, nullable=True)
     wht_deducted = Column(Boolean, default=False)
     wht_amount = Column(Numeric(20, 6), default=Decimal("0"))
     net_payable_egp = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))

@@ -41,6 +41,47 @@ from modules.external_service_providers.model import ExternalServiceProvider
 from modules.import_files.model import ImportFile
 
 
+def _broker_tax(master, data, row=None):
+    """Broker rates are fractions. Resolve from the persisted advance, never client identity."""
+    from modules.common.withholding_tax import amounts, resolve_subject
+
+    def field(key):
+        value = getattr(data, key)
+        return getattr(row, key) if row is not None and value is None else value
+
+    rate = to_decimal(field("tax_withholding_rate"))
+    explicit_rate = "tax_withholding_rate" in data.model_fields_set
+    explicit_subject = "wht_subject" in data.model_fields_set
+    if (
+        row is not None
+        and master is not None
+        and master.is_foreign
+        and (to_decimal(getattr(row, "tax_withholding_rate", 0)) > 0 or to_decimal(getattr(row, "tax_withheld_amount", 0)) > 0)
+        and not (
+            (explicit_rate and rate == 0)
+            or (explicit_subject and data.wht_subject is False)
+        )
+    ):
+        from modules.common.withholding_tax import foreign_error
+        raise foreign_error()
+    claimed = explicit_rate and rate > 0
+    subject = resolve_subject(master, field("wht_subject"), claimed=claimed)
+    category = field("receipt_type" if hasattr(data, "receipt_type") else "expense_category")
+    if (category or "").strip().upper() in {
+        "OFFICIAL_DUTIES_TAXES", "WHITE_RECEIPT_CUSTOMS_DUTIES", "PORT_AUTHORITY_RECEIPT",
+        "PORT_AUTHORITY_FEES", "OTHER_OFFICIAL_RECEIPT", "RED_RECEIPT_EXAMINATION_INSPECTION",
+    }:
+        subject = False
+    vat = to_decimal(field("vat_amount"))
+    included = bool(field("vat_included"))
+    tax = amounts(field("amount"), included, vat, subject, rate * 100)
+    return {
+        "wht_subject": subject, "vat_amount": vat, "vat_included": included,
+        "tax_withholding_rate": rate if subject else to_decimal(0), "tax_withheld_amount": tax.withheld,
+        "net_amount" if hasattr(data, "receipt_type") else "net_settled_amount": tax.net,
+    }
+
+
 class BrokerCustodyService:
     def __init__(self, db: Session):
         self.db = db
@@ -150,9 +191,7 @@ class BrokerCustodyService:
         validate_settlement_receipt_create(data)
 
         amount_d = to_decimal(data.amount)
-        wht_rate_d = to_decimal(data.tax_withholding_rate)
-        tax_withheld = q_money(amount_d * wht_rate_d)
-        net_amt = q_money(amount_d - tax_withheld)
+        tax_fields = _broker_tax(adv.broker, data)
 
         receipt = BrokerSettlementReceipt(
             advance_id=adv.id,
@@ -161,9 +200,7 @@ class BrokerCustodyService:
             receipt_date=data.receipt_date,
             issuing_entity=data.issuing_entity.strip(),
             amount=amount_d,
-            tax_withholding_rate=wht_rate_d,
-            tax_withheld_amount=tax_withheld,
-            net_amount=net_amt,
+            **tax_fields,
             e_invoice_uuid=data.e_invoice_uuid.strip() if data.e_invoice_uuid else None,
             is_official_receipt=data.is_official_receipt,
             verification_status="PENDING",
@@ -187,16 +224,13 @@ class BrokerCustodyService:
             raise not_found("إيصال تسوية العهدة", receipt_id)
 
         updates = validate_settlement_receipt_update(data)
+        if updates.keys() & {"amount", "tax_withholding_rate", "wht_subject", "vat_included", "vat_amount", "receipt_type", "expense_category"}:
+            master = self.get_customs_advance(receipt.advance_id).broker
+            updates.update(_broker_tax(master, data, receipt))
         for key, value in updates.items():
-            if key in ("amount", "tax_withholding_rate") and value is not None:
+            if key == "amount" and value is not None:
                 value = to_decimal(value)
             setattr(receipt, key, value)
-
-        if "amount" in updates or "tax_withholding_rate" in updates:
-            amount_d = to_decimal(receipt.amount)
-            wht_rate_d = to_decimal(receipt.tax_withholding_rate)
-            receipt.tax_withheld_amount = q_money(amount_d * wht_rate_d)
-            receipt.net_amount = q_money(amount_d - receipt.tax_withheld_amount)
 
         receipt.updated_by = current_user
         receipt.updated_at = datetime.now(timezone.utc)
@@ -380,9 +414,7 @@ class BrokerCustodyService:
         validate_broker_expense_create(data)
 
         amount_d = to_decimal(data.amount)
-        wht_rate_d = to_decimal(data.tax_withholding_rate)
-        tax_withheld = q_money(amount_d * wht_rate_d)
-        net_settled = q_money(amount_d - tax_withheld)
+        tax_fields = _broker_tax(advance.broker, data)
 
         item = BrokerExpenseItem(
             advance_id=advance.advance_id,
@@ -391,9 +423,7 @@ class BrokerCustodyService:
             e_invoice_uuid=data.e_invoice_uuid.strip() if data.e_invoice_uuid else None,
             receipt_reference=data.receipt_reference.strip() if data.receipt_reference else None,
             amount=amount_d,
-            tax_withholding_rate=wht_rate_d,
-            tax_withheld_amount=tax_withheld,
-            net_settled_amount=net_settled,
+            **tax_fields,
             approval_status=data.approval_status.strip().upper(),
             verified_by=None,
             notes=data.notes,
@@ -416,16 +446,13 @@ class BrokerCustodyService:
             raise not_found("بند مصروف العهدة", item_id)
 
         updates = validate_broker_expense_update(data)
+        if updates.keys() & {"amount", "tax_withholding_rate", "wht_subject", "vat_included", "vat_amount", "receipt_type", "expense_category"}:
+            master = self.get_advance(item.advance_id).broker
+            updates.update(_broker_tax(master, data, item))
         for key, value in updates.items():
-            if key in ("amount", "tax_withholding_rate") and value is not None:
+            if key == "amount" and value is not None:
                 value = to_decimal(value)
             setattr(item, key, value)
-
-        if "amount" in updates or "tax_withholding_rate" in updates:
-            amount_d = to_decimal(item.amount)
-            wht_rate_d = to_decimal(item.tax_withholding_rate)
-            item.tax_withheld_amount = q_money(amount_d * wht_rate_d)
-            item.net_settled_amount = q_money(amount_d - item.tax_withheld_amount)
 
         item.updated_by = current_user
         item.updated_at = datetime.now(timezone.utc)

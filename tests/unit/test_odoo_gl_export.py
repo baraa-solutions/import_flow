@@ -470,6 +470,17 @@ def test_acc2_t13_tax_aware_journal_flag(db_session):
         ],
         accountant_name="Senior Accountant",
     )
+    from modules.external_service_providers.model import ExternalServiceProvider
+    db_session.add(
+        ExternalServiceProvider(
+            partner_code="BRK-ACC2-T13",
+            partner_name="El-Nour Customs Broker",
+            partner_type="Customs Broker",
+            country="Egypt",
+            wht_subject=True,
+        )
+    )
+    db_session.flush()
     settlement = create_settlement_service(db_session, payload)
 
     config = OdooExportConfig(

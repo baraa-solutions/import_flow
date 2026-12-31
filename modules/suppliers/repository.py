@@ -60,6 +60,9 @@ def get_paginated_suppliers(
 # ==================================================
 
 def create_supplier(db: Session, supplier_data: dict, commit: bool = True) -> Supplier:
+    from modules.common.withholding_tax import check_master
+
+    check_master(supplier_data, supplier=True)
     supplier = Supplier(**supplier_data)
     db.add(supplier)
     if commit:
@@ -143,7 +146,10 @@ def count_suppliers(db: Session) -> int:
 # ==================================================
 
 def update_supplier(db: Session, supplier: Supplier, supplier_data: SupplierUpdate | dict) -> Supplier:
+    from modules.common.withholding_tax import check_master
+
     update_data = supplier_data if isinstance(supplier_data, dict) else supplier_data.to_update_dict()
+    check_master(update_data, supplier, supplier=True)
     old_data = {
         k: getattr(supplier, k, None)
         for k in update_data.keys()

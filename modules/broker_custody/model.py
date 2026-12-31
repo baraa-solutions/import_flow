@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import relationship
 
 from database.database import Base
@@ -51,6 +51,9 @@ class CustomsBrokerAdvance(Base):
 
 class BrokerSettlementReceipt(Base):
     __tablename__ = "broker_settlement_receipts"
+    __table_args__ = (
+        CheckConstraint("vat_amount IS NULL OR vat_amount >= 0", name="ck_bsr_vat_amount_nonneg"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True, index=True)
     advance_id = Column(Integer, ForeignKey("customs_broker_advances.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -68,6 +71,9 @@ class BrokerSettlementReceipt(Base):
     issuing_entity = Column(String(150), nullable=False)
 
     amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
+    wht_subject = Column(Boolean, nullable=True)
+    vat_included = Column(Boolean, nullable=True)
+    vat_amount = Column(Numeric(20, 6), nullable=True)
     tax_withholding_rate = Column(Numeric(20, 8), nullable=False, default=Decimal("0"))  # e.g. 0.01 for 1% WHT on fees
     tax_withheld_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
     net_amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
@@ -140,6 +146,9 @@ class BrokerCustodyAdvance(Base):
 
 class BrokerExpenseItem(Base):
     __tablename__ = "broker_expense_items"
+    __table_args__ = (
+        CheckConstraint("vat_amount IS NULL OR vat_amount >= 0", name="ck_bei_vat_amount_nonneg"),
+    )
 
     # Primary Key
     item_id = Column(Integer, primary_key=True, autoincrement=True, index=True)
@@ -155,7 +164,10 @@ class BrokerExpenseItem(Base):
 
     # Amounts & WHT (Form 41)
     amount = Column(Numeric(20, 6), nullable=False, default=Decimal("0"))
-    tax_withholding_rate = Column(Numeric(20, 8), default=Decimal("0.01"), nullable=False)
+    wht_subject = Column(Boolean, nullable=True)
+    vat_included = Column(Boolean, nullable=True)
+    vat_amount = Column(Numeric(20, 6), nullable=True)
+    tax_withholding_rate = Column(Numeric(20, 8), default=Decimal("0"), nullable=False)
     tax_withheld_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     net_settled_amount = Column(Numeric(20, 6), default=Decimal("0"), nullable=False)
 

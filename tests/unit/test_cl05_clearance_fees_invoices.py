@@ -30,6 +30,19 @@ def db_session():
 def sample_clearance_setup(db_session):
     # Unique suffix to avoid collisions
     suffix = datetime.now().strftime("%f")
+    from modules.external_service_providers.model import ExternalServiceProvider
+    from modules.financial_settlement.model import TaxRate, WHT_CLEARANCE_SERVICES
+
+    broker = ExternalServiceProvider(
+        partner_code=f"CL-{suffix}", partner_name="Test broker", partner_type="Customs Broker",
+        country="Egypt", wht_subject=True,
+    )
+    db_session.add(broker)
+    # Historical test date isolates these VAT-inclusive examples from the current operational rate.
+    if not db_session.query(TaxRate).filter_by(tax_code=WHT_CLEARANCE_SERVICES, effective_from=date(1990, 1, 1)).first():
+        db_session.add(TaxRate(tax_code=WHT_CLEARANCE_SERVICES, effective_from=date(1990, 1, 1),
+                               effective_to=date(1990, 1, 2), rate_percent=3.4884))
+    db_session.flush()
     imp_file = ImportFile(
         import_file_code=f"IMP-2026-TEST-CL05-{suffix}",
         company_name="Delta Industrial Machinery LLC",
@@ -52,6 +65,7 @@ def sample_clearance_setup(db_session):
 
     clearance = CustomsClearanceRecord(
         clearance_code=f"CLR-2026-CL05-{suffix}",
+        broker_id=broker.provider_id,
         import_file_id=imp_file.import_file_id,
         declaration_46_no=imp_file.form46_no,
         customs_office_name="El Dekheila Port Customs",
@@ -78,7 +92,8 @@ def test_record_clearance_invoice_success_and_aggregates(db_session, sample_clea
         import_file_id=imp_file.import_file_id,
         customs_clearance_id=clearance.customs_clearance_id,
         invoice_number="INV-BRK-8801",
-        invoice_date=datetime.now(timezone.utc),
+        invoice_date=datetime(1990, 1, 1, tzinfo=timezone.utc),
+        provider_id=clearance.broker_id,
         provider_name="مكتب الصفا للتخليص الجمركي",
         expense_category="Customs Broker Fees (أتعاب التخليص الجمركي)",
         currency="EGP",
@@ -405,6 +420,8 @@ def test_cl05_rest_api_endpoints(sample_clearance_setup):
         "import_file_id": imp_file.import_file_id,
         "customs_clearance_id": clearance.customs_clearance_id,
         "invoice_number": "INV-API-9900",
+        "invoice_date": "1990-01-01T00:00:00Z",
+        "provider_id": clearance.broker_id,
         "provider_name": "مكتب النيل للتخليص الملاحي",
         "expense_category": "Customs Broker Fees (أتعاب التخليص الجمركي)",
         "currency": "EGP",

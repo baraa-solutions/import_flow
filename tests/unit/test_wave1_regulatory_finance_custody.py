@@ -457,11 +457,25 @@ def test_legacy_broker_custody_compatibility(db):
     assert legacy_adv.advance_id is not None
     assert legacy_adv.advance_code.startswith("ADV-")
 
-    # Add legacy expense
-    item = service.add_expense_item(
+    # Exempt sovereign category must never carry WHT even if a client passes 0.01
+    exempt_item = service.add_expense_item(
         legacy_adv.advance_id,
         BrokerExpenseItemCreate(
             expense_category="OFFICIAL_DUTIES_TAXES",
+            amount=5000.0,
+            tax_withholding_rate=0.01,
+            approval_status="APPROVED",
+        ),
+    )
+    assert exempt_item.item_id is not None
+    assert exempt_item.tax_withheld_amount == 0
+    assert exempt_item.net_settled_amount == 5000.0
+
+    # Taxable category keeps legacy WHT calculation when explicitly requested
+    item = service.add_expense_item(
+        legacy_adv.advance_id,
+        BrokerExpenseItemCreate(
+            expense_category="HANDLING_AND_PORTERAGE",
             amount=5000.0,
             tax_withholding_rate=0.01,
             approval_status="APPROVED",
@@ -471,6 +485,6 @@ def test_legacy_broker_custody_compatibility(db):
     assert item.net_settled_amount == 4950.0
 
     recon = service.reconcile_settlement(legacy_adv.advance_id)
-    assert recon.total_expenses_claimed == 5000.0
+    assert recon.total_expenses_claimed == 10000.0
     assert recon.total_tax_withheld_w41 == 50.0
-    assert recon.total_net_settled == 4950.0
+    assert recon.total_net_settled == 9950.0

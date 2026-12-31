@@ -32,6 +32,9 @@ class BrokerSettlementReceiptCreate(BaseModel):
     receipt_date: date = Field(..., description="Date on receipt")
     issuing_entity: str = Field(..., description="Government entity or vendor issuing the receipt")
     amount: float = Field(..., gt=0.0, description="Gross receipt amount")
+    wht_subject: bool | None = None
+    vat_included: bool | None = None
+    vat_amount: float | None = Field(None, ge=0)
     tax_withholding_rate: float = Field(0.0, ge=0.0, le=1.0, description="WHT rate (e.g. 0.01 for broker fees)")
     e_invoice_uuid: Optional[str] = Field(None, description="Egyptian E-Invoice UUID")
     is_official_receipt: bool = Field(True, description="Whether receipt is backed by official document")
@@ -44,6 +47,9 @@ class BrokerSettlementReceiptUpdate(BaseModel):
     receipt_date: Optional[date] = None
     issuing_entity: Optional[str] = None
     amount: Optional[float] = Field(None, gt=0.0)
+    wht_subject: bool | None = None
+    vat_included: bool | None = None
+    vat_amount: float | None = Field(None, ge=0)
     tax_withholding_rate: Optional[float] = Field(None, ge=0.0, le=1.0)
     e_invoice_uuid: Optional[str] = None
     is_official_receipt: Optional[bool] = None
@@ -60,6 +66,9 @@ class BrokerSettlementReceiptResponse(LegacyRowTolerantModel):
     receipt_date: date
     issuing_entity: str
     amount: float
+    wht_subject: bool | None = None
+    vat_included: bool | None = None
+    vat_amount: float | None = Field(None, ge=0)
     tax_withholding_rate: float = 0.0
     tax_withheld_amount: float = 0.0
     net_amount: float = 0.0
@@ -152,7 +161,10 @@ class BrokerExpenseItemCreate(BaseModel):
     e_invoice_uuid: Optional[str] = None
     receipt_reference: Optional[str] = None
     amount: float = Field(..., gt=0.0)
-    tax_withholding_rate: float = Field(0.01, ge=0.0, le=1.0)
+    wht_subject: bool | None = None
+    vat_included: bool | None = None
+    vat_amount: float | None = Field(None, ge=0)
+    tax_withholding_rate: float = Field(0.0, ge=0.0, le=1.0)
     approval_status: str = Field("PENDING")
     notes: Optional[str] = None
 
@@ -163,6 +175,9 @@ class BrokerExpenseItemUpdate(BaseModel):
     e_invoice_uuid: Optional[str] = None
     receipt_reference: Optional[str] = None
     amount: Optional[float] = Field(None, gt=0.0)
+    wht_subject: bool | None = None
+    vat_included: bool | None = None
+    vat_amount: float | None = Field(None, ge=0)
     tax_withholding_rate: Optional[float] = Field(None, ge=0.0, le=1.0)
     approval_status: Optional[str] = None
     notes: Optional[str] = None
@@ -183,7 +198,10 @@ class BrokerExpenseItemResponse(LegacyRowTolerantModel):
     e_invoice_uuid: Optional[str] = None
     receipt_reference: Optional[str] = None
     amount: float
-    tax_withholding_rate: float = 0.01
+    wht_subject: bool | None = None
+    vat_included: bool | None = None
+    vat_amount: float | None = Field(None, ge=0)
+    tax_withholding_rate: float = 0.0
     tax_withheld_amount: float = 0.0
     net_settled_amount: float = 0.0
     approval_status: str = "PENDING"

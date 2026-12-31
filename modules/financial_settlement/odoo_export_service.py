@@ -303,6 +303,41 @@ def generate_odoo_journal_entry_service(
             continue
 
         wht_amt_dec = q_money(exp.get("wht_amount_egp"))
+        if wht_amt_dec > 0:
+            from modules.common.errors import CodedHTTPException
+            from modules.common.withholding_tax import foreign_error
+            from modules.external_service_providers.model import ExternalServiceProvider
+
+            master = None
+            if exp.get("provider_id"):
+                master = db.get(ExternalServiceProvider, exp["provider_id"])
+            elif exp.get("provider_name"):
+                name = str(exp.get("provider_name") or "").strip()
+                if name:
+                    matches = (
+                        db.query(ExternalServiceProvider)
+                        .filter(
+                            ExternalServiceProvider.partner_name == name,
+                            ExternalServiceProvider.is_active.is_(True),
+                        )
+                        .limit(2)
+                        .all()
+                    )
+                    if len(matches) == 1:
+                        master = matches[0]
+            if master is not None and master.is_foreign:
+                raise foreign_error()
+            if exp.get("is_foreign"):
+                raise foreign_error()
+            effective_subject = exp.get("wht_subject")
+            if effective_subject is None and master is not None:
+                effective_subject = master.wht_subject
+            if effective_subject is False:
+                raise CodedHTTPException(
+                    422,
+                    "WHT_VAT_INVALID",
+                    f"لا يجوز تصدير خصم من المنبع لمورد غير خاضع ({inv_no}).",
+                )
         # A negative row (downward recalculation adjustment) reduces the payable: posted as a debit.
         debit_egp_dec = -amount_egp_dec if amount_egp_dec < 0 else Decimal("0")
         if wht_amt_dec > 0 and amount_egp_dec > 0:

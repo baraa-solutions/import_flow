@@ -140,10 +140,11 @@ class ExternalServiceProviderRepository:
         actor: str = SYSTEM_ACTOR,
         commit: bool = True,
     ) -> ExternalServiceProvider:
-        db_obj = ExternalServiceProvider(
-            partner_code=partner_code,
-            **partner_data.model_dump()
-        )
+        from modules.common.withholding_tax import check_master
+
+        values = partner_data.model_dump()
+        check_master(values)
+        db_obj = ExternalServiceProvider(partner_code=partner_code, **values)
         set_created_info(db_obj, actor)
         self.db.add(db_obj)
         resolved_actor = resolve_actor(actor)
@@ -184,7 +185,10 @@ class ExternalServiceProviderRepository:
         db_obj = self.get_by_id(provider_id)
         if not db_obj:
             return None
+        from modules.common.withholding_tax import check_master
+
         update_data = partner_data.model_dump(exclude_unset=True)
+        check_master(update_data, db_obj)
         old_data = {
             k: getattr(db_obj, k, None)
             for k in update_data.keys()

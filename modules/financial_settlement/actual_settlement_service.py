@@ -1590,7 +1590,7 @@ def settlement_expense_row(inv: AggregatedInvoiceItemSchema, allocation_rule: st
         bucket = CLEARANCE_CATEGORY_BUCKET[cat_code]
     else:
         bucket = actual_expense_bucket(inv.category, inv.party_type)
-    return {
+    row = {
         "invoice_no": inv.invoice_no,
         "category": BUCKET_ENGINE_CATEGORY[bucket],
         "provider_name": inv.party_name,
@@ -1612,6 +1612,11 @@ def settlement_expense_row(inv: AggregatedInvoiceItemSchema, allocation_rule: st
         "payer": getattr(inv, "payer", None),
         "is_seller_paid": getattr(inv, "is_seller_paid", None),
     }
+    for key in ("provider_id", "is_foreign", "wht_subject"):
+        val = getattr(inv, key, None)
+        if val is not None:
+            row[key] = val
+    return row
 
 
 def settlement_item_row(line: ActualLandedCostItemLine) -> Dict[str, Any]:

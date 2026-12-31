@@ -33,6 +33,8 @@ from modules.financial_settlement.model import (
 WHT_RATE_NOT_CONFIGURED = "WHT_RATE_NOT_CONFIGURED"
 
 from modules.common import enum_codes
+from modules.common.withholding_tax import amounts, taxable_base
+from modules.external_service_providers.model import ExternalServiceProvider
 from modules.common.decimal_money import q_money, to_decimal
 from modules.common.incoterm_freight_rules import (
     EXPORTER_PAYS_FREIGHT,
@@ -81,7 +83,32 @@ def _wht_missing_warning(tax_code: str, on_date: date, invoice_no: Optional[str]
 
 
 def _calc_wht_amount(amount_egp: float, rate_percent: float) -> float:
-    return round(amount_egp * (rate_percent / 100.0), 2)
+    return float(amounts(amount_egp, False, 0, True, rate_percent).withheld)
+
+
+def _taxable_provider(provider) -> bool:
+    return bool(provider and not provider.is_foreign and provider.wht_subject)
+
+
+def _named_carrier(db: Session, name: str | None):
+    """Legacy import-file summaries only record a name. Never guess among matches."""
+    if not name or not name.strip():
+        return None
+    rows = db.query(ExternalServiceProvider).filter(
+        ExternalServiceProvider.partner_name == name.strip(),
+        ExternalServiceProvider.is_active.is_(True),
+    ).limit(2).all()
+    return rows[0] if len(rows) == 1 else None
+
+
+def _invoice_subject(invoice, master) -> bool:
+    if master is not None and master.is_foreign:
+        return False
+    if invoice.wht_subject is not None:
+        return bool(invoice.wht_subject and invoice.wht_deducted)
+    # Legacy rows have no subject snapshot. Retain an explicitly recorded deduction
+    # unless the linked master rules it out. No database mutation on this read.
+    return bool(invoice.wht_deducted and (master is None or master.wht_subject is not False))
 
 
 def _fx_warning_from_exc(exc: HTTPException) -> Optional[SettlementMessage]:
@@ -568,6 +595,7 @@ def aggregate_clearance_invoices(
         raw_ccy = (cl_inv.currency or "").strip().upper()
         stored_rate = float(cl_inv.exchange_rate or 0.0)
         unpriced = False
+        fx_repriced = False
         reported_rate: Optional[float]
         amt: Optional[float]
 
@@ -606,6 +634,7 @@ def aggregate_clearance_invoices(
                     reported_rate, amt, unpriced = None, None, True
                 else:
                     reported_rate = resolved
+                    fx_repriced = True
                     amt = float(q_money(to_decimal(cl_inv.amount_fx) * to_decimal(resolved)))
 
         is_p = (cl_inv.payment_status or "").lower() in ("paid", "مسدد")
@@ -616,11 +645,29 @@ def aggregate_clearance_invoices(
         net: Optional[float]
         paid: float
         rem: Optional[float]
+        subject: Optional[bool] = None
 
         if unpriced or amt is None:
             net, paid, rem = None, 0.0, None
         else:
-            if cl_inv.wht_deducted:
+            subject = _invoice_subject(cl_inv, cl_inv.provider)
+            if fx_repriced and (to_decimal(cl_inv.vat_amount) > 0 or to_decimal(cl_inv.wht_amount) > 0):
+                fx_tax_msg = (
+                    f"تمت إعادة تسعير فاتورة التخليص {inv_ref} بعملة {inv_ccy}؛ "
+                    "يرجى مراجعة عملة قيمة الضريبة والخصم المسجلة يدوياً."
+                )
+                if not preview:
+                    from modules.common.errors import CodedHTTPException
+                    raise CodedHTTPException(422, "WHT_VAT_INVALID", fx_tax_msg)
+                messages.append(
+                    SettlementMessage(
+                        code="WHT_VAT_INVALID",
+                        severity="warning",
+                        message=fx_tax_msg,
+                    )
+                )
+            base = taxable_base(amt, cl_inv.vat_included, cl_inv.vat_amount, subject=subject)
+            if subject:
                 wht_date = cairo_date(cl_inv.invoice_date) or cairo_today()
                 configured = get_wht_rate_percent(db, WHT_CLEARANCE_SERVICES, wht_date)
                 if configured is None and not cl_inv.wht_amount:
@@ -640,10 +687,10 @@ def aggregate_clearance_invoices(
                     )
                 wht_rate = configured or 0.0
 
-            wht_amt = float(cl_inv.wht_amount or (_calc_wht_amount(amt, wht_rate) if cl_inv.wht_deducted else 0.0))
-            net = float(cl_inv.net_payable_egp or (amt - wht_amt))
-            if inv_ccy != "EGP" and (stored_rate <= 0 or stored_rate == 1.0):
-                net = round(amt - wht_amt, 2)
+            wht_amt = float(q_money(cl_inv.wht_amount)) if (subject and cl_inv.wht_amount) else (_calc_wht_amount(base, wht_rate) if subject else 0.0)
+            if subject and base and cl_inv.wht_amount and (cl_inv.wht_subject is not None or configured is not None):
+                wht_rate = float(q_money(to_decimal(wht_amt) * 100 / base))
+            net = float(q_money(base + to_decimal(cl_inv.vat_amount) - to_decimal(wht_amt)))
 
             paid = net if is_p else 0.0
             if is_part:
@@ -653,7 +700,7 @@ def aggregate_clearance_invoices(
                         message=f"فاتورة {inv_ref} للجهة {cl_inv.provider_name or '-'} مسددة جزئياً بدون تحديد للمبلغ المسدد بدقة",
                     )
                 )
-            rem = max(0.0, net - paid)
+            rem = max(0.0, float(q_money(to_decimal(net) - to_decimal(paid))))
 
         invoices.append(
             AggregatedInvoiceItemSchema(
@@ -687,6 +734,9 @@ def aggregate_clearance_invoices(
                 withholding_tax_rate=wht_rate,
                 withholding_tax_amount_egp=wht_amt,
                 net_payable_egp=net,
+                provider_id=cl_inv.provider_id,
+                is_foreign=cl_inv.provider.is_foreign if cl_inv.provider is not None else None,
+                wht_subject=subject if subject is not None else cl_inv.wht_subject,
                 source_module="Clearance Invoice CL-05",
                 notes=cl_inv.notes or f"فاتورة تخليص ومصاريف ميناء رقم {cl_inv.invoice_number}",
             )
@@ -709,7 +759,8 @@ def aggregate_clearance_invoices(
             wht_date = cairo_date(max(release_dates))
         else:
             wht_date = cairo_today()
-        configured = get_wht_rate_percent(db, WHT_CLEARANCE_SERVICES, wht_date)
+        broker = db.get(ExternalServiceProvider, imp.broker_id) if imp.broker_id else None
+        configured = get_wht_rate_percent(db, WHT_CLEARANCE_SERVICES, wht_date) if _taxable_provider(broker) else 0.0
         if configured is None:
             wht_warnings.append(_wht_missing_warning(WHT_CLEARANCE_SERVICES, wht_date, f"BROK-{imp.import_file_code}"))
             messages.append(
@@ -720,7 +771,7 @@ def aggregate_clearance_invoices(
             )
         wht_rate = configured or 0.0
         wht_amt = _calc_wht_amount(amt, wht_rate)
-        net = round(amt - wht_amt, 2)
+        net = float(q_money(to_decimal(amt) - to_decimal(wht_amt)))
         invoices.append(
             AggregatedInvoiceItemSchema(
                 invoice_id="BROKER-IMP",
@@ -742,6 +793,9 @@ def aggregate_clearance_invoices(
                 withholding_tax_rate=wht_rate,
                 withholding_tax_amount_egp=wht_amt,
                 net_payable_egp=net,
+                provider_id=imp.broker_id,
+                is_foreign=broker.is_foreign if broker is not None else None,
+                wht_subject=_taxable_provider(broker),
                 source_module="Clearance Invoice CL-05",
                 notes="إجمالي مصاريف التخليص والخدمات بالميناء",
             )
@@ -797,7 +851,7 @@ def aggregate_logistics_service_invoices(
             net_egp = float(lsi.net_payable_egp or 0.0)
         elif stored_rate > 0 and stored_rate != 1.0:
             lsi_rate = stored_rate
-            amt_egp = float(lsi.total_amount_egp or 0.0) or round(amt_fx * stored_rate, 2)
+            amt_egp = float(lsi.total_amount_egp or 0.0) or float(q_money(to_decimal(amt_fx) * to_decimal(stored_rate)))
             rem_egp = float(lsi.remaining_amount_egp or 0.0)
             net_egp = float(lsi.net_payable_egp or 0.0)
         else:
@@ -809,10 +863,18 @@ def aggregate_logistics_service_invoices(
                 lsi_rate, amt_egp, rem_egp, net_egp, unpriced = None, None, None, None, True
             else:
                 lsi_rate = resolved
-                amt_egp = round(amt_fx * resolved, 2)
-                wht_amt = float(lsi.wht_amount or 0.0)
-                net_egp = round(amt_egp - wht_amt, 2)
-                rem_egp = max(0.0, round(net_egp - float(lsi.paid_amount_egp or 0.0), 2))
+                amt_egp = float(q_money(to_decimal(amt_fx) * to_decimal(resolved)))
+
+        subject = _invoice_subject(lsi, lsi.partner)
+        wht_amt = 0.0
+        wht_rate = 0.0
+        if not unpriced:
+            wht_amt = float(q_money(lsi.wht_amount)) if (subject and lsi.wht_amount) else 0.0
+            base = taxable_base(amt_egp, lsi.vat_included, lsi.vat_amount, subject=subject)
+            if subject and base:
+                wht_rate = float(q_money(to_decimal(wht_amt) * 100 / base))
+            net_egp = float(q_money(base + to_decimal(lsi.vat_amount) - to_decimal(wht_amt)))
+            rem_egp = max(0.0, float(q_money(to_decimal(net_egp) - to_decimal(lsi.paid_amount_egp))))
 
         pt_map = {
             "freight": ("SHIPPING_LINE", "خط الشحن / وكيل النولون", "Freight Forwarding"),
@@ -839,9 +901,12 @@ def aggregate_logistics_service_invoices(
                 remaining_amount_egp=rem_egp,
                 payment_status="UNPAID" if unpriced else lsi.payment_status.upper(),
                 payment_reference=lsi.invoice_code,
-                withholding_tax_rate=0.0,
-                withholding_tax_amount_egp=float(lsi.wht_amount or 0.0),
+                withholding_tax_rate=wht_rate,
+                withholding_tax_amount_egp=wht_amt,
                 net_payable_egp=net_egp,
+                provider_id=lsi.partner_id,
+                is_foreign=lsi.partner.is_foreign if lsi.partner is not None else None,
+                wht_subject=subject,
                 source_module="Logistics Service Invoice LSI",
                 notes=lsi.notes or f"فاتورة خدمات لوجستية {lsi.partner_type} رقم {lsi.invoice_number}",
             )
@@ -870,11 +935,11 @@ def aggregate_inland_transport_invoices(
 
     has_trans_inv = False
     for tr in transports:
-        amt = round(float(tr.transport_fare_egp or 0.0), 2)
+        amt = float(q_money(to_decimal(tr.transport_fare_egp)))
         if amt > 0:
             has_trans_inv = True
             wht_date = cairo_date(tr.booking_date) or cairo_today()
-            configured = get_wht_rate_percent(db, WHT_TRANSPORT_SERVICES, wht_date)
+            configured = get_wht_rate_percent(db, WHT_TRANSPORT_SERVICES, wht_date) if _taxable_provider(tr.carrier) else 0.0
             if configured is None:
                 wht_warnings.append(_wht_missing_warning(WHT_TRANSPORT_SERVICES, wht_date, tr.waybill_number or tr.transport_code))
                 messages.append(
@@ -885,7 +950,7 @@ def aggregate_inland_transport_invoices(
                 )
             wht_rate = configured or 0.0
             wht = _calc_wht_amount(amt, wht_rate)
-            net = round(amt - wht, 2)
+            net = float(q_money(to_decimal(amt) - to_decimal(wht)))
             is_p = tr.status in ("Delivered", "Arrived at Warehouse", "COMPLETED")
             invoices.append(
                 AggregatedInvoiceItemSchema(
@@ -908,6 +973,9 @@ def aggregate_inland_transport_invoices(
                     withholding_tax_rate=wht_rate,
                     withholding_tax_amount_egp=wht,
                     net_payable_egp=net,
+                    provider_id=tr.carrier_id,
+                    is_foreign=tr.carrier.is_foreign if tr.carrier is not None else None,
+                    wht_subject=_taxable_provider(tr.carrier),
                     source_module="Inland Transport TR-01",
                     notes=f"نولون شاحنة {tr.truck_plate_number} السائق {tr.driver_name}",
                 )
@@ -932,11 +1000,11 @@ def aggregate_inland_transport_invoices(
                 )
             )
         elif wait_status == "CALCULATED" and wait_egp_raw is not None:
-            wait_egp = round(float(wait_egp_raw), 2)
+            wait_egp = float(q_money(to_decimal(wait_egp_raw)))
             if wait_egp > 0:
                 wht_date = cairo_date(tr.loading_end_at or tr.booking_date) or cairo_today()
                 wait_ref = tr.waiting_document_ref or f"WAIT-{tr.waybill_number or tr.transport_code}"
-                configured_w = get_wht_rate_percent(db, WHT_TRANSPORT_SERVICES, wht_date)
+                configured_w = get_wht_rate_percent(db, WHT_TRANSPORT_SERVICES, wht_date) if _taxable_provider(tr.carrier) else 0.0
                 if configured_w is None:
                     wht_warnings.append(_wht_missing_warning(WHT_TRANSPORT_SERVICES, wht_date, wait_ref))
                     messages.append(
@@ -947,11 +1015,11 @@ def aggregate_inland_transport_invoices(
                     )
                 wht_rate_w = configured_w or 0.0
                 wht_w = _calc_wht_amount(wait_egp, wht_rate_w)
-                net_w = round(wait_egp - wht_w, 2)
+                net_w = float(q_money(to_decimal(wait_egp) - to_decimal(wht_w)))
                 is_pw = tr.status in ("Delivered", "Arrived at Warehouse", "COMPLETED")
                 wait_curr = (getattr(tr, "waiting_currency", None) or "EGP").strip().upper()
                 wait_fc_raw = getattr(tr, "waiting_cost_amount", None)
-                wait_fc = round(float(wait_fc_raw if wait_fc_raw is not None else wait_egp), 2)
+                wait_fc = float(q_money(to_decimal(wait_fc_raw if wait_fc_raw is not None else wait_egp)))
                 wait_fx = round(wait_egp / wait_fc, 4) if wait_fc > 0 else 1.0
                 doc_note = f" | مستند: {tr.waiting_document_ref}" if getattr(tr, "waiting_document_ref", None) else ""
                 if getattr(tr, "waiting_document_url", None):
@@ -978,6 +1046,9 @@ def aggregate_inland_transport_invoices(
                         withholding_tax_rate=wht_rate_w,
                         withholding_tax_amount_egp=wht_w,
                         net_payable_egp=net_w,
+                        provider_id=tr.carrier_id,
+                        is_foreign=tr.carrier.is_foreign if tr.carrier is not None else None,
+                        wht_subject=_taxable_provider(tr.carrier),
                         source_module="Inland Transport D05 Loading Waiting",
                         notes=f"انتظار تحميل شاحنة {tr.truck_plate_number}{doc_note}",
                     )
@@ -986,7 +1057,8 @@ def aggregate_inland_transport_invoices(
     if not has_trans_inv and imp.inland_transport_cost_egp and imp.inland_transport_cost_egp > 0:
         amt = float(imp.inland_transport_cost_egp)
         wht_date = cairo_date(imp.inland_departure_date) or cairo_today()
-        configured = get_wht_rate_percent(db, WHT_TRANSPORT_SERVICES, wht_date)
+        carrier = _named_carrier(db, imp.inland_carrier_name)
+        configured = get_wht_rate_percent(db, WHT_TRANSPORT_SERVICES, wht_date) if _taxable_provider(carrier) else 0.0
         if configured is None:
             wht_warnings.append(
                 _wht_missing_warning(
@@ -1003,7 +1075,7 @@ def aggregate_inland_transport_invoices(
             )
         wht_rate = configured or 0.0
         wht = _calc_wht_amount(amt, wht_rate)
-        net = round(amt - wht, 2)
+        net = float(q_money(to_decimal(amt) - to_decimal(wht)))
         invoices.append(
             AggregatedInvoiceItemSchema(
                 invoice_id="TR-IMP",
@@ -1025,6 +1097,9 @@ def aggregate_inland_transport_invoices(
                 withholding_tax_rate=wht_rate,
                 withholding_tax_amount_egp=wht,
                 net_payable_egp=net,
+                provider_id=carrier.provider_id if carrier is not None else None,
+                is_foreign=carrier.is_foreign if carrier is not None else None,
+                wht_subject=_taxable_provider(carrier),
                 source_module="Inland Transport TR-01",
                 notes=f"نولون نقل الشحنة إلى المستودع {imp.inland_truck_plate_no or ''}",
             )
