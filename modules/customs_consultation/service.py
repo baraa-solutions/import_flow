@@ -6,7 +6,7 @@ import copy
 import logging
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException, status
@@ -413,13 +413,19 @@ def _recompute_metrics(db_session: CustomsConsultationSession, fx: Optional[Any]
     items = db_session.broker_quote_items or []
     if fx is not None:
         total_egp = sum(
-            (q.total_amount or 0.0) * fx.rate(q.currency, on_date)
-            for q in items
-            if q.is_applicable
+            (
+                Decimal(str(q.total_amount or 0)) * Decimal(str(fx.rate(q.currency, on_date)))
+                for q in items
+                if q.is_applicable
+            ),
+            Decimal("0"),
         )
     else:
-        total_egp = sum((q.total_amount or 0.0) for q in items if q.is_applicable)
-    db_session.total_broker_fees_egp = round(total_egp, 2)
+        total_egp = sum(
+            (Decimal(str(q.total_amount or 0)) for q in items if q.is_applicable),
+            Decimal("0"),
+        )
+    db_session.total_broker_fees_egp = total_egp.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _to_response(
@@ -792,7 +798,9 @@ class CustomsConsultationService:
             db, db_session.import_file_id, sim_req
         )
 
-        db_session.estimated_duties_egp = float(sim_res.breakdown.grand_total_payable_egp)
+        db_session.estimated_duties_egp = Decimal(str(sim_res.breakdown.grand_total_payable_egp)).quantize(
+            Decimal("0.000001"), rounding=ROUND_HALF_UP
+        )
         db_session.duty_breakdown_json = sim_res.breakdown.model_dump(mode="json")
         db_session.updated_by = modified_by
         db.commit()

@@ -12,6 +12,7 @@ Rules (Phase 3a, DOC-07 / DOC-08 / DOC-10 / DOC-22):
 """
 
 from datetime import datetime, date, timedelta, timezone
+from decimal import Decimal
 from typing import Any, Dict, List, Optional, Union
 
 from sqlalchemy import or_
@@ -626,9 +627,9 @@ def create_customs_declaration(
         acid_number=schema.acid_number,
         form4_number=schema.form4_number,
         bl_number=schema.bl_number,
-        total_cif_val_egp=schema.total_cif_val_egp if schema.total_cif_val_egp is not None else 0.0,
-        total_customs_duties_egp=schema.total_customs_duties_egp if schema.total_customs_duties_egp is not None else 0.0,
-        total_vat_egp=schema.total_vat_egp if schema.total_vat_egp is not None else 0.0,
+        total_cif_val_egp=Decimal(str(schema.total_cif_val_egp)) if schema.total_cif_val_egp is not None else Decimal("0"),
+        total_customs_duties_egp=Decimal(str(schema.total_customs_duties_egp)) if schema.total_customs_duties_egp is not None else Decimal("0"),
+        total_vat_egp=Decimal(str(schema.total_vat_egp)) if schema.total_vat_egp is not None else Decimal("0"),
         declaration_status="Draft Prepared",
         created_by=user,
         updated_by=user,

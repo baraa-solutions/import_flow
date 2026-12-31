@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 
 from fastapi import HTTPException, status
@@ -47,10 +48,20 @@ def _normalize_quote_fields(data: dict) -> dict:
     return data
 
 
-def quote_total(source) -> float:
+_MONEY_QUANTUM = Decimal("0.000001")
+
+
+def _to_dec(value) -> Decimal:
+    if value is None:
+        return Decimal("0")
+    return value if isinstance(value, Decimal) else Decimal(str(value))
+
+
+def quote_total(source) -> Decimal:
     """CCQ-05: a quote total is always the sum of its five cost components (a client total is ignored)."""
-    get = source.get if isinstance(source, dict) else (lambda name: getattr(source, name, 0.0))
-    return sum(float(get(name) or 0.0) for name in COST_COMPONENTS)
+    get = source.get if isinstance(source, dict) else (lambda name: getattr(source, name, Decimal("0")))
+    total = sum((_to_dec(get(name)) for name in COST_COMPONENTS), Decimal("0"))
+    return total.quantize(_MONEY_QUANTUM, rounding=ROUND_HALF_UP)
 
 
 def generate_rfq_code(db: Session) -> str:
@@ -83,14 +94,14 @@ def recalculate_rfq_metrics(db: Session, rfq: CustomsClearanceRFQ) -> CustomsCle
             return (q.currency or BASE_CURRENCY).strip().upper()
 
         currencies = {ccy(q) for q in active_quotes}
-        # lowest_clearance_cost is NOT NULL (no migration in this wave): mixed currencies without an EGP quote -> 0.0.
+        # lowest_clearance_cost is NOT NULL (no migration in this wave): mixed currencies without an EGP quote -> 0.
         priced = active_quotes if len(currencies) == 1 else [q for q in active_quotes if ccy(q) == BASE_CURRENCY]
-        rfq.lowest_clearance_cost = min((q.total_cost for q in priced), default=0.0)
+        rfq.lowest_clearance_cost = min((_to_dec(q.total_cost) for q in priced), default=Decimal("0"))
         rfq.fastest_turnaround_days = min(q.estimated_turnaround_days for q in active_quotes)
         if rfq.status == "Draft":
             rfq.status = "Quotations Received"
     else:
-        rfq.lowest_clearance_cost = 0.0
+        rfq.lowest_clearance_cost = Decimal("0")
         rfq.fastest_turnaround_days = 0
     return rfq
 

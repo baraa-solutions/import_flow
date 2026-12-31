@@ -1136,7 +1136,7 @@ def simulate_import_file_customs_duty_service(
             .first()
         )
 
-        grand_duties_egp = float(breakdown.grand_total_payable_egp)
+        grand_duties_egp = Decimal(str(breakdown.grand_total_payable_egp))
         breakdown_payload = breakdown.model_dump(mode="json")
 
         if consultation:
