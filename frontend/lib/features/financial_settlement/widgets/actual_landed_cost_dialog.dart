@@ -209,16 +209,41 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
     return false;
   }
 
+  void _syncLockKeyFromSettlements(List<dynamic> settlements) {
+    final matching = settlements
+        .where((s) => s.importFileId == widget.importFileId && s.isActive)
+        .firstOrNull;
+    if (matching == null || (matching.settlementId as int) <= 0) return;
+    final newKey = RecordLockKey(
+      entityType: 'financial_settlement_records',
+      entityId: matching.settlementId,
+    );
+    if (_lockKey == newKey) return;
+    setState(() => _lockKey = newKey);
+    Future.microtask(() {
+      if (!mounted || _lockKey != newKey) return;
+      ref.read(recordLockControllerProvider(newKey).notifier).acquire();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    ref.listen(financialSettlementProvider, (_, next) {
+      final list = next.valueOrNull;
+      if (list != null && _lockKey == null && mounted) {
+        _syncLockKeyFromSettlements(list);
+      }
+    });
     final lk = _lockKey;
     final lockState = lk != null
         ? ref.watch(recordLockControllerProvider(lk))
         : const RecordLockState();
     return UnsavedChangesGuard(
       isDirty: _isDirty,
-      child: Dialog(
+      child: RecordLockActivityScope(
+        lockKey: lk,
+        child: Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: ConstrainedBox(
@@ -293,6 +318,7 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
               ],
             ),
           ),
+        ),
         ),
       ),
     );

@@ -143,6 +143,8 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
       _incompleteError = null;
       _editingBankDocId = null;
       _editingBankDocCode = null;
+      _editingBankDocVersion = null;
+      _lockKey = null;
       _form4ImportFileId = null;
       _bankDocType = 'Form 4';
       _docReferenceNumberCtrl.clear();
@@ -296,8 +298,10 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 768;
 
-        return SelectionArea(
-          child: Form(
+        return RecordLockActivityScope(
+          lockKey: lk,
+          child: SelectionArea(
+            child: Form(
             key: _bankFormKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -387,6 +391,7 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
                 ),
               ],
             ),
+          ),
           ),
         );
       },

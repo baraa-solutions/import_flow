@@ -154,8 +154,10 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
         ? ref.watch(recordLockControllerProvider(lk))
         : const RecordLockState();
 
-    return SelectionArea(
-      child: AlertDialog(
+    return RecordLockActivityScope(
+      lockKey: lk,
+      child: SelectionArea(
+        child: AlertDialog(
         title: Row(
           children: [
             const Icon(Icons.verified, color: AppTheme.wcagEmerald),
@@ -253,6 +255,7 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
           )),
         ],
       ),
+    ),
     );
   }
 }

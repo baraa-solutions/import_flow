@@ -441,6 +441,32 @@ class RecordEditLockBanner extends ConsumerWidget {
   }
 }
 
+/// Wraps a lock-protected form/dialog so pointer interactions automatically
+/// call [RecordLockController.recordUserActivity] (preventing false minute-15
+/// idle expiration while the user is actively editing).
+class RecordLockActivityScope extends ConsumerWidget {
+  final RecordLockKey? lockKey;
+  final Widget child;
+
+  const RecordLockActivityScope({
+    super.key,
+    required this.lockKey,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lk = lockKey;
+    if (lk == null) return child;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) =>
+          ref.read(recordLockControllerProvider(lk).notifier).recordUserActivity(),
+      child: child,
+    );
+  }
+}
+
 class _ReadOnlyBadge extends StatelessWidget {
   final String label;
   final Color color;

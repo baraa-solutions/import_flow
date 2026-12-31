@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/stored_text.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../../core/widgets/concurrency_conflict_dialog.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
+import '../../../core/widgets/record_edit_lock_banner.dart';
 import '../providers/customs_clearance_provider.dart';
 
 /// Lab verdict codes accepted by `POST /customs-clearance/{id}/lab-test-result`.
@@ -101,11 +104,22 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
 
   bool _isSubmitting = false;
   bool _initializedDefaults = false;
+  RecordLockKey? _lockKey;
 
   @override
   void initState() {
     super.initState();
     _modeRecordLab = widget.isAlreadyUnderBond;
+    if (widget.clearanceId > 0) {
+      _lockKey = RecordLockKey(
+        entityType: 'customs_clearance_records',
+        entityId: widget.clearanceId,
+      );
+      Future.microtask(() {
+        if (!mounted || _lockKey == null) return;
+        ref.read(recordLockControllerProvider(_lockKey!).notifier).acquire();
+      });
+    }
   }
 
   @override
@@ -143,15 +157,16 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
     }
 
     setState(() => _isSubmitting = true);
+    final payload = buildUnderBondPayload(
+      bondRef: _bondRefController.text,
+      releaseDate: _releaseDate,
+      warehouseLocation: _quarantineLocController.text,
+      version: widget.version,
+    );
     try {
       await ref.read(customsClearanceProvider.notifier).releaseUnderBond(
             widget.clearanceId,
-            buildUnderBondPayload(
-              bondRef: _bondRefController.text,
-              releaseDate: _releaseDate,
-              warehouseLocation: _quarantineLocController.text,
-              version: widget.version,
-            ),
+            payload,
           );
       if (mounted) {
         _snack(l.underBondReleaseSuccess, AppSeverity.warning);
@@ -159,6 +174,22 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
         Navigator.of(context).pop();
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSubmitting = false);
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: widget.clearanceId,
+          fallbackSubmittedVersion: widget.version ?? 1,
+          currentDraftData: payload,
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          widget.onDone?.call();
+          Navigator.of(context).pop();
+        }
+        return;
+      }
       if (mounted) {
         _snack(l.underBondActionError(ApiErrorText.of(l, e)), AppSeverity.danger);
       }
@@ -203,16 +234,17 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
     }
 
     setState(() => _isSubmitting = true);
+    final payload = buildLabResultPayload(
+      verdict: verdict,
+      certificateNumber: _labCertController.text,
+      completionDate: _testDate,
+      remarks: _remarksController.text,
+      version: widget.version,
+    );
     try {
       await ref.read(customsClearanceProvider.notifier).recordLabTestResult(
             widget.clearanceId,
-            buildLabResultPayload(
-              verdict: verdict,
-              certificateNumber: _labCertController.text,
-              completionDate: _testDate,
-              remarks: _remarksController.text,
-              version: widget.version,
-            ),
+            payload,
           );
       if (mounted) {
         final passed = verdict == kLabConforming;
@@ -224,6 +256,22 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
         Navigator.of(context).pop();
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSubmitting = false);
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: widget.clearanceId,
+          fallbackSubmittedVersion: widget.version ?? 1,
+          currentDraftData: payload,
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          widget.onDone?.call();
+          Navigator.of(context).pop();
+        }
+        return;
+      }
       if (mounted) {
         _snack(l.underBondLabResultError(ApiErrorText.of(l, e)), AppSeverity.danger);
       }
@@ -284,20 +332,34 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final lk = _lockKey;
+    final lockState = lk != null
+        ? ref.watch(recordLockControllerProvider(lk))
+        : const RecordLockState();
 
     return Dialog(
       backgroundColor: AppTheme.surfaceOf(context),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusXl)),
-      child: SelectionArea(
-        child: Container(
-          width: 680,
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Header
+      child: RecordLockActivityScope(
+        lockKey: lk,
+        child: SelectionArea(
+          child: Container(
+            width: 680,
+            padding: const EdgeInsets.all(24),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (lk != null) ...[
+                    RecordEditLockBanner(
+                      lockKey: lk,
+                      onRetryAcquire: () =>
+                          ref.read(recordLockControllerProvider(lk).notifier).acquire(),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  // Header
                 Row(
                   children: [
                     Container(
@@ -409,7 +471,7 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
                           icon: Icons.check_circle_outline,
                           variant: AppButtonVariant.warning,
                           isLoading: _isSubmitting,
-                          onPressed: _isSubmitting ? null : _submitUnderBondRelease,
+                          onPressed: (_isSubmitting || lockState.isReadOnly) ? null : _submitUnderBondRelease,
                         ),
                       ],
                     ),
@@ -538,7 +600,7 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
                               ? AppButtonVariant.success
                               : (_labVerdict == kLabNonConforming ? AppButtonVariant.danger : AppButtonVariant.primary),
                           isLoading: _isSubmitting,
-                          onPressed: _isSubmitting ? null : _submitLabResult,
+                          onPressed: (_isSubmitting || lockState.isReadOnly) ? null : _submitLabResult,
                         ),
                       ],
                     ),
@@ -546,6 +608,7 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
               ],
             ),
           ),
+        ),
         ),
       ),
     );

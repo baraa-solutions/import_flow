@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/localization/domain_enum_labels.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/concurrency_conflict_dialog.dart';
@@ -270,6 +271,12 @@ class _CustomsFinalReleaseDialogState
 
     return CcStageDialogShell(
       title: l.ccRelTitle,
+      lockKey: (widget.clearanceRecord != null && widget.clearanceRecord!.customsClearanceId > 0)
+          ? RecordLockKey(
+              entityType: 'customs_clearance_records',
+              entityId: widget.clearanceRecord!.customsClearanceId,
+            )
+          : null,
       icon: Icons.verified_outlined,
       accent: AppTheme.emerald,
       chips: [

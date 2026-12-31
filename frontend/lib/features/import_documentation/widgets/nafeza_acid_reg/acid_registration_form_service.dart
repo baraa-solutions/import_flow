@@ -234,16 +234,24 @@ class AcidRegistrationFormService {
     required int selectedImportFileId,
     required int? editingAcidSessionId,
     required String? editingAcidCode,
+    int? editingAcidSessionVersion,
     required Map<String, dynamic> payload,
     required void Function(int sessionId, String acidCode)? onSaved,
   }) async {
     final l = context.l10n;
     final sessions = ref.read(acidSessionsProvider).valueOrNull ?? [];
-    final existing = sessions.where((s) => s.importFileId == selectedImportFileId && s.isActive).firstOrNull;
+    final matchedById = editingAcidSessionId != null
+        ? sessions.where((s) => s.acidId == editingAcidSessionId).firstOrNull
+        : null;
+    final existing = matchedById ??
+        (editingAcidSessionId == null
+            ? sessions.where((s) => s.importFileId == selectedImportFileId && s.isActive).firstOrNull
+            : null);
     final targetAcidId = editingAcidSessionId ?? existing?.acidId;
+    final resolvedVersion = editingAcidSessionVersion ?? existing?.version;
     final versionedPayload = Map<String, dynamic>.from(payload);
-    if (existing != null && !versionedPayload.containsKey('version')) {
-      versionedPayload['version'] = existing.version;
+    if (resolvedVersion != null && !versionedPayload.containsKey('version')) {
+      versionedPayload['version'] = resolvedVersion;
     }
     try {
       if (targetAcidId != null) {
@@ -276,7 +284,7 @@ class AcidRegistrationFormService {
           e,
           fallbackEntityName: 'acid_registration_sessions',
           fallbackRecordId: targetAcidId ?? selectedImportFileId,
-          fallbackSubmittedVersion: existing?.version ?? 1,
+          fallbackSubmittedVersion: resolvedVersion ?? 1,
           currentDraftData: versionedPayload,
         );
         if (res == ConcurrencyResolution.discardAndReload && context.mounted) {

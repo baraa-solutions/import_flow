@@ -240,8 +240,10 @@ class _ClearanceFormDialogState extends ConsumerState<ClearanceFormDialog> {
           ),
         ],
       ),
-      content: SelectionArea(
-        child: SizedBox(
+      content: RecordLockActivityScope(
+        lockKey: lk,
+        child: SelectionArea(
+          child: SizedBox(
           width: (MediaQuery.of(context).size.width - 32).clamp(320.0, 720.0),
           child: Form(
             key: _formKey,
@@ -386,6 +388,7 @@ class _ClearanceFormDialogState extends ConsumerState<ClearanceFormDialog> {
               ),
             ),
           ),
+        ),
         ),
       ),
       actions: ccDialogActions(

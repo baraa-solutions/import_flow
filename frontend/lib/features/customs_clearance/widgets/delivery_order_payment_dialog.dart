@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/concurrency_conflict_dialog.dart';
@@ -249,8 +250,17 @@ class _DeliveryOrderPaymentDialogState
     final partnersAsync = ref.watch(allPartnersProvider);
     final file = widget.file;
 
+    final existingRec = ref
+        .watch(customsClearanceProvider)
+        .valueOrNull
+        ?.where((r) => r.importFileId == widget.file.importFileId && r.isActive)
+        .firstOrNull;
+    final lockKey = (existingRec != null && existingRec.customsClearanceId > 0)
+        ? RecordLockKey(entityType: 'customs_clearance_records', entityId: existingRec.customsClearanceId)
+        : null;
     return CcStageDialogShell(
       title: l.ccDoTitle,
+      lockKey: lockKey,
       icon: Icons.directions_boat_filled_rounded,
       accent: AppTheme.cobalt,
       maxWidth: 820,

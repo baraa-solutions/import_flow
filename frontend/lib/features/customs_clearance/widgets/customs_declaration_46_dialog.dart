@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/localization/domain_enum_labels.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
@@ -263,6 +264,19 @@ class _CustomsDeclaration46DialogState
       isDirty: _isDirty,
       child: CcStageDialogShell(
         title: l.ccDecTitle,
+        lockKey: (() {
+          final existingRec = ref
+              .watch(customsClearanceProvider)
+              .valueOrNull
+              ?.where((r) => r.importFileId == widget.file.importFileId && r.isActive)
+              .firstOrNull;
+          return (existingRec != null && existingRec.customsClearanceId > 0)
+              ? RecordLockKey(
+                  entityType: 'customs_clearance_records',
+                  entityId: existingRec.customsClearanceId,
+                )
+              : null;
+        })(),
         icon: Icons.description_rounded,
         accent: AppTheme.orange,
         maxWidth: 860,

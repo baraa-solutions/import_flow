@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../import_files/models/import_file_model.dart';
@@ -311,6 +312,12 @@ class _FinalDutyAssessmentDialogState
 
     return CcStageDialogShell(
       title: l.ccAssessTitle,
+      lockKey: (widget.clearanceRecord != null && widget.clearanceRecord!.customsClearanceId > 0)
+          ? RecordLockKey(
+              entityType: 'customs_clearance_records',
+              entityId: widget.clearanceRecord!.customsClearanceId,
+            )
+          : null,
       icon: Icons.calculate_rounded,
       accent: AppTheme.cobalt,
       maxWidth: 900,

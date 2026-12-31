@@ -11,6 +11,7 @@ import '../../import_companies/providers/import_companies_provider.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../../suppliers/providers/suppliers_provider.dart';
 import '../models/import_documentation_model.dart';
+import '../providers/import_documentation_provider.dart';
 import 'nafeza_acid_reg/acid_broker_message_generator.dart';
 import 'nafeza_acid_reg/acid_broker_preview_card.dart';
 import 'nafeza_acid_reg/acid_parties_section_card.dart';
@@ -213,6 +214,7 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
       brokerPhoneCtrl: _brokerPhoneCtrl,
       requestedDateCtrl: _requestedDateCtrl,
     );
+    _syncLockKeyForAcidId(null);
   }
 
   void _handleImportFileChange(int? fileId, {bool notifyParent = true}) {
@@ -225,6 +227,7 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
         _editingAcidSessionId = null;
         _editingAcidCode = null;
       });
+      _syncLockKeyForAcidId(null);
       return;
     }
 
@@ -306,12 +309,17 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
       'requested_date': _requestedDateCtrl.text.trim(),
     };
 
+    final sessions = ref.read(acidSessionsProvider).valueOrNull ?? [];
+    final currentEditingVersion = _editingAcidSessionId != null
+        ? sessions.where((s) => s.acidId == _editingAcidSessionId).firstOrNull?.version
+        : null;
     final savedId = await AcidRegistrationFormService.submitAcidRequest(
       context: context,
       ref: ref,
       selectedImportFileId: _selectedImportFileId!,
       editingAcidSessionId: _editingAcidSessionId,
       editingAcidCode: _editingAcidCode,
+      editingAcidSessionVersion: currentEditingVersion,
       payload: payload,
       onSaved: widget.onSaved,
     );
@@ -321,6 +329,7 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
         _isSaving = false;
         if (savedId != null) _editingAcidSessionId = savedId;
       });
+      if (savedId != null) _syncLockKeyForAcidId(savedId);
     }
   }
 
@@ -332,7 +341,9 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
     final partners = ref.watch(partnersProvider).valueOrNull ?? [];
     final brokers = partners.where((p) => p.partnerType.contains('Broker') || p.partnerType.contains('مخلص')).toList();
 
-    return SelectionArea(
+    return RecordLockActivityScope(
+      lockKey: _lockKey,
+      child: SelectionArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isMobile = constraints.maxWidth < 768;
@@ -362,6 +373,7 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
                       _editingAcidSessionId = null;
                       _editingAcidCode = null;
                     });
+                    _syncLockKeyForAcidId(null);
                     widget.onCancelEdit?.call();
                   },
                   importFiles: importFiles,
@@ -461,6 +473,7 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
             ),
           );
         },
+      ),
       ),
     );
   }

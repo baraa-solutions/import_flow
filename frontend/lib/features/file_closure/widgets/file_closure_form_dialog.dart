@@ -56,6 +56,8 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
   bool _isLoading = false;
   bool _isDraftSaving = false;
   RecordLockKey? _lockKey;
+  int? _matchedClosureId;
+  int? _matchedClosureVersion;
 
   ClosureChecklistModel get _checklist => _precheck != null
       ? ClosureChecklistModel.fromStatusMap(_precheck!.checklistStatus)
@@ -124,9 +126,27 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
     final match = existingClosures.where((c) => c.importFileId == fileId).firstOrNull;
     if (match != null) {
       setState(() {
+        _matchedClosureId = match.closureId;
+        _matchedClosureVersion = match.version;
         if (match.auditorName.isNotEmpty) _auditorCtrl.text = match.auditorName;
         if (match.archiveLocation.isNotEmpty) _vaultCtrl.text = match.archiveLocation;
         if (match.archivalNotes != null) _notesCtrl.text = match.archivalNotes!;
+      });
+      if (!widget.isCloneDraft && match.closureId > 0) {
+        final newKey = RecordLockKey(entityType: 'file_closure_records', entityId: match.closureId);
+        if (_lockKey != newKey) {
+          _lockKey = newKey;
+          Future.microtask(() {
+            if (!mounted || _lockKey != newKey) return;
+            ref.read(recordLockControllerProvider(newKey).notifier).acquire();
+          });
+        }
+      }
+    } else if (widget.initialRecord == null || widget.isCloneDraft) {
+      setState(() {
+        _matchedClosureId = null;
+        _matchedClosureVersion = null;
+        _lockKey = null;
       });
     }
     _loadPrecheck(fileId);
@@ -156,10 +176,12 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
 
     final nav = Navigator.of(context);
     final checklist = _checklist;
+    final effectiveVersion = (widget.initialRecord != null && !widget.isCloneDraft)
+        ? widget.initialRecord!.version
+        : _matchedClosureVersion;
     final payload = {
       'import_file_id': _selectedImportFileId,
-      if (widget.initialRecord != null && !widget.isCloneDraft)
-        'version': widget.initialRecord!.version,
+      if (effectiveVersion != null) 'version': effectiveVersion,
       // The server's own evaluation, for the record: it is never trusted as the gate.
       'closure_checklist': checklist.toJson(),
       'auditor_name': _auditorCtrl.text.trim(),
@@ -195,8 +217,8 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
           context,
           e,
           fallbackEntityName: 'file_closure_records',
-          fallbackRecordId: init?.closureId ?? _selectedImportFileId ?? '',
-          fallbackSubmittedVersion: init?.version ?? 1,
+          fallbackRecordId: init?.closureId ?? _matchedClosureId ?? _selectedImportFileId ?? '',
+          fallbackSubmittedVersion: effectiveVersion ?? 1,
           currentDraftData: payload,
         );
         if (res == ConcurrencyResolution.discardAndReload && mounted) {
@@ -284,9 +306,11 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
         title: titleText,
         icon: widget.isCloneDraft ? Icons.difference_outlined : Icons.inventory_2_outlined,
       ),
-      content: SizedBox(
-        width: dialogWidth,
-        child: SelectionArea(
+      content: RecordLockActivityScope(
+        lockKey: lk,
+        child: SizedBox(
+          width: dialogWidth,
+          child: SelectionArea(
           child: Form(
             key: _formKey,
             child: SingleChildScrollView(
@@ -430,6 +454,7 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
             ),
           ),
         ),
+        ),
       ),
       actions: [
         AppButton(
@@ -449,7 +474,7 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
           variant: AppButtonVariant.ghost,
           icon: Icons.cleaning_services_outlined,
           size: AppButtonSize.small,
-          onPressed: busy
+          onPressed: saveDisabled
               ? null
               : () => setState(() {
                     _notesCtrl.clear();

@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../../core/widgets/concurrency_conflict_dialog.dart';
 import '../models/customs_clearance_model.dart';
 import '../providers/customs_clearance_provider.dart';
 import 'cc_dialog_shell.dart';
@@ -153,6 +155,25 @@ class _PreForm4NafezaWorkflowDialogState
         );
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSubmittingTariff = false);
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: _record.customsClearanceId,
+          fallbackSubmittedVersion: _record.version,
+          currentDraftData: {
+            'tariff_coding_date': date,
+            'notes': _tariffCodingNotesController.text.trim(),
+          },
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          final latest = await ref.read(customsClearanceProvider.notifier).getRecord(_record.customsClearanceId);
+          if (mounted) setState(() => _record = latest);
+        }
+        return;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(
@@ -199,6 +220,26 @@ class _PreForm4NafezaWorkflowDialogState
         );
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSubmittingBankLink = false);
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: _record.customsClearanceId,
+          fallbackSubmittedVersion: _record.version,
+          currentDraftData: {
+            'bank_link_accepted_date': date,
+            'bank_name': _bankNameController.text.trim(),
+            'notes': _bankLinkNotesController.text.trim(),
+          },
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          final latest = await ref.read(customsClearanceProvider.notifier).getRecord(_record.customsClearanceId);
+          if (mounted) setState(() => _record = latest);
+        }
+        return;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(
@@ -247,6 +288,26 @@ class _PreForm4NafezaWorkflowDialogState
         );
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSubmittingPaymentRequest = false);
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: _record.customsClearanceId,
+          fallbackSubmittedVersion: _record.version,
+          currentDraftData: {
+            'duty_payment_requested_date': date,
+            'nafeza_claim_number': _claimNumberController.text.trim(),
+            'notes': _paymentRequestNotesController.text.trim(),
+          },
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          final latest = await ref.read(customsClearanceProvider.notifier).getRecord(_record.customsClearanceId);
+          if (mounted) setState(() => _record = latest);
+        }
+        return;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           AppTheme.snackBar(
@@ -266,7 +327,17 @@ class _PreForm4NafezaWorkflowDialogState
     final l = context.l10n;
     final isAr = l.isArabic;
 
+    final lockKey = _record.customsClearanceId > 0
+        ? RecordLockKey(
+            entityType: 'customs_clearance_records',
+            entityId: _record.customsClearanceId,
+          )
+        : null;
+    final isLockedReadOnly = lockKey != null &&
+        ref.watch(recordLockControllerProvider(lockKey)).isReadOnly;
+
     return CcStageDialogShell(
+      lockKey: lockKey,
       title: isAr
           ? 'منظومة نافذة والربط البنكي — إجراءات ما قبل فورمة 4'
           : 'Nafeza Platform & Bank Linkage — Pre-Form 4 Workflow',
@@ -328,7 +399,7 @@ class _PreForm4NafezaWorkflowDialogState
               dateController: _tariffCodingDateController,
               notesController: _tariffCodingNotesController,
               isSubmitting: _isSubmittingTariff,
-              onSubmit: () => _submitTariffCoding(l),
+              onSubmit: isLockedReadOnly ? () {} : () => _submitTariffCoding(l),
             ),
             const SizedBox(height: 16),
             PreForm4BankLinkCard(
@@ -339,7 +410,7 @@ class _PreForm4NafezaWorkflowDialogState
               bankNameController: _bankNameController,
               notesController: _bankLinkNotesController,
               isSubmitting: _isSubmittingBankLink,
-              onSubmit: () => _submitBankLink(l),
+              onSubmit: isLockedReadOnly ? () {} : () => _submitBankLink(l),
             ),
             const SizedBox(height: 16),
             PreForm4PaymentRequestCard(
@@ -351,7 +422,7 @@ class _PreForm4NafezaWorkflowDialogState
               estimatedAmountController: _estimatedAmountController,
               notesController: _paymentRequestNotesController,
               isSubmitting: _isSubmittingPaymentRequest,
-              onSubmit: () => _submitPaymentRequest(l),
+              onSubmit: isLockedReadOnly ? () {} : () => _submitPaymentRequest(l),
             ),
           ],
         ),

@@ -9,6 +9,7 @@ import 'package:frontend/core/localization/api_error_text.dart';
 import 'package:frontend/core/localization/app_locales.dart';
 import 'package:frontend/core/localization/app_localizations_ar.dart';
 import 'package:frontend/core/localization/app_localizations_en.dart';
+import 'package:frontend/core/network/api_client.dart';
 import 'package:frontend/core/services/record_lock_service.dart';
 import 'package:frontend/core/widgets/concurrency_conflict_dialog.dart';
 import 'package:frontend/core/widgets/record_edit_lock_banner.dart';
@@ -16,12 +17,14 @@ import 'package:frontend/features/auth/providers/current_permissions_provider.da
 import 'package:frontend/features/customs_clearance/models/clearance_expense_invoice_model.dart';
 import 'package:frontend/features/customs_clearance/models/customs_clearance_model.dart';
 import 'package:frontend/features/customs_clearance/providers/customs_clearance_provider.dart';
+import 'package:frontend/features/customs_clearance/widgets/clearance_dialogs/clearance_final_release_fallback_dialog.dart';
 import 'package:frontend/features/customs_clearance/widgets/clearance_dialogs/clearance_form_dialog.dart';
 import 'package:frontend/features/customs_clearance/widgets/under_bond_release_dialog.dart';
 import 'package:frontend/features/file_closure/models/file_closure_model.dart';
 import 'package:frontend/features/file_closure/providers/file_closure_provider.dart';
 import 'package:frontend/features/import_documentation/models/import_documentation_model.dart';
 import 'package:frontend/features/import_documentation/providers/import_documentation_provider.dart';
+import 'package:frontend/features/import_documentation/widgets/nafeza_acid_reg/acid_registration_form_service.dart';
 import 'package:frontend/features/import_files/models/import_file_model.dart';
 import 'package:frontend/features/import_files/providers/import_files_provider.dart';
 import 'package:frontend/features/logistics_invoices/models/logistics_invoice_models.dart';
@@ -628,4 +631,360 @@ void main() {
       expect(find.widgetWithText(TextFormField, 'USER-DRAFT-46'), findsOneWidget);
     });
   });
+
+  group('Batch D Round 2 regression tests', () {
+    test('scoped X-Edit-Lock-Token never poisons unrelated mutating requests', () async {
+      final lockService = _StubRecordLockService(
+        acquireHandler: (entityType, entityId) async => RecordLockInfo(
+          lockToken: 'tok-$entityType-$entityId',
+          entityType: entityType,
+          entityId: entityId,
+          lockedBy: 'me',
+          isOwner: true,
+        ),
+      );
+      final container = ProviderContainer(
+        overrides: [recordLockServiceProvider.overrideWithValue(lockService)],
+      );
+      addTearDown(container.dispose);
+
+      // Acquire lock on import_files:1 through the real family provider (syncActiveToken: false).
+      const key = RecordLockKey(entityType: 'import_files', entityId: 1);
+      final sub = container.listen(recordLockControllerProvider(key), (_, __) {});
+      addTearDown(sub.close);
+      await container.read(recordLockControllerProvider(key).notifier).acquire();
+
+      final registry = container.read(editLockTokenRegistryProvider);
+      expect(
+        registry.resolve(RequestOptions(method: 'PUT', path: '/api/v1/import-files/1')),
+        'tok-import_files-1',
+      );
+      expect(
+        registry.resolve(RequestOptions(method: 'DELETE', path: '/api/v1/customs-clearance/invoices/99')),
+        isNull,
+      );
+      expect(
+        registry.resolve(RequestOptions(method: 'PUT', path: '/api/v1/import-files/2')),
+        isNull,
+      );
+      expect(
+        registry.resolve(RequestOptions(
+          method: 'POST',
+          path: '/api/v1/some-unscoped-endpoint',
+        )),
+        isNull,
+      );
+
+      // Body-keyed customs clearance action matches its locked record.
+      const ccKey = RecordLockKey(entityType: 'customs_clearance_records', entityId: 55);
+      final ccSub = container.listen(recordLockControllerProvider(ccKey), (_, __) {});
+      addTearDown(ccSub.close);
+      await container.read(recordLockControllerProvider(ccKey).notifier).acquire();
+
+      expect(
+        registry.resolve(RequestOptions(
+          method: 'POST',
+          path: '/api/v1/customs-clearance/tariff-coding',
+          data: {'customs_clearance_id': 55},
+        )),
+        'tok-customs_clearance_records-55',
+      );
+      expect(
+        registry.resolve(RequestOptions(
+          method: 'POST',
+          path: '/api/v1/customs-clearance/tariff-coding',
+          data: {'customs_clearance_id': 99},
+        )),
+        isNull,
+      );
+
+      // Explicit kEditLockKeyExtra never falls back to a different token.
+      registry.setActiveToken('legacy-global-token');
+      expect(
+        registry.resolve(RequestOptions(
+          method: 'PUT',
+          path: '/api/v1/import-files/9',
+          extra: {kEditLockKeyExtra: 'import_files:9'},
+        )),
+        isNull,
+      );
+      registry.setActiveToken(null);
+
+      // Verify full Dio interceptor integration end-to-end (with syncActiveToken: false).
+      final dio = container.read(dioProvider);
+      final seenHeaders = <String, String?>{};
+      dio.httpClientAdapter = _RecordingAdapter()
+        ..handler = (opts) {
+          seenHeaders['${opts.method} ${opts.path}'] =
+              opts.headers[kEditLockTokenHeader]?.toString();
+          return ResponseBody.fromString(
+            '{}',
+            200,
+            headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+          );
+        };
+      await dio.put<dynamic>('/api/v1/import-files/1', data: {'notes': 'ok'});
+      await dio.delete<dynamic>('/api/v1/customs-clearance/invoices/99');
+      expect(
+        seenHeaders.entries.firstWhere((e) => e.key.startsWith('PUT ') && e.key.endsWith('/import-files/1')).value,
+        'tok-import_files-1',
+      );
+      expect(
+        seenHeaders.entries.firstWhere((e) => e.key.startsWith('DELETE ') && e.key.endsWith('/customs-clearance/invoices/99')).value,
+        isNull,
+      );
+    });
+
+    test('resolveEditLockRegistryKey maps all canonical BATCH-D-BE routes', () {
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/import-files/11')),
+        'import_files:11',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/customs-clearance/22')),
+        'customs_clearance_records:22',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/customs-clearance/invoices/33')),
+        'clearance_expense_invoices:33',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/customs-clearance/adjustments/44')),
+        'customs_declaration_adjustments:44',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/import-documentation/acid-sessions/55')),
+        'acid_registration_sessions:55',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/import-documentation/banking-documents/66')),
+        'banking_document_sessions:66',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/bank-form4/77')),
+        'bank_form4_records:77',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/logistics-invoices/88')),
+        'logistics_service_invoices:88',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/logistics-invoices/advances/99/settle')),
+        'clearance_advance_payments:99',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/file-closure/12')),
+        'file_closure_records:12',
+      );
+      expect(
+        resolveEditLockRegistryKey(RequestOptions(path: '/api/v1/financial-settlement/34')),
+        'financial_settlement_records:34',
+      );
+    });
+
+    testWidgets('AcidRegistrationFormService matches editingAcidSessionId before importFileId and honors explicit version',
+        (tester) async {
+      final adapter = _RecordingAdapter()
+        ..handler = (opts) => ResponseBody.fromString(
+              jsonEncode({
+                'acid_id': 202,
+                'acid_code': 'ACID-202',
+                'acid_number': '1234567890123456789',
+                'importer_name': 'Co',
+                'importer_tax_id': '123',
+                'exporter_name': 'Exp',
+                'exporter_reg_id': '999',
+                'exporter_country': 'CN',
+                'proforma_invoice_no': 'PI-2',
+                'pol_name': 'Shanghai',
+                'pod_name': 'Alex',
+                'status': 'Requested',
+                'version': 9,
+                'created_at': '2026-12-01',
+                'updated_at': '2026-12-01',
+              }),
+              200,
+              headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+            );
+      final dio = Dio()..httpClientAdapter = adapter;
+
+      final s1 = AcidRegistrationModel.fromJson({
+        'acid_id': 101,
+        'acid_code': 'ACID-101',
+        'acid_number': '1111111111111111111',
+        'import_file_id': 10,
+        'importer_name': 'Co',
+        'importer_tax_id': '123',
+        'exporter_name': 'Exp',
+        'exporter_reg_id': '999',
+        'exporter_country': 'CN',
+        'proforma_invoice_no': 'PI-1',
+        'pol_name': 'Shanghai',
+        'pod_name': 'Alex',
+        'status': 'Requested',
+        'is_active': true,
+        'version': 2,
+        'created_at': '2026-12-01',
+        'updated_at': '2026-12-01',
+      });
+      final s2 = AcidRegistrationModel.fromJson({
+        'acid_id': 202,
+        'acid_code': 'ACID-202',
+        'acid_number': '2222222222222222222',
+        'import_file_id': 10,
+        'importer_name': 'Co',
+        'importer_tax_id': '123',
+        'exporter_name': 'Exp',
+        'exporter_reg_id': '999',
+        'exporter_country': 'CN',
+        'proforma_invoice_no': 'PI-2',
+        'pol_name': 'Shanghai',
+        'pod_name': 'Alex',
+        'status': 'Requested',
+        'is_active': true,
+        'version': 7,
+        'created_at': '2026-12-01',
+        'updated_at': '2026-12-01',
+      });
+
+      final acidNotifier = _StubAcidSessionsNotifier(dio, [s1, s2]);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [acidSessionsProvider.overrideWith((ref) => acidNotifier)],
+          child: localizedApp(
+            locale: AppLocales.english,
+            home: Consumer(
+              builder: (context, ref, _) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () => AcidRegistrationFormService.submitAcidRequest(
+                    context: context,
+                    ref: ref,
+                    selectedImportFileId: 10,
+                    editingAcidSessionId: 202,
+                    editingAcidCode: 'ACID-202',
+                    editingAcidSessionVersion: 8,
+                    payload: {'import_file_id': 10},
+                    onSaved: null,
+                  ),
+                  child: const Text('Submit Acid'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Submit Acid'));
+      await tester.pumpAndSettle();
+
+      expect(acidNotifier.lastUpdateId, 202);
+      expect(acidNotifier.lastUpdatePayload?['version'], 8);
+    });
+
+    testWidgets('ClearanceFinalReleaseFallbackDialog opens ConcurrencyConflictDialog on 409',
+        (tester) async {
+      final record = CustomsClearanceModel(
+        customsClearanceId: 88,
+        clearanceCode: 'CC-88',
+        importFileId: 10,
+        releasePermitNo: 'REL-OLD',
+        version: 4,
+        createdAt: '2026-12-01',
+        updatedAt: '2026-12-01',
+      );
+      final lockService = _StubRecordLockService(
+        acquireHandler: (entityType, entityId) async => RecordLockInfo(
+          lockToken: 'tok-88',
+          entityType: entityType,
+          entityId: entityId,
+          lockedBy: 'me',
+          isOwner: true,
+        ),
+      );
+      final ccNotifier = _CompleteRelease409Notifier([record]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            recordLockServiceProvider.overrideWithValue(lockService),
+            customsClearanceProvider.overrideWith((ref) => ccNotifier),
+          ],
+          child: localizedApp(
+            locale: AppLocales.english,
+            home: Scaffold(body: ClearanceFinalReleaseFallbackDialog(record: record)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(lockService.acquiredKeys, contains('customs_clearance_records:88'));
+      final permitField = find.widgetWithText(TextFormField, 'REL-OLD');
+      await tester.enterText(permitField, 'REL-DRAFT');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(const AppLocalizationsEn().customsClearanceConfirmReleaseBtn));
+      await tester.pumpAndSettle();
+
+      expect(ccNotifier.lastPayload?['version'], 4);
+      expect(find.byType(ConcurrencyConflictDialog), findsOneWidget);
+      await tester.tap(find.text('Review Form'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextFormField, 'REL-DRAFT'), findsOneWidget);
+    });
+  });
+}
+
+class _StubAcidSessionsNotifier extends StateNotifier<AsyncValue<List<AcidRegistrationModel>>>
+    implements AcidSessionsNotifier {
+  final Dio _unused;
+  _StubAcidSessionsNotifier(this._unused, List<AcidRegistrationModel> initial)
+      : super(AsyncValue.data(initial));
+
+  int? lastUpdateId;
+  Map<String, dynamic>? lastUpdatePayload;
+
+  @override
+  Future<AcidRegistrationModel?> updateAcidSession(int acidId, Map<String, dynamic> payload) async {
+    lastUpdateId = acidId;
+    lastUpdatePayload = Map<String, dynamic>.from(payload);
+    final _ = _unused;
+    return state.valueOrNull?.where((s) => s.acidId == acidId).firstOrNull;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CompleteRelease409Notifier extends StateNotifier<AsyncValue<List<CustomsClearanceModel>>>
+    implements CustomsClearanceNotifier {
+  _CompleteRelease409Notifier(List<CustomsClearanceModel> records)
+      : super(AsyncValue.data(records));
+
+  Map<String, dynamic>? lastPayload;
+
+  @override
+  Future<CustomsClearanceModel?> completeRelease(int recordId, Map<String, dynamic> payload) async {
+    lastPayload = Map<String, dynamic>.from(payload);
+    final reqOpts = RequestOptions(path: '/api/v1/customs-clearance/$recordId/complete-release');
+    throw DioException(
+      requestOptions: reqOpts,
+      type: DioExceptionType.badResponse,
+      response: Response(
+        requestOptions: reqOpts,
+        statusCode: 409,
+        data: {
+          'detail': {
+            'code': ApiErrorCode.recordVersionConflict,
+            'message': 'Conflict',
+            'table': 'customs_clearance_records',
+            'record_id': recordId,
+            'client_version': payload['version'] ?? 1,
+            'server_version': ((payload['version'] as num?)?.toInt() ?? 1) + 1,
+          },
+        },
+      ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

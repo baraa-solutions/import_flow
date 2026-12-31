@@ -73,13 +73,32 @@ class EditLockTokenRegistry {
     final extraKey = options.extra[kEditLockKeyExtra]?.toString();
     if (extraKey != null && extraKey.isNotEmpty) {
       final keyed = _keyedTokens[extraKey]?.trim();
-      if (keyed != null && keyed.isNotEmpty) {
-        return keyed;
-      }
+      return (keyed != null && keyed.isNotEmpty) ? keyed : null;
     }
     final resolved = _resolver?.call(options)?.trim();
     if (resolved != null && resolved.isNotEmpty) {
       return resolved;
+    }
+    final targetKey = resolveEditLockRegistryKey(options);
+    if (targetKey != null) {
+      final exact = _keyedTokens[targetKey]?.trim();
+      if (exact != null && exact.isNotEmpty) {
+        return exact;
+      }
+      // Support singular legacy alias (e.g. `import_file:42` for `/import-files/42`).
+      final legacyAlias = _singularAliasForKey(targetKey);
+      if (legacyAlias != null) {
+        final aliasTok = _keyedTokens[legacyAlias]?.trim();
+        if (aliasTok != null && aliasTok.isNotEmpty) {
+          return aliasTok;
+        }
+      }
+      // Never poison an unrelated entity with a fallback token when scoped locks exist.
+      if (_activeToken == null) {
+        return null;
+      }
+    } else if (_activeToken == null) {
+      return null;
     }
     final fallback = _activeToken?.trim();
     if (fallback != null && fallback.isNotEmpty) {
@@ -88,12 +107,119 @@ class EditLockTokenRegistry {
     return null;
   }
 
+  static String? _singularAliasForKey(String registryKey) {
+    final idx = registryKey.indexOf(':');
+    if (idx <= 0) return null;
+    final entityType = registryKey.substring(0, idx);
+    final entityId = registryKey.substring(idx + 1);
+    const aliases = <String, String>{
+      'import_files': 'import_file',
+      'customs_clearance_records': 'customs_clearance',
+      'acid_registration_sessions': 'acid_session',
+      'banking_document_sessions': 'banking_document',
+      'file_closure_records': 'file_closure',
+      'financial_settlement_records': 'financial_settlement',
+    };
+    final mapped = aliases[entityType];
+    return mapped == null ? null : '$mapped:$entityId';
+  }
+
   /// Clears all registered hooks and tokens.
   void clearAll() {
     _activeToken = null;
     _resolver = null;
     _keyedTokens.clear();
   }
+}
+
+/// Resolves the canonical `BATCH-D-BE` lock key (`entity_type:entity_id`) from [options].
+String? resolveEditLockRegistryKey(RequestOptions options) {
+  final rawPath = options.path.split('?').first;
+  String normalized = rawPath.trim();
+  // Strip scheme/host if a full URL (e.g. from ApiConstants.baseUrl) was passed.
+  final uri = Uri.tryParse(normalized);
+  if (uri != null && uri.hasAuthority) {
+    normalized = uri.path;
+  }
+  if (normalized.startsWith('/api/v1/')) {
+    normalized = normalized.substring('/api/v1'.length);
+  } else if (normalized.startsWith('api/v1/')) {
+    normalized = '/${normalized.substring('api/v1/'.length)}';
+  } else if (!normalized.startsWith('/')) {
+    normalized = '/$normalized';
+  }
+  final segments = normalized.split('/').where((s) => s.isNotEmpty).toList();
+  if (segments.isEmpty) return null;
+
+  String? numericOrId(int idx) {
+    if (idx >= segments.length) return null;
+    final seg = segments[idx].trim();
+    if (seg.isEmpty) return null;
+    return seg;
+  }
+
+  final first = segments[0];
+  if (first == 'import-files') {
+    final id = numericOrId(1);
+    return id != null ? 'import_files:$id' : null;
+  }
+  if (first == 'customs-clearance') {
+    if (segments.length >= 3 && segments[1] == 'invoices') {
+      return 'clearance_expense_invoices:${segments[2]}';
+    }
+    if (segments.length >= 3 && segments[1] == 'adjustments') {
+      return 'customs_declaration_adjustments:${segments[2]}';
+    }
+    if (segments.length >= 2 && RegExp(r'^\d+$').hasMatch(segments[1])) {
+      return 'customs_clearance_records:${segments[1]}';
+    }
+    // Body-keyed action endpoints (tariff-coding, bank-link-accepted, pay-duty, release, etc.)
+    final data = options.data;
+    if (data is Map) {
+      final ccId = data['customs_clearance_id'] ?? data['clearance_id'];
+      if (ccId != null && ccId.toString().trim().isNotEmpty) {
+        return 'customs_clearance_records:${ccId.toString().trim()}';
+      }
+    }
+    return null;
+  }
+  if (first == 'import-documentation') {
+    if (segments.length >= 3 && segments[1] == 'acid-sessions') {
+      return 'acid_registration_sessions:${segments[2]}';
+    }
+    if (segments.length >= 3 && segments[1] == 'banking-documents') {
+      return 'banking_document_sessions:${segments[2]}';
+    }
+    return null;
+  }
+  if (first == 'bank-form4') {
+    if (segments.length >= 2 && RegExp(r'^\d+$').hasMatch(segments[1])) {
+      return 'bank_form4_records:${segments[1]}';
+    }
+    return null;
+  }
+  if (first == 'logistics-invoices') {
+    if (segments.length >= 3 && segments[1] == 'advances') {
+      return 'clearance_advance_payments:${segments[2]}';
+    }
+    if (segments.length >= 2 && RegExp(r'^\d+$').hasMatch(segments[1])) {
+      return 'logistics_service_invoices:${segments[1]}';
+    }
+    return null;
+  }
+  if (first == 'file-closure') {
+    if (segments.length >= 2 && RegExp(r'^\d+$').hasMatch(segments[1])) {
+      return 'file_closure_records:${segments[1]}';
+    }
+    return null;
+  }
+  if (first == 'financial-settlement') {
+    if (segments.length >= 2 && RegExp(r'^\d+$').hasMatch(segments[1])) {
+      return 'financial_settlement_records:${segments[1]}';
+    }
+    return null;
+  }
+  return null;
 }
 
 /// Shared registry used by [dioProvider] and [uploadDioProvider] to attach
