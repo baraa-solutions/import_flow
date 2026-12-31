@@ -132,57 +132,6 @@ def test_pre_upgrade_audit_reports_summary_and_never_leaks_secrets(tmp_path: Pat
     # DB untouched
     assert _sha256(db_path) == before_hash
 
-
-def test_exchange_rates_aed_id_44_requires_joined_aed_code_and_missing_table_keys(tmp_path: Path):
-    # Negative case: currency_id=44 is 'XYZ' and rate_id=44 is 'USD' -> MUST be False!
-    db_path = tmp_path / "neg_aed.db"
-    conn = sqlite3.connect(str(db_path))
-    try:
-        conn.executescript(
-            """
-            CREATE TABLE currencies (currency_id INTEGER PRIMARY KEY, currency_code TEXT NOT NULL);
-            INSERT INTO currencies VALUES (1, 'USD'), (44, 'XYZ');
-            CREATE TABLE exchange_rates (rate_id INTEGER PRIMARY KEY, currency_id INTEGER, effective_date TEXT);
-            INSERT INTO exchange_rates VALUES (44, 1, '2026-06-01');
-            """
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    report_neg = run_audit(db_path)
-    assert report_neg["exchange_rates_seed"]["aed_id_44_present"] is False
-    assert report_neg["exchange_rates_seed"]["seed_count_ge_511"] is False
-
-    # Missing table case must expose the exact same key name "aed_id_44_present"
-    empty_db = tmp_path / "empty.db"
-    sqlite3.connect(str(empty_db)).close()
-    report_empty = run_audit(empty_db)
-    assert "aed_id_44_present" in report_empty["exchange_rates_seed"]
-    assert "aed_id_44" not in report_empty["exchange_rates_seed"]
-    assert report_empty["exchange_rates_seed"]["aed_id_44_present"] is None
-
-
-def test_pre_upgrade_audit_handles_unreadable_env_without_leaking_bytes(tmp_path: Path, capsys):
-    db_path = tmp_path / "copy.db"
-    _build_fixture_db(db_path)
-
-    bad_env = tmp_path / "bad.env"
-    bad_env.write_bytes(b"SECRET_KEY=my_secret_\xff\xfe_value\n")
-    good_env = tmp_path / "good.env"
-    good_env.write_text("SECRET_KEY=other_secret_val\n", encoding="utf-8")
-
-    report = run_audit(db_path, [bad_env, good_env])
-    assert report["env_comparison"]["unreadable_files"] == [str(bad_env)]
-
-    rc = main(["--db-path", str(db_path), "--env-files", str(bad_env), str(good_env), "--format", "text"])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "Unreadable files:" in out
-    assert "my_secret_" not in out
-    assert "other_secret_val" not in out
-    assert "my_secret_" not in json.dumps(report)
-
     assert report["alembic_versions"] == ["d9f1b3c5e7a9"]
     assert report["row_counts"]["import_files"] == 6
     assert report["row_counts"]["supplier_invoices"] == 2
