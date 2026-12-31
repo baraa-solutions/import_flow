@@ -47,7 +47,7 @@ class _MockFileClosureNotifier extends FileClosureNotifier {
   }
 
   @override
-  Future<void> softDeleteClosure(int closureId) async {
+  Future<void> softDeleteClosure(int closureId, {int? version}) async {
     initialRecords.removeWhere((r) => r.closureId == closureId);
     state = AsyncValue.data(initialRecords);
   }
