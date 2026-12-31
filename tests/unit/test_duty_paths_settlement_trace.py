@@ -180,7 +180,7 @@ def _seed_decl46_stub(db, imp: ImportFile, *, dec_no: str = "D46-TR-1") -> Custo
 
 def test_trace_1_cl02_with_all_components_no_override_settles_ok(db_session):
     imp = _seed_settled_file(db_session, code="IMP-TR-CL02-OK")
-    _seed_decl46_stub(db_session, imp, dec_no="D46-CL02-OK")
+    stub = _seed_decl46_stub(db_session, imp, dec_no="D46-CL02-OK")
     rec = assess_final_customs_duties_service(
         db_session,
         FinalDutyAssessmentSubmit(
@@ -190,6 +190,7 @@ def test_trace_1_cl02_with_all_components_no_override_settles_ok(db_session):
             vat_amount=400.0,
             customs_service_fees=70.0,
             lab_service_fees=30.0,
+            version=stub.version,
         ),
         user="broker",
     )
@@ -204,7 +205,7 @@ def test_trace_1_cl02_with_all_components_no_override_settles_ok(db_session):
 
 def test_trace_2_cl02_with_override_total_blocks_settlement_409(db_session):
     imp = _seed_settled_file(db_session, code="IMP-TR-CL02-OVR")
-    _seed_decl46_stub(db_session, imp, dec_no="D46-CL02-OVR")
+    stub = _seed_decl46_stub(db_session, imp, dec_no="D46-CL02-OVR")
     rec = assess_final_customs_duties_service(
         db_session,
         FinalDutyAssessmentSubmit(
@@ -213,6 +214,7 @@ def test_trace_2_cl02_with_override_total_blocks_settlement_409(db_session):
             import_duty_amount=500.0,
             vat_amount=400.0,
             actual_duty_total=1000.0,  # override > sum(7)=900
+            version=stub.version,
         ),
         user="broker",
     )
@@ -318,7 +320,7 @@ def test_trace_6_request_duty_payment_after_decl46_claim_keeps_duty_amount(db_se
     """FIX-CUSTOMS-SILENT-ZERO: Form 46 claim reference alone does not stamp NAFEZA_ACTUAL
     with actual_duty_total=0.0, so request-duty-payment duty of 1000.0 EGP is preserved."""
     imp = _seed_settled_file(db_session, code="IMP-TR-REQ-NAF")
-    register_customs_declaration_46_service(
+    stub = register_customs_declaration_46_service(
         db_session,
         CustomsDeclaration46Submit(
             import_file_id=imp.import_file_id,
@@ -334,6 +336,7 @@ def test_trace_6_request_duty_payment_after_decl46_claim_keeps_duty_amount(db_se
         DutyPaymentRequestSubmit(
             import_file_id=imp.import_file_id,
             total_duty_payable=1000.0,
+            version=stub.version,
         ),
         user="broker",
     )
@@ -380,7 +383,7 @@ def test_trace_8_put_unassessed_record_with_existing_actual_total_diverges_409(d
     updated = update_customs_clearance_service(
         db_session,
         rec.customs_clearance_id,
-        CustomsClearanceUpdate(import_duty_amount=800.0),
+        CustomsClearanceUpdate(import_duty_amount=800.0, version=rec.version),
         user="broker",
     )
     assert updated.total_duty_payable == 1100.0

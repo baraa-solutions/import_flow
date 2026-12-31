@@ -100,6 +100,7 @@ def test_customs_clearance_variance_calculation(db_session):
         estimated_duty_total=160000.0,
         duty_variance_reason="فارق في سعر صرف الدولار الجمركي ومصروفات معمل إضافية",
         nafeza_assessment_json={"nafeza_bill_no": "NAF-88992", "duty": 62000.0, "vat": 93000.0},
+        version=record.version,
     )
 
     paid_record = submit_duty_payment_service(db_session, record.customs_clearance_id, payment_submit)

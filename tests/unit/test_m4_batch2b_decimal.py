@@ -226,7 +226,7 @@ def test_service_uses_decimal_round_half_up_and_external_callers_compatible():
 
         inst = svc.update_instrument(
             inst.id,
-            ImportFinanceInstrumentUpdate(amount=12345.6789, tolerance_percentage=3.12345678, status="ISSUED"),
+            ImportFinanceInstrumentUpdate(amount=12345.6789, tolerance_percentage=3.12345678, status="ISSUED", version=inst.version),
         )
         assert isinstance(inst.amount, Decimal)
         assert inst.amount == Decimal("12345.678900")
@@ -276,7 +276,7 @@ def test_service_uses_decimal_round_half_up_and_external_callers_compatible():
         # 100.0 * 0.02665 = 2.665 -> ROUND_HALF_UP = 2.67; variance = 2.67 - 2.68 = -0.01 (FAVORABLE_GAIN)
         fx_upd = svc.update_fx_record(
             fx.id,
-            FxHedgingAndVarianceUpdate(settlement_rate=0.02665, settlement_date=date(2026, 12, 10)),
+            FxHedgingAndVarianceUpdate(settlement_rate=0.02665, settlement_date=date(2026, 12, 10), version=fx.version),
         )
         assert isinstance(fx_upd.settlement_total_egp, Decimal)
         assert fx_upd.settlement_total_egp == Decimal("2.67")
@@ -287,14 +287,14 @@ def test_service_uses_decimal_round_half_up_and_external_callers_compatible():
         # NEUTRAL variance check
         fx_neutral = svc.update_fx_record(
             fx.id,
-            FxHedgingAndVarianceUpdate(settlement_rate=0.02675),
+            FxHedgingAndVarianceUpdate(settlement_rate=0.02675, version=fx_upd.version),
         )
         assert fx_neutral.settlement_total_egp == Decimal("2.68")
         assert fx_neutral.variance_amount_egp == Decimal("0.00")
         assert fx_neutral.variance_nature == "NEUTRAL"
 
         # Settle to non-zero loss so external callers exercise both bank charge and FX variance
-        svc.update_fx_record(fx.id, FxHedgingAndVarianceUpdate(settlement_rate=0.02775))
+        svc.update_fx_record(fx.id, FxHedgingAndVarianceUpdate(settlement_rate=0.02775, version=fx_neutral.version))
 
         # External caller 1: actual_settlement_service._trade_finance_cost_invoices
         cost_rows = _trade_finance_cost_invoices(session, imp.import_file_id)

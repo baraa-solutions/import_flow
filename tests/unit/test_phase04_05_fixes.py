@@ -327,14 +327,14 @@ def test_dd04_free_days_keep_eir_policy_tiers_and_skip_pushed(db):
 def test_dd05_put_keeps_container_keys_clears_dates_and_status(db):
     t = _tracking(db, date(2026, 8, 1), containers=[{"container_no": "MSCU0000001", "container_type": "40HC", "eir_number": "EIR-1"}],
                   gate_out_date=date(2026, 8, 10))
-    updated = dd.recalculate_and_update_tracking_service(db, t.tracking_id, DemurrageTrackingUpdate(gate_out_date=None, status="Anything"))
+    updated = dd.recalculate_and_update_tracking_service(db, t.tracking_id, DemurrageTrackingUpdate(gate_out_date=None, status="Anything", version=t.version))
     assert updated.gate_out_date is None
     assert updated.containers[0]["eir_number"] == "EIR-1"
     assert updated.status != "Anything"
-    closed = dd.recalculate_and_update_tracking_service(db, t.tracking_id, DemurrageTrackingUpdate(status="Closed"))
+    closed = dd.recalculate_and_update_tracking_service(db, t.tracking_id, DemurrageTrackingUpdate(status="Closed", version=updated.version))
     assert closed.status == "Closed"
     with pytest.raises(HTTPException):
-        dd.recalculate_and_update_tracking_service(db, t.tracking_id, DemurrageTrackingUpdate(exchange_rate=0))
+        dd.recalculate_and_update_tracking_service(db, t.tracking_id, DemurrageTrackingUpdate(exchange_rate=0, version=closed.version))
 
 
 def test_dd06_second_partial_return_and_unknown_container(db):
@@ -417,7 +417,7 @@ def test_dd03_radar_prices_with_policy_tiers(db):
 
 def test_dd_single_container_update_keeps_other_keys(db):
     t = _tracking(db, date(2026, 8, 1), containers=[{"container_no": "MSCU0000001", "container_type": "40HC", "depot_name": "D1"}])
-    updated = dd.update_single_container_service(db, t.tracking_id, "mscu0000001", ContainerIndividualUpdate(eir_number="E-1"))
+    updated = dd.update_single_container_service(db, t.tracking_id, "mscu0000001", ContainerIndividualUpdate(eir_number="E-1", version=t.version))
     assert updated.containers[0]["depot_name"] == "D1"
     assert updated.containers[0]["eir_number"] == "E-1"
 
@@ -533,9 +533,10 @@ def test_dd_put_after_bk02_keeps_agreed_free_days(db, with_booking):
     # = 6 x 35; storage 24 - 7 = 17 x 250 = 4250
     assert after_bk02 == (480.0, 210.0, 4250.0, round(690.0 * 50 + 4250.0, 2))
     for put in (DemurrageTrackingUpdate(notes="x"), DemurrageTrackingUpdate(exchange_rate=50.0)):
-        updated = dd.recalculate_and_update_tracking_service(db, t.tracking_id, put)
+        updated = dd.recalculate_and_update_tracking_service(db, t.tracking_id, put.model_copy(update={"version": t.version}))
         assert (updated.total_demurrage_fx, updated.total_detention_fx, updated.total_storage_egp, updated.total_cost_egp) == after_bk02
-    single = dd.update_single_container_service(db, t.tracking_id, "MSCU0000001", ContainerIndividualUpdate(seal_no="S-9"))
+        db.refresh(t)
+    single = dd.update_single_container_service(db, t.tracking_id, "MSCU0000001", ContainerIndividualUpdate(seal_no="S-9", version=t.version))
     assert single.total_cost_egp == after_bk02[3]
     clock = dd.get_dual_clock_status_service(db, t.tracking_id)
     assert clock.carrier_clock.free_days_allowed == 20
@@ -559,7 +560,7 @@ def test_dd_no_policy_parameter_path_equals_head_numbers(db):
     # BE45-T06: one active tracking per B/L, so the parameter-path tracking uses its own B/L.
     t2 = dd.create_demurrage_tracking_service(db, req.model_copy(update={"bill_of_lading_no": "BL-HEAD-PARAMS"}))
     assert (t2.total_demurrage_fx, t2.total_detention_fx, t2.total_storage_egp, t2.total_cost_egp) == head
-    put = dd.recalculate_and_update_tracking_service(db, t2.tracking_id, DemurrageTrackingUpdate(notes="n"))
+    put = dd.recalculate_and_update_tracking_service(db, t2.tracking_id, DemurrageTrackingUpdate(notes="n", version=t2.version))
     assert (put.total_demurrage_fx, put.total_detention_fx, put.total_storage_egp, put.total_cost_egp) == head
 
 
@@ -576,7 +577,7 @@ def _pushed_with_settlement(db, status_value="Draft"):
     from modules.financial_settlement.model import LandedCostSettlementRecord
     t = _tracking(db, date(2026, 8, 1), containers=[{"container_no": "MSCU0000001", "container_type": "40HC"}],
                   gate_out_date=date(2026, 8, 20))
-    dd.recalculate_and_update_tracking_service(db, t.tracking_id, DemurrageTrackingUpdate(notes="calc"))
+    dd.recalculate_and_update_tracking_service(db, t.tracking_id, DemurrageTrackingUpdate(notes="calc", version=t.version))
     res = dd.push_demurrage_to_financial_settlement_service(db, PushToSettlementRequest(tracking_id=t.tracking_id), user="acct")
     settlement = db.get(LandedCostSettlementRecord, res["settlement_id"])
     if status_value != "Draft":
@@ -587,7 +588,8 @@ def _pushed_with_settlement(db, status_value="Draft"):
 
 def test_dd_put_on_pushed_tracking_repushes_or_warns_when_locked(db):
     t, settlement = _pushed_with_settlement(db)
-    updated = dd.recalculate_and_update_tracking_service(db, t.tracking_id, DemurrageTrackingUpdate(gate_out_date=date(2026, 8, 25)))
+    db.refresh(t)
+    updated = dd.recalculate_and_update_tracking_service(db, t.tracking_id, DemurrageTrackingUpdate(gate_out_date=date(2026, 8, 25), version=t.version))
     assert updated.status == "Pushed to Settlement" and updated.is_pushed_to_settlement is True
     assert updated.settlement_warning_code is None
     db.refresh(settlement)
@@ -596,7 +598,8 @@ def test_dd_put_on_pushed_tracking_repushes_or_warns_when_locked(db):
 
     t2, locked = _pushed_with_settlement_locked(db)
     before = list(locked.expense_invoices)
-    res = dd.recalculate_and_update_tracking_service(db, t2.tracking_id, DemurrageTrackingUpdate(gate_out_date=date(2026, 8, 28)))
+    db.refresh(t2)
+    res = dd.recalculate_and_update_tracking_service(db, t2.tracking_id, DemurrageTrackingUpdate(gate_out_date=date(2026, 8, 28), version=t2.version))
     assert res.settlement_warning_code == "DD_SETTLEMENT_STALE"
     assert res.status == "Pushed to Settlement" and res.gate_out_date == date(2026, 8, 28)
     db.refresh(locked)

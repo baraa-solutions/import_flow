@@ -227,14 +227,20 @@ def test_consultation_approve_endpoint_and_audit(env):
         )
         db.add(cs)
         db.commit()
+        db.refresh(cs)
         cid = cs.consultation_id
+        cver = cs.version
     finally:
         db.close()
 
     # Unauthenticated -> 401
     assert client.post(f"/api/v1/customs-consultations/{cid}/approve").status_code == 401
 
-    res = client.post(f"/api/v1/customs-consultations/{cid}/approve", headers=headers)
+    res = client.post(
+        f"/api/v1/customs-consultations/{cid}/approve",
+        params={"version": cver},
+        headers=headers,
+    )
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["approved_by"] == "gm_consult"

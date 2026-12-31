@@ -238,10 +238,15 @@ class TestPL05CBMContainerLoading:
         assert po.total_packages_count == 10
 
         # 3. Soft Delete and Restore
-        del_result = CBMService.soft_delete_service(db_session, calc_resp.calc_id)
+        del_result = CBMService.soft_delete_service(
+            db_session, calc_resp.calc_id, expected_version=calc_resp.version
+        )
         assert "soft deleted successfully" in del_result["message"]
 
-        restored = CBMService.restore_service(db_session, calc_resp.calc_id)
+        deleted_calc = db_session.get(CBMCalculation, calc_resp.calc_id)
+        restored = CBMService.restore_service(
+            db_session, calc_resp.calc_id, expected_version=deleted_calc.version
+        )
         assert restored.is_active is True
 
     def test_cbm_clone_calculation(self, db_session):

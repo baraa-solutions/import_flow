@@ -502,12 +502,12 @@ def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):
     assert Decimal(str(rec.total_financing_delay_cost)) == Decimal("30.02")
     updated_f4 = f4_svc.update_record(
         rec.form4_id,
-        BankForm4Update(bank_delay_days=5),
+        BankForm4Update(bank_delay_days=5, version=rec.version),
     )
     assert Decimal(str(updated_f4.total_financing_delay_cost)) == Decimal("50.03")
     calc_f4 = f4_svc.calculate_delay_costs(
         rec.form4_id,
-        DelayCostCalculation(bank_delay_days=10, annual_interest_rate=10.0),
+        DelayCostCalculation(bank_delay_days=10, annual_interest_rate=10.0, version=updated_f4.version),
     )
     assert Decimal(str(calc_f4.daily_financing_cost)) == Decimal("2.74")
     assert Decimal(str(calc_f4.total_financing_delay_cost)) == Decimal("27.40")
@@ -530,6 +530,7 @@ def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):
             refund_date=today,
             refund_reference="REF-1",
             deduction_amount=100.05,
+            version=dep.version,
         ),
     )
     assert settled_dep.recovery_status == "REFUNDED"
@@ -549,7 +550,7 @@ def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):
             payment_date=date(2026, 11, 1),
         ),
     )
-    ContainerDepositService.record_eir_return(
+    cdep = ContainerDepositService.record_eir_return(
         db_session,
         cdep.deposit_id,
         RecordEIRReturnRequest(
@@ -558,6 +559,7 @@ def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):
             container_condition=ContainerCondition.CLEANING_FEE_DEDUCTED,
             deduction_amount_egp=250.50,
             deduction_reason="Cleaning",
+            version=cdep.version,
         ),
     )
     disputed = ContainerDepositService.dispute_deduction(
@@ -567,6 +569,7 @@ def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):
             dispute_reason="Disputed fee",
             revised_deduction_amount_egp=100.00,
             waived=False,
+            version=cdep.version,
         ),
     )
     assert json.loads(json.dumps(disputed.dispute_history))[0]["original_deduction_egp"] == 250.5
@@ -577,6 +580,7 @@ def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):
             refund_cheque_or_transfer_no="CHQ-1",
             refund_received_date=date(2026, 12, 1),
             refund_amount_egp=9900.25,
+            version=disputed.version,
         ),
     )
     overview = ContainerDepositService.get_overview_and_alerts(db_session, as_of_date=date(2026, 12, 20))
@@ -600,6 +604,7 @@ def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):
             drawback_reconciliation_ref="DRB-1",
             drawback_refund_amount=4500.75,
             reconciled_date=today,
+            version=reg.version,
         ),
     )
     assert reg_settled.drawback_refund_amount == 4500.75
@@ -618,12 +623,13 @@ def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):
             credit_note_amount_usd=1200.75,
         ),
     )
-    ReexportProtocolService.record_credit_note(
+    dossier = ReexportProtocolService.record_credit_note(
         db_session,
         dossier.reexport_id,
         CreditNoteRequest(
             supplier_credit_note_status=SupplierCreditNoteStatus.RECEIVED,
             credit_note_amount_usd=1250.50,
+            version=dossier.version,
         ),
     )
     ReexportProtocolService.record_duty_drawback(
@@ -632,6 +638,7 @@ def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):
         DutyDrawbackRequest(
             duty_drawback_status=DutyDrawbackStatus.APPROVED_REFUNDED,
             duty_amount_refundable_egp=3100.50,
+            version=dossier.version,
         ),
     )
 
@@ -686,7 +693,7 @@ def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):
     )
     dem = ct_svc.update_demurrage_settings(
         unit.id,
-        ContainerDemurrageUpdate(daily_demurrage_rate=10.005),
+        ContainerDemurrageUpdate(daily_demurrage_rate=10.005, version=unit.demurrage_charges[0].version),
     )
     assert Decimal(str(dem.total_demurrage_amount)) == Decimal("30.02")
 

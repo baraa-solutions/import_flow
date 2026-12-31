@@ -375,13 +375,14 @@ def test_services_use_decimal_round_half_up_and_no_mixed_type_errors():
         # Update with float input must NOT raise TypeError against Decimal column
         rcpt_upd = bc_svc.update_settlement_receipt(
             rcpt.id,
-            BrokerSettlementReceiptUpdate(amount=200.50, tax_withholding_rate=0.01),
+            BrokerSettlementReceiptUpdate(amount=200.50, tax_withholding_rate=0.01, version=rcpt.version),
         )
         assert rcpt_upd.tax_withheld_amount == Decimal("2.01")
         assert rcpt_upd.net_amount == Decimal("198.49")
 
+        session.refresh(cadv)
         cadv_upd = bc_svc.update_customs_advance(
-            cadv.id, CustomsBrokerAdvanceUpdate(advance_amount=1200.0)
+            cadv.id, CustomsBrokerAdvanceUpdate(advance_amount=1200.0, version=cadv.version)
         )
         assert cadv_upd.remaining_balance == Decimal("1001.51")
 
@@ -413,8 +414,9 @@ def test_services_use_decimal_round_half_up_and_no_mixed_type_errors():
             exp.item_id, BrokerExpenseItemUpdate(amount=200.50)
         )
         assert exp_upd.tax_withheld_amount == Decimal("2.01")
+        session.refresh(ladv)
         ladv_upd = bc_svc.update_advance(
-            ladv.advance_id, BrokerCustodyAdvanceUpdate(advance_amount=600.0)
+            ladv.advance_id, BrokerCustodyAdvanceUpdate(advance_amount=600.0, version=ladv.version)
         )
         assert ladv_upd.remaining_balance == Decimal("401.51")
         recon = bc_svc.reconcile_settlement(ladv.advance_id)
@@ -480,7 +482,7 @@ def test_services_use_decimal_round_half_up_and_no_mixed_type_errors():
         )
         lsi_svc.settle_advance(
             adv.advance_id,
-            ClearanceAdvanceSettlementCreate(invoice_id=inv.invoice_id, settled_amount_egp=300.0),
+            ClearanceAdvanceSettlementCreate(invoice_id=inv.invoice_id, settled_amount_egp=300.0, version=adv.version),
         )
         session.refresh(inv)
         assert inv.paid_amount_egp == Decimal("300.00")
