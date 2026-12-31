@@ -113,6 +113,7 @@ def _raise_lock_expired(
         detail={
             "code": "RECORD_LOCK_EXPIRED",
             "message": "انتهت صلاحية قفل التعديل أو تم فكه. يرجى إعادة فتح السجل للحصول على قفل جديد.",
+            "message_en": "Your edit lock has expired or was released. Please reopen the record to acquire a new lock.",
             "entity_type": entity_type,
             "entity_id": entity_id,
         },
@@ -125,6 +126,7 @@ def _raise_lock_required(entity_type: str, entity_id: Optional[str]) -> None:
         detail={
             "code": "RECORD_LOCK_REQUIRED",
             "message": "يجب الحصول على قفل تعديل نشط قبل حفظ التغييرات على هذا السجل.",
+            "message_en": "An active edit lock is required before saving changes to this record.",
             "entity_type": entity_type,
             "entity_id": entity_id,
         },

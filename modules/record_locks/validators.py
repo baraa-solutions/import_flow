@@ -35,8 +35,7 @@ def normalize_entity_id(value: str) -> str:
 def normalize_lock_token(value: Optional[str]) -> Optional[str]:
     if value is None:
         return None
-    cleaned = str(value).strip()
-    return cleaned if cleaned else None
+    return str(value).strip()
 
 
 def normalize_reason(value: str) -> str:

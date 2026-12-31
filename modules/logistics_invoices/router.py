@@ -300,7 +300,11 @@ def create_insurance_policy(
     return service.create_insurance_policy(payload, user_name=current_user.full_name or current_user.username)
 
 
-@router.post("/insurance/policies/{id}/generate-invoice", response_model=LogisticsInvoiceResponse)
+@router.post(
+    "/insurance/policies/{id}/generate-invoice",
+    response_model=LogisticsInvoiceResponse,
+    dependencies=[Depends(require_record_edit_lock("insurance_policies", id_param="id"))],
+)
 def generate_invoice_from_policy(
     id: int,
     db: Session = Depends(get_db),
@@ -310,7 +314,11 @@ def generate_invoice_from_policy(
     return service.generate_invoice_from_policy(id, user_name=current_user.full_name or current_user.username)
 
 
-@router.post("/insurance/policies/{id}/claim", response_model=InsurancePolicyResponse)
+@router.post(
+    "/insurance/policies/{id}/claim",
+    response_model=InsurancePolicyResponse,
+    dependencies=[Depends(require_record_edit_lock("insurance_policies", id_param="id"))],
+)
 def record_insurance_claim(
     id: int,
     payload: InsurancePolicyClaimCreate,

@@ -455,6 +455,7 @@ def list_shipment_documents(
 @router.post(
     "/shipment-documents/{doc_id}/cargox-bl",
     response_model=ShipmentDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("shipment_document_items", id_param="doc_id"))],
 )
 def update_cargox_and_bl_endorsement(
     doc_id: int,
@@ -473,6 +474,7 @@ def update_cargox_and_bl_endorsement(
     response_model=ShipmentDocumentVersionResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Upload a new binary version of a shipment document",
+    dependencies=[Depends(require_record_edit_lock("shipment_document_items", id_param="doc_id"))],
 )
 def upload_shipment_document_version(
     doc_id: int,
@@ -530,6 +532,7 @@ def download_shipment_document_version(
     "/shipment-documents/{doc_id}/versions/{version_id}/rollback",
     response_model=ShipmentDocumentVersionResponse,
     summary="Rollback/restore an older version as current without deleting history",
+    dependencies=[Depends(require_record_edit_lock("shipment_document_items", id_param="doc_id"))],
 )
 def rollback_shipment_document_version(
     doc_id: int,
@@ -884,7 +887,11 @@ def create_new_draft_version(
     return service.create_new_draft_version_service(db, payload, user=current_user.username)
 
 
-@router.post("/draft-bl/{review_id}/approve", response_model=DraftBLReviewResponse)
+@router.post(
+    "/draft-bl/{review_id}/approve",
+    response_model=DraftBLReviewResponse,
+    dependencies=[Depends(require_record_edit_lock("draft_bl_review_sessions", id_param="review_id"))],
+)
 def approve_draft_bl(
     review_id: int,
     payload: Optional[DraftBLApproveRequest] = Body(default=None),
@@ -1025,7 +1032,11 @@ def update_coo_review(
     return service.update_coo_review_service(db, review_id, payload, user=current_user.username, actor=current_user)
 
 
-@router.post("/coo/{review_id}/material-exception", response_model=CertificateOfOriginReviewResponse)
+@router.post(
+    "/coo/{review_id}/material-exception",
+    response_model=CertificateOfOriginReviewResponse,
+    dependencies=[Depends(require_record_edit_lock("certificate_of_origin_review_sessions", id_param="review_id"))],
+)
 def approve_coo_material_exception(
     review_id: int,
     payload: DocumentMaterialExceptionRequest,
@@ -1123,7 +1134,11 @@ def update_inspection_review(
     return service.update_inspection_review_service(db, review_id, payload, user=current_user.username, actor=current_user)
 
 
-@router.post("/inspection/{review_id}/material-exception", response_model=InspectionCertificateReviewResponse)
+@router.post(
+    "/inspection/{review_id}/material-exception",
+    response_model=InspectionCertificateReviewResponse,
+    dependencies=[Depends(require_record_edit_lock("inspection_certificate_review_sessions", id_param="review_id"))],
+)
 def approve_inspection_material_exception(
     review_id: int,
     payload: DocumentMaterialExceptionRequest,

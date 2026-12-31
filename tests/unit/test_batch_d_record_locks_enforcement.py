@@ -552,3 +552,127 @@ def test_admin_force_unlock_audit_log_and_unblocks_user_b(lock_app_env):
     )
     assert carol_ok.status_code == 200, carol_ok.text
     assert carol_ok.json()["owner"] == "d_carol"
+
+
+def test_round2_body_keyed_and_path_post_routes_and_subresource_overrides(lock_app_env):
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    imp_id = lock_app_env["ids"]["import_file_id"]
+    cc_id = lock_app_env["ids"]["customs_clearance_id"]
+    fs_id = lock_app_env["ids"]["settlement_id"]
+
+    # 1. All 9 sub-resource canonical DB table overrides
+    assert derive_lock_target("PATCH", "/api/v1/customs-clearance/followup-logs/{log_id}/complete", {"log_id": 1}) == ("clearance_followup_logs", "1")
+    assert derive_lock_target("PUT", "/api/v1/bank-form4/exemption-rules/{rule_id}", {"rule_id": 2}) == ("form4_exemption_rules", "2")
+    assert derive_lock_target("PUT", "/api/v1/bank-form4/bank-holidays/{holiday_id}", {"holiday_id": 3}) == ("cairo_bank_holidays", "3")
+    assert derive_lock_target("DELETE", "/api/v1/bank-form4/bank-holidays/{holiday_id}", {"holiday_id": 3}) == ("cairo_bank_holidays", "3")
+    assert derive_lock_target("PATCH", "/api/v1/logistics-invoices/insurance/policies/{id}/claim-status", {"id": 4}) == ("insurance_policies", "4")
+    assert derive_lock_target("PUT", "/api/v1/import-documentation/po-reconciliation/sessions/{session_id}", {"session_id": 5}) == ("po_packing_reconciliation_sessions", "5")
+    assert derive_lock_target("PUT", "/api/v1/import-documentation/draft-bl/{review_id}", {"review_id": 6}) == ("draft_bl_review_sessions", "6")
+    assert derive_lock_target("PUT", "/api/v1/import-documentation/draft-bl/{review_id}/checklist", {"review_id": 6}) == ("draft_bl_review_sessions", "6")
+    assert derive_lock_target("PUT", "/api/v1/import-documentation/coo/{review_id}", {"review_id": 7}) == ("certificate_of_origin_review_sessions", "7")
+    assert derive_lock_target("PUT", "/api/v1/import-documentation/coo/items/{review_id}", {"review_id": 7}) == ("certificate_of_origin_review_sessions", "7")
+    assert derive_lock_target("DELETE", "/api/v1/import-documentation/coo/items/{review_id}/{item_id}", {"review_id": 7, "item_id": 8}) == ("coo_certificate_items", "8")
+    assert derive_lock_target("PUT", "/api/v1/import-documentation/inspection/{review_id}", {"review_id": 9}) == ("inspection_certificate_review_sessions", "9")
+    assert derive_lock_target("DELETE", "/api/v1/import-documentation/readiness-clearance/waivers/{waiver_id}", {"waiver_id": 10}) == ("document_readiness_waivers", "10")
+
+    # 2. Alice locks customs_clearance_records:{cc_id} -> Bob blocked on body-keyed POSTs!
+    _acquire(client, tokens["alice"], "customs_clearance_records", cc_id)
+    r_pay = client.post(
+        "/api/v1/customs-clearance/record-duty-payment",
+        json={
+            "import_file_id": imp_id,
+            "bank_receipt_no": "BR-12345",
+            "sadad_number": "SAD-12345",
+            "paying_bank_name": "NBE",
+            "duty_paid_amount": 5000.0,
+        },
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_pay, "customs_clearance_records", cc_id)
+
+    r_rel = client.post(
+        "/api/v1/customs-clearance/issue-final-release",
+        json={
+            "import_file_id": imp_id,
+            "release_permit_no": "REL-12345",
+        },
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_rel, "customs_clearance_records", cc_id)
+
+    # 3. Alice locks import_files:{imp_id} -> Bob blocked on path-param POST routes!
+    _acquire(client, tokens["alice"], "import_files", imp_id)
+    r_fob = client.post(
+        f"/api/v1/financial-settlement/fob-valuation/{imp_id}/revalue",
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_fob, "import_files", imp_id)
+
+    r_dir = client.post(
+        f"/api/v1/file-closure/audit-timeline/{imp_id}/directives",
+        json={"meeting_directives": "Hold shipment"},
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_dir, "import_files", imp_id)
+
+    r_sync = client.post(
+        f"/api/v1/customs-clearance/bank-link-sync/{imp_id}",
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_sync, "import_files", imp_id)
+
+    r_confirm_closure = client.post(
+        "/api/v1/file-closure/confirm-dossier-export",
+        json={"import_file_id": imp_id},
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_confirm_closure, "import_files", imp_id)
+
+    # 4. Alice locks financial_settlement_records:{fs_id} -> Bob blocked on body-keyed POSTs!
+    _acquire(client, tokens["alice"], "financial_settlement_records", fs_id)
+    r_conf_inv = client.post(
+        "/api/v1/financial-settlement/confirm-invoices-settlement",
+        json={"import_file_id": imp_id},
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_conf_inv, "financial_settlement_records", fs_id)
+
+    r_approve_alc = client.post(
+        "/api/v1/financial-settlement/approve-actual-landed-cost",
+        json={"import_file_id": imp_id},
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_approve_alc, "financial_settlement_records", fs_id)
+
+
+def test_round2_whitespace_token_rejected_and_message_en_parity(lock_app_env, monkeypatch):
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    imp_id = lock_app_env["ids"]["import_file_id"]
+
+    # Whitespace-only X-Edit-Lock-Token MUST be rejected with 423 RECORD_LOCK_EXPIRED (not treated as None!)
+    r_ws = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Low", "version": 1},
+        headers=_auth(tokens["alice"], lock_token="   "),
+    )
+    assert r_ws.status_code == 423, r_ws.text
+    detail_ws = r_ws.json()["detail"]
+    assert detail_ws["code"] == "RECORD_LOCK_EXPIRED"
+    assert detail_ws["message"]
+    assert detail_ws["message_en"]
+
+    # Strict mode RECORD_LOCK_REQUIRED also carries message_en parity
+    monkeypatch.setattr(settings, "REQUIRE_EDIT_LOCK_TOKEN", True)
+    r_req = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Low", "version": 1},
+        headers=_auth(tokens["alice"]),
+    )
+    assert r_req.status_code == 423, r_req.text
+    detail_req = r_req.json()["detail"]
+    assert detail_req["code"] == "RECORD_LOCK_REQUIRED"
+    assert detail_req["message"]
+    assert detail_req["message_en"]
+

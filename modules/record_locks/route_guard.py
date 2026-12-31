@@ -4,7 +4,7 @@ Provides a single Starlette/FastAPI ASGI middleware (`EditLockEnforcementMiddlew
 that intercepts every `PUT`, `PATCH`, and `DELETE` request on non-exempt routes,
 resolves the primary `(entity_type, entity_id)` lock target from the matched
 FastAPI/Starlette route template and `path_params`, and delegates validation to
-`assert_edit_lock_valid(..., require_lock=False)`.
+`assert_edit_lock_valid(..., require_lock=None)`.
 
 Design guarantees:
 - Zero copy-paste decorators across routers; one centralized middleware protects all routes.
@@ -70,15 +70,27 @@ EXEMPT_NON_RECORD_ROUTES: Dict[Tuple[str, str], str] = {
 # Use only when the default rule (static segments before the first `{param}`) does not match
 # the canonical lock entity key.
 RECORD_LOCK_PATH_OVERRIDES: Dict[str, Tuple[str, str]] = {
-    # Canonical DB entity names for P0 routers (Batch D).
+    # Canonical DB entity names for P0 routers & sub-resources (Batch D).
     "/api/v1/customs-clearance/{record_id}": ("customs_clearance_records", "record_id"),
     "/api/v1/customs-clearance/{record_id}/restore": ("customs_clearance_records", "record_id"),
     "/api/v1/customs-clearance/invoices/{invoice_id}": ("clearance_expense_invoices", "invoice_id"),
+    "/api/v1/customs-clearance/followup-logs/{log_id}/complete": ("clearance_followup_logs", "log_id"),
     "/api/v1/import-documentation/acid-sessions/{acid_id}": ("acid_registration_sessions", "acid_id"),
     "/api/v1/import-documentation/acid-sessions/{acid_id}/restore": ("acid_registration_sessions", "acid_id"),
     "/api/v1/import-documentation/banking-documents/{bank_doc_id}": ("banking_document_sessions", "bank_doc_id"),
+    "/api/v1/import-documentation/po-reconciliation/sessions/{session_id}": ("po_packing_reconciliation_sessions", "session_id"),
+    "/api/v1/import-documentation/draft-bl/{review_id}": ("draft_bl_review_sessions", "review_id"),
+    "/api/v1/import-documentation/draft-bl/{review_id}/checklist": ("draft_bl_review_sessions", "review_id"),
+    "/api/v1/import-documentation/coo/{review_id}": ("certificate_of_origin_review_sessions", "review_id"),
+    "/api/v1/import-documentation/coo/items/{review_id}": ("certificate_of_origin_review_sessions", "review_id"),
+    "/api/v1/import-documentation/coo/items/{review_id}/{item_id}": ("coo_certificate_items", "item_id"),
+    "/api/v1/import-documentation/inspection/{review_id}": ("inspection_certificate_review_sessions", "review_id"),
+    "/api/v1/import-documentation/readiness-clearance/waivers/{waiver_id}": ("document_readiness_waivers", "waiver_id"),
     "/api/v1/bank-form4/{form4_id}": ("bank_form4_records", "form4_id"),
+    "/api/v1/bank-form4/exemption-rules/{rule_id}": ("form4_exemption_rules", "rule_id"),
+    "/api/v1/bank-form4/bank-holidays/{holiday_id}": ("cairo_bank_holidays", "holiday_id"),
     "/api/v1/logistics-invoices/{id}": ("logistics_service_invoices", "id"),
+    "/api/v1/logistics-invoices/insurance/policies/{id}/claim-status": ("insurance_policies", "id"),
     "/api/v1/file-closure/{closure_id}": ("file_closure_records", "closure_id"),
     "/api/v1/file-closure/{closure_id}/restore": ("file_closure_records", "closure_id"),
     "/api/v1/financial-settlement/{settlement_id}": ("financial_settlement_records", "settlement_id"),

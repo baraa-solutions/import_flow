@@ -118,6 +118,7 @@ def get_bank_package_checklist(
     "/bank-package/{import_file_id}/override",
     response_model=BankPackageChecklistResponse,
     summary="Approve manager exception in AuditLog for incomplete bank package",
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
 )
 def override_bank_package(
     import_file_id: int,
@@ -260,6 +261,7 @@ def classify_form4_import_file(
     "/exemptions/{exemption_id}/attachment",
     response_model=Form4ExemptionResponse,
     summary="Upload supporting document for a PENDING Form 4 exemption request",
+    dependencies=[Depends(require_record_edit_lock("import_file_form4_exemptions", id_param="exemption_id"))],
 )
 def upload_form4_exemption_attachment(
     exemption_id: int,
@@ -290,6 +292,7 @@ def upload_form4_exemption_attachment(
     "/exemptions/{exemption_id}/approve",
     response_model=Form4ExemptionResponse,
     summary="Approve a PENDING Form 4 exemption (manager authority + strict SoD required)",
+    dependencies=[Depends(require_record_edit_lock("import_file_form4_exemptions", id_param="exemption_id"))],
 )
 def approve_form4_exemption(
     exemption_id: int,
@@ -306,6 +309,7 @@ def approve_form4_exemption(
     "/exemptions/{exemption_id}/reject",
     response_model=Form4ExemptionResponse,
     summary="Reject a PENDING Form 4 exemption (manager authority required)",
+    dependencies=[Depends(require_record_edit_lock("import_file_form4_exemptions", id_param="exemption_id"))],
 )
 def reject_form4_exemption(
     exemption_id: int,
@@ -322,6 +326,7 @@ def reject_form4_exemption(
     "/exemptions/{exemption_id}/revoke",
     response_model=Form4ExemptionResponse,
     summary="Revoke an APPROVED Form 4 exemption (manager authority required)",
+    dependencies=[Depends(require_record_edit_lock("import_file_form4_exemptions", id_param="exemption_id"))],
 )
 def revoke_form4_exemption(
     exemption_id: int,
