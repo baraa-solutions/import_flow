@@ -229,6 +229,8 @@ class AuthService:
         return user
 
     def update_user(self, user_id: int, update_data: UserUpdate, actor: User) -> User:
+        from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+
         user = self.db.query(User).filter(User.user_id == user_id).first()
         if not user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="المستخدم غير موجود.")
@@ -239,12 +241,11 @@ class AuthService:
         )
         if touches_credentials_or_access:
             self._guard_wider_target(actor, user)
+        check_version_conflict(user, expected_version=update_data.version, table_name="users")
 
         old_data = {"role": user.role, "role_id": user.role_id, "full_name": user.full_name, "email": user.email}
 
-        if update_data.full_name is not None:
-            user.full_name = update_data.full_name
-
+        new_email = None
         if update_data.email is not None:
             existing = self.db.query(User).filter(
                 User.email == update_data.email,
@@ -255,9 +256,9 @@ class AuthService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"البريد الإلكتروني '{update_data.email}' مستخدم من مستخدم آخر."
                 )
-            user.email = update_data.email
+            new_email = update_data.email
 
-        role_changed = False
+        target_role = None
         if update_data.role_id is not None:
             target_role = self.db.query(Role).filter(Role.role_id == update_data.role_id).first()
             if not target_role:
@@ -266,10 +267,6 @@ class AuthService:
                     detail=f"معرف الدور '{update_data.role_id}' غير موجود."
                 )
             self._guard_role_assignment(actor, target_role, target_role.role_code)
-            if user.role_id != target_role.role_id or user.role != target_role.role_code:
-                role_changed = True
-            user.role_id = target_role.role_id
-            user.role = target_role.role_code
         elif update_data.role is not None:
             role_input = update_data.role.strip().upper()
             if role_input == "MANAGER":
@@ -284,12 +281,7 @@ class AuthService:
                     detail="AUTH_ROLE_UNKNOWN: Role does not exist."
                 )
             self._guard_role_assignment(actor, target_role, role_input)
-            if user.role_id != target_role.role_id or user.role != target_role.role_code:
-                role_changed = True
-            user.role_id = target_role.role_id
-            user.role = target_role.role_code
 
-        password_changed = False
         if update_data.password is not None:
             is_valid, err_msg = validate_password_strength(update_data.password)
             if not is_valid:
@@ -297,6 +289,26 @@ class AuthService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=err_msg
                 )
+
+        verify_and_bump_version_or_409(
+            user, expected_version=update_data.version, table_name="users", db=self.db
+        )
+
+        if update_data.full_name is not None:
+            user.full_name = update_data.full_name
+
+        if new_email is not None:
+            user.email = new_email
+
+        role_changed = False
+        if target_role is not None:
+            if user.role_id != target_role.role_id or user.role != target_role.role_code:
+                role_changed = True
+            user.role_id = target_role.role_id
+            user.role = target_role.role_code
+
+        password_changed = False
+        if update_data.password is not None:
             user.hashed_password = hash_password(update_data.password)
             password_changed = True
 
@@ -348,6 +360,9 @@ class AuthService:
         if not is_valid:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=err_msg)
 
+        from modules.common.record_version import bump_version_only
+        bump_version_only(db_user, table_name="users", db=self.db)
+
         was_forced = bool(db_user.must_change_password)
         db_user.hashed_password = hash_password(new_password)
         db_user.must_change_password = False
@@ -389,7 +404,14 @@ class AuthService:
             return False  # unreadable line (fail closed), or the admin re-set the .env password itself
         return settings.remove_env_key(settings.ENV_PATH, "ADMIN_INITIAL_PASSWORD")
 
-    def toggle_user_status(self, user_id: int, actor: User) -> User:
+    def toggle_user_status(
+        self,
+        user_id: int,
+        actor: User,
+        expected_version: Optional[int] = None,
+    ) -> User:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         user = self.db.query(User).filter(User.user_id == user_id).first()
         if not user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="المستخدم غير موجود.")
@@ -401,6 +423,9 @@ class AuthService:
             )
 
         self._guard_wider_target(actor, user)
+        verify_and_bump_version_or_409(
+            user, expected_version=expected_version, table_name="users", db=self.db
+        )
 
         old_status = user.is_active
         user.is_active = not user.is_active
@@ -542,6 +567,9 @@ class AuthService:
         previous_device_name = user.active_device_name
         previous_login_at = _as_utc(user.active_login_at).isoformat() if user.active_login_at else None
         was_active = bool(previous_session_id)
+
+        from modules.common.record_version import bump_version_only
+        bump_version_only(user, table_name="users", db=self.db)
 
         clear_active_session_fields(user)
         user.token_version = (user.token_version or 0) + 1
@@ -1117,6 +1145,7 @@ class AuthService:
                 "description": r.description,
                 "is_system_role": r.is_system_role,
                 "is_active": r.is_active,
+                "version": r.version if getattr(r, "version", None) is not None else 1,
                 "permissions": sorted(perm_codes),
             })
         return result
@@ -1141,11 +1170,14 @@ class AuthService:
     def update_user_permissions(
         self, user_id: int, payload: UserPermissionsUpdatePayload, actor: User
     ) -> Dict[str, Any]:
+        from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+
         user = self.db.query(User).filter(User.user_id == user_id).first()
         if not user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="المستخدم غير موجود.")
         self._guard_admin_target(actor, user)
         self._guard_wider_target(actor, user)
+        check_version_conflict(user, expected_version=payload.version, table_name="users")
 
         old_role_id = user.role_id
         old_role_code = user.role
@@ -1171,6 +1203,10 @@ class AuthService:
             }
             after = self._compute_effective_codes(target_role or user.assigned_role, after_overrides)
             self._guard_permission_grant(actor, after - before)
+
+        verify_and_bump_version_or_409(
+            user, expected_version=payload.version, table_name="users", db=self.db
+        )
 
         # 1. Update role if specified
         role_changed = False

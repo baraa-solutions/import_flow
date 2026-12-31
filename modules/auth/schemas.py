@@ -22,6 +22,7 @@ class UserUpdate(BaseModel):
     role: Optional[str] = None
     role_id: Optional[int] = None
     password: Optional[str] = None  # if provided, will be re-hashed
+    version: Optional[int] = None
 
 
 class UserResponse(UserBase):
@@ -32,6 +33,7 @@ class UserResponse(UserBase):
     is_active: bool
     must_change_password: bool = False
     token_version: int = 0
+    version: int = 1
     created_at: datetime
     updated_at: Optional[datetime] = None
 
@@ -47,6 +49,11 @@ class UserResponse(UserBase):
     @classmethod
     def _null_token_version_is_zero(cls, value):
         return 0 if value is None else value
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def _null_version_is_one(cls, value):
+        return 1 if value is None else value
 
 
 class ChangeOwnPasswordResponse(UserResponse):
@@ -112,6 +119,7 @@ class RoleResponse(BaseModel):
     description: Optional[str] = None
     is_system_role: bool
     is_active: bool
+    version: int = 1
     permissions: List[str] = []
 
     model_config = ConfigDict(from_attributes=True)
@@ -125,6 +133,7 @@ class UserPermissionItem(BaseModel):
 class UserPermissionsUpdatePayload(BaseModel):
     role_id: Optional[int] = None
     permissions: List[UserPermissionItem] = []
+    version: Optional[int] = None
 
 
 class UserEffectivePermissionsResponse(BaseModel):

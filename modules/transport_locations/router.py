@@ -265,11 +265,12 @@ def update_location(
 @router.delete("/{location_id}", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def soft_delete_location(
     location_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     service = TransportLocationService(db)
-    res = service.soft_delete(location_id, actor=current_user.username)
+    res = service.soft_delete(location_id, expected_version=version, actor=current_user.username)
     memory_cache.clear_prefix("transport_locations:")
     return res
 
@@ -277,10 +278,11 @@ def soft_delete_location(
 @router.post("/{location_id}/restore", response_model=TransportLocationResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def restore_location(
     location_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     service = TransportLocationService(db)
-    res = service.restore(location_id, actor=current_user.username)
+    res = service.restore(location_id, expected_version=version, actor=current_user.username)
     memory_cache.clear_prefix("transport_locations:")
     return res

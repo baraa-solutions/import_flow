@@ -171,11 +171,12 @@ def update_master_item(
 )
 def delete_master_item(
     item_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     return MasterItemService.delete_item(
-        db, item_id, current_username=current_user.username
+        db, item_id, expected_version=version, current_username=current_user.username
     )
 
 

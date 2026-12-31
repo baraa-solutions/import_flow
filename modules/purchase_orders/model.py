@@ -218,6 +218,7 @@ class PackageType(Base):
     name = Column(String(150), nullable=False, index=True)              # e.g. Belt, Carton, Box, Package
     name_ar = Column(String(150), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(
         DateTime,
@@ -239,6 +240,7 @@ class UnitOfMeasure(Base):
     name = Column(String(150), nullable=False, index=True)              # e.g. gram, kilogram, set, ton
     name_ar = Column(String(150), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(
         DateTime,

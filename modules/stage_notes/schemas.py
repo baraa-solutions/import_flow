@@ -29,6 +29,7 @@ class StageNoteResponse(BaseModel):
     note_text: str
     created_by: str
     created_at: datetime
+    version: int = 1
     attachments: List[StageNoteAttachmentResponse] = Field(default_factory=list)
 
 

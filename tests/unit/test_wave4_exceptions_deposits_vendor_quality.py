@@ -103,6 +103,7 @@ def test_acid_impact_resolution_and_validation(db_session):
             acid_adjusted_expiry=new_expiry,
             acid_impact_status="EXTENSION_REQUESTED",
             notes="Submitted Nafeza extension request",
+            version=created.version,
         ),
         current_user_id=1,
     )
@@ -117,6 +118,7 @@ def test_acid_impact_resolution_and_validation(db_session):
             AcidImpactResolution(
                 acid_adjusted_expiry=earlier_expiry,
                 acid_impact_status="EXTENSION_REQUESTED",
+                version=updated.version,
             ),
         )
     assert exc_info.value.status_code == 422
@@ -149,6 +151,7 @@ def test_valuation_dispute_and_appeal(db_session):
             appeal_status="COMMITTEE_HEARING",
             appeal_grounds="Submitted certified manufacturer price lists and comparable import clearances.",
             resolution_strategy="Represent at Higher Customs Dispute Board",
+            version=created.version,
         ),
         current_user_id=1,
     )
@@ -174,7 +177,7 @@ def test_resolve_exception_and_metrics(db_session):
     with pytest.raises(HTTPException):
         service.resolve_exception(
             created.id,
-            ExceptionResolveRequest(resolution_strategy="ok"),
+            ExceptionResolveRequest(resolution_strategy="ok", version=created.version),
         )
 
     resolved = service.resolve_exception(
@@ -182,6 +185,7 @@ def test_resolve_exception_and_metrics(db_session):
         ExceptionResolveRequest(
             resolution_strategy="Re-booked cargo on alternative feeder vessel departing next Tuesday.",
             status="RESOLVED",
+            version=created.version,
         ),
         current_user_id=1,
     )

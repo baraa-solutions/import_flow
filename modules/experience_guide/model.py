@@ -40,6 +40,7 @@ class GuideEntry(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Autonomous Learning Engine (Section 5A) Fields
     source_type = Column(String(30), default="HUMAN_AUTHORED", nullable=False)  # HUMAN_AUTHORED, SYSTEM_INFERRED

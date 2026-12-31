@@ -221,12 +221,16 @@ def update_supplier_service(
     supplier_data: SupplierUpdate,
     actor: str = SYSTEM_ACTOR,
 ) -> Supplier | None:
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+
     supplier = get_supplier_by_id(db, supplier_id)
     if not supplier:
         return None
     # The audit actor comes from the authenticated user, never from the request body.
     supplier_data = supplier_data.model_copy(update={"updated_by": None})
     update_data = supplier_data.to_update_dict()
+    expected_version = update_data.pop("version", None)
+    check_version_conflict(supplier, expected_version=expected_version, table_name="suppliers")
     effective_wl = update_data.get("white_list_registered", supplier.white_list_registered)
     if "white_list_distribution_centers" in update_data or "white_list_registered_industries" in update_data or "white_list_registered" in update_data:
         if not effective_wl:
@@ -250,6 +254,7 @@ def update_supplier_service(
         k: getattr(supplier, k, None)
         for k in update_data.keys()
     }
+    verify_and_bump_version_or_409(supplier, expected_version=expected_version, table_name="suppliers", db=db)
     set_updated_info(supplier, actor)
 
     updated = update_supplier(db, supplier, update_data)
@@ -278,12 +283,20 @@ def update_supplier_service(
 # Delete Supplier Service
 # ==================================================
 
-def delete_supplier_service(db: Session, supplier_id: int, actor: str = SYSTEM_ACTOR) -> Supplier | None:
+def delete_supplier_service(
+    db: Session,
+    supplier_id: int,
+    expected_version: Optional[int] = None,
+    actor: str = SYSTEM_ACTOR,
+) -> Supplier | None:
+    from modules.common.record_version import verify_and_bump_version_or_409
+
     supplier = get_supplier_by_id(db, supplier_id)
     if not supplier:
         return None
     if not supplier.is_active:
         return supplier
+    verify_and_bump_version_or_409(supplier, expected_version=expected_version, table_name="suppliers", db=db)
     set_updated_info(supplier, actor)
     deleted = soft_delete_supplier(db, supplier)
     AuditLogService(db).log_activity(
@@ -300,10 +313,18 @@ def delete_supplier_service(db: Session, supplier_id: int, actor: str = SYSTEM_A
 # Restore Supplier Service
 # ==================================================
 
-def restore_supplier_service(db: Session, supplier_id: int, actor: str = SYSTEM_ACTOR) -> Supplier | None:
+def restore_supplier_service(
+    db: Session,
+    supplier_id: int,
+    expected_version: Optional[int] = None,
+    actor: str = SYSTEM_ACTOR,
+) -> Supplier | None:
+    from modules.common.record_version import verify_and_bump_version_or_409
+
     supplier = get_supplier_by_id(db, supplier_id)
     if not supplier:
         return None
+    verify_and_bump_version_or_409(supplier, expected_version=expected_version, table_name="suppliers", db=db)
     set_updated_info(supplier, actor)
     restored = restore_supplier(db, supplier)
     AuditLogService(db).log_activity(

@@ -117,7 +117,7 @@ class TestProjectsBackend:
         # Test updating target end date and budget
         updated = service.update(
             proj.project_id,
-            ProjectUpdate(total_budget_usd=275000.0, target_end_date="2027-01-15")
+            ProjectUpdate(total_budget_usd=275000.0, target_end_date="2027-01-15", version=proj.version)
         )
         assert updated.total_budget_usd == 275000.0
         assert updated.target_end_date == "2027-01-15"
@@ -148,17 +148,19 @@ class TestProjectsBackend:
             incoterm_id=1,
         ))
 
-        updated = service.update(proj.project_id, ProjectUpdate(status="Closed", priority="Low"))
+        updated = service.update(
+            proj.project_id, ProjectUpdate(status="Closed", priority="Low", version=proj.version)
+        )
         assert updated.status == "Closed"
         assert updated.priority == "Low"
 
         # Soft Delete
-        service.soft_delete(proj.project_id)
+        deleted = service.soft_delete(proj.project_id, expected_version=updated.version)
         active_list = service.get_all(include_inactive=False)
         assert len(active_list) == 0
 
         # Restore
-        restored = service.restore(proj.project_id)
+        restored = service.restore(proj.project_id, expected_version=deleted.version)
         assert restored.is_active is True
         active_list = service.get_all(include_inactive=False)
         assert len(active_list) == 1

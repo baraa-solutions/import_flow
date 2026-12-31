@@ -47,6 +47,7 @@ class StepConfig(Base):
     supports_pending_reference = Column(Boolean, nullable=False, default=False) # Section 10.4
     last_modified_by = Column(String(100), nullable=True)
     last_modified_at = Column(String(50), nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
 
 class StepConfigAuditLog(Base):
@@ -86,6 +87,7 @@ class PendingReferenceRecord(Base):
     registered_by = Column(String(100), nullable=True)
     registered_at = Column(String(50), nullable=False)
     status = Column(String(50), nullable=False, default="Pending Documentation") # Pending Documentation, Fulfilled, Cancelled
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
 
 class ShipmentTimelineSnapshot(Base):

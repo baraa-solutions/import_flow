@@ -42,6 +42,7 @@ class GuideEntryUpdate(BaseModel):
     expires_at: Optional[datetime] = None
     is_active: Optional[bool] = None
     scopes: Optional[List[GuideScopeCreate]] = None
+    version: Optional[int] = None
 
 
 class GuideEntryResponse(BaseModel):
@@ -55,6 +56,7 @@ class GuideEntryResponse(BaseModel):
     department: Optional[str] = None
     expires_at: Optional[datetime] = None
     upvotes: int = 0
+    version: int = 1
     created_by: str
     created_at: datetime
     updated_at: datetime
@@ -187,11 +189,13 @@ class GuideEntryPromoteRequest(BaseModel):
     edited_title: Optional[str] = Field(None, description="Optional override title")
     edited_content: Optional[str] = Field(None, description="Optional override content")
     edited_severity: Optional[str] = Field(None, description="Optional override severity")
+    version: Optional[int] = None
 
 
 class GuideEntryRejectRequest(BaseModel):
     rejected_by: str = Field(default="Authorized Staff", description="Name of the user rejecting the note")
     rejection_reason: str = Field(..., min_length=3, description="Operational explanation for rejection")
+    version: Optional[int] = None
 
 
 class ProvenanceResponse(BaseModel):

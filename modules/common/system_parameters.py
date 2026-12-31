@@ -167,6 +167,7 @@ class SystemParameter(Base):
     param_value = Column(String(255), nullable=False)
     description = Column(String(255), nullable=True)
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("1"))
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, nullable=True, default=lambda: datetime.now(timezone.utc))
     created_by = Column(String(100), nullable=True)
     updated_at = Column(
@@ -342,6 +343,8 @@ def seed_default_parameters(db: Session, actor: str = "system") -> int:
         .first()
     )
     if legacy_vat:
+        from modules.common.record_version import bump_version_only
+        bump_version_only(legacy_vat, table_name="system_parameters", db=db)
         legacy_vat.param_value = "14.0"
         legacy_vat.updated_by = actor
         legacy_vat.updated_at = datetime.now(timezone.utc)

@@ -3,7 +3,7 @@ FastAPI Router for Smart Task Management & Reminder Engine (Feature 2.4 & 2.5)
 """
 
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -182,6 +182,7 @@ def mark_task_not_applicable(
         db,
         task_id,
         payload.na_reason,
+        expected_version=payload.version,
         user_name=current_user.username,
         actor=current_user,
     )
@@ -193,8 +194,12 @@ def mark_task_not_applicable(
     summary="Soft delete a smart task",
     dependencies=[Depends(require_permission("import_files.edit"))],
 )
-def soft_delete_task(task_id: int, db: Session = Depends(get_db)):
-    success = service.soft_delete_task_service(db, task_id)
+def soft_delete_task(
+    task_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+):
+    success = service.soft_delete_task_service(db, task_id, expected_version=version)
     if not success:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -208,8 +213,12 @@ def soft_delete_task(task_id: int, db: Session = Depends(get_db)):
     summary="Restore soft deleted smart task",
     dependencies=[Depends(require_permission("import_files.edit"))],
 )
-def restore_task(task_id: int, db: Session = Depends(get_db)):
-    task = service.restore_task_service(db, task_id)
+def restore_task(
+    task_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+):
+    task = service.restore_task_service(db, task_id, expected_version=version)
     if not task:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

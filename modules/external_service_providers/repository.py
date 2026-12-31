@@ -182,13 +182,19 @@ class ExternalServiceProviderRepository:
         return db_obj
 
     def update(self, provider_id: int, partner_data: PartnerUpdate, actor: str = SYSTEM_ACTOR) -> Optional[ExternalServiceProvider]:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         db_obj = self.get_by_id(provider_id)
         if not db_obj:
             return None
         from modules.common.withholding_tax import check_master
 
         update_data = partner_data.model_dump(exclude_unset=True)
+        expected_version = update_data.pop("version", None)
         check_master(update_data, db_obj)
+        verify_and_bump_version_or_409(
+            db_obj, expected_version=expected_version, table_name="external_service_providers", db=self.db
+        )
         old_data = {
             k: getattr(db_obj, k, None)
             for k in update_data.keys()
@@ -212,10 +218,20 @@ class ExternalServiceProviderRepository:
 
         return db_obj
 
-    def soft_delete(self, provider_id: int, actor: str = SYSTEM_ACTOR) -> bool:
+    def soft_delete(
+        self,
+        provider_id: int,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> bool:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         db_obj = self.get_by_id(provider_id)
         if not db_obj:
             return False
+        verify_and_bump_version_or_409(
+            db_obj, expected_version=expected_version, table_name="external_service_providers", db=self.db
+        )
         db_obj.is_active = False
         set_updated_info(db_obj, actor)
         self.db.commit()
@@ -231,10 +247,20 @@ class ExternalServiceProviderRepository:
 
         return True
 
-    def restore(self, provider_id: int, actor: str = SYSTEM_ACTOR) -> bool:
+    def restore(
+        self,
+        provider_id: int,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> bool:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         db_obj = self.get_by_id(provider_id)
         if not db_obj:
             return False
+        verify_and_bump_version_or_409(
+            db_obj, expected_version=expected_version, table_name="external_service_providers", db=self.db
+        )
         db_obj.is_active = True
         set_updated_info(db_obj, actor)
         self.db.commit()

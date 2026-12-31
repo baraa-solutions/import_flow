@@ -88,6 +88,7 @@ class EmailSettingsBase(BaseModel):
 
 class EmailSettingsCreate(EmailSettingsBase):
     password: Optional[str] = Field("LOCAL_OUTLOOK", description="Account password or App Password")
+    version: Optional[int] = None
 
 
 class EmailSettingsUpdate(BaseModel):
@@ -105,6 +106,7 @@ class EmailSettingsUpdate(BaseModel):
     sender_display_name: Optional[str] = None
     auto_fetch_enabled: Optional[bool] = None
     fetch_interval_minutes: Optional[int] = None
+    version: Optional[int] = None
 
 
 class EmailSettingsResponse(EmailSettingsBase):
@@ -118,6 +120,7 @@ class EmailSettingsResponse(EmailSettingsBase):
     msg_code: Optional[str] = None  # system message code of ``last_sync_message``
     msg_params: Optional[Dict[str, Any]] = None
     is_active: bool = True
+    version: int = 1
     created_at: datetime
     updated_at: datetime
 

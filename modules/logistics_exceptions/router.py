@@ -132,9 +132,10 @@ def resolve_exception(
 @router.delete("/{exception_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Soft delete exception")
 def delete_exception(
     exception_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = LogisticsExceptionsService(db)
-    service.delete_exception(exception_id)
+    service.delete_exception(exception_id, expected_version=version)
     return None

@@ -67,14 +67,24 @@ class ExternalServiceProviderService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Partner not found")
         return partner
 
-    def soft_delete_partner(self, provider_id: int, actor: str = SYSTEM_ACTOR) -> dict:
-        success = self.repository.soft_delete(provider_id, actor=actor)
+    def soft_delete_partner(
+        self,
+        provider_id: int,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> dict:
+        success = self.repository.soft_delete(provider_id, expected_version=expected_version, actor=actor)
         if not success:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Partner not found")
         return {"detail": "Partner deactivated successfully"}
 
-    def restore_partner(self, provider_id: int, actor: str = SYSTEM_ACTOR) -> dict:
-        success = self.repository.restore(provider_id, actor=actor)
+    def restore_partner(
+        self,
+        provider_id: int,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> dict:
+        success = self.repository.restore(provider_id, expected_version=expected_version, actor=actor)
         if not success:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Partner not found")
         return {"detail": "Partner reactivated successfully"}

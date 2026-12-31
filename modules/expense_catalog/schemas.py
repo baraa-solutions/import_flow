@@ -33,9 +33,11 @@ class ExpenseCatalogUpdate(BaseModel):
     allow_composite: Optional[bool] = None
     recognition_patterns: Optional[List[str]] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = None
 
 
 class ExpenseCatalogResponse(ExpenseCatalogBase):
+    version: int = 1
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -43,6 +45,7 @@ class ExpenseCatalogResponse(ExpenseCatalogBase):
 
 class AddPatternRequest(BaseModel):
     pattern: str = Field(..., min_length=2, max_length=255, description="New phrasing or synonym to add to recognition_patterns")
+    version: Optional[int] = None
 
 
 class BrokerMappingCreate(BaseModel):

@@ -13,6 +13,7 @@ class SystemParameterResponse(BaseModel):
     param_value: str
     description: Optional[str] = None
     is_active: bool
+    version: int = 1
     updated_at: Optional[datetime] = None
     updated_by: Optional[str] = None
 
@@ -20,3 +21,4 @@ class SystemParameterResponse(BaseModel):
 class SystemParameterUpdate(BaseModel):
     param_value: str = Field(..., description="Parameter value stored as text")
     justification: str = Field(..., min_length=5, description="Business justification for changing the parameter (min 5 chars)")
+    version: Optional[int] = None

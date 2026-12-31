@@ -84,7 +84,10 @@ class TestTransportLocationsBackend:
         service = TransportLocationService(db_session)
         loc = service.create(TransportLocationCreate(un_locode="EGSOK", location_name="Sokhna Port", location_type="Sea Port", country="Egypt", city="Suez"))
 
-        updated = service.update(loc.location_id, TransportLocationUpdate(location_name="Ain Sokhna Deepwater Port"))
+        updated = service.update(
+            loc.location_id,
+            TransportLocationUpdate(location_name="Ain Sokhna Deepwater Port", version=loc.version),
+        )
         assert updated.location_name == "Ain Sokhna Deepwater Port"
 
     def test_soft_delete_and_restore(self, db_session):
@@ -92,12 +95,12 @@ class TestTransportLocationsBackend:
         loc = service.create(TransportLocationCreate(un_locode="EGSLM", location_name="Salloum Port", location_type="Land Border", country="Egypt", city="Matrouh"))
 
         # Soft delete
-        service.soft_delete(loc.location_id)
+        deleted = service.soft_delete(loc.location_id, expected_version=loc.version)
         active_list = service.get_all(include_inactive=False)
         assert len(active_list) == 0
 
         # Restore
-        restored = service.restore(loc.location_id)
+        restored = service.restore(loc.location_id, expected_version=deleted.version)
         assert restored.is_active is True
         active_list = service.get_all(include_inactive=False)
         assert len(active_list) == 1

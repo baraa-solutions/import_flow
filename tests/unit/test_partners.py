@@ -142,12 +142,12 @@ class TestExternalServiceProviderService(unittest.TestCase):
         created = self.service.create_partner(PartnerCreate(partner_name="Customs Broker Inc", partner_type="Customs Broker"))
 
         # Soft Delete
-        self.service.soft_delete_partner(created.provider_id)
+        self.service.soft_delete_partner(created.provider_id, expected_version=created.version)
         active_list = self.service.get_all_partners(include_inactive=False)
         self.assertEqual(len(active_list), 0)
 
         # Restore
-        self.service.restore_partner(created.provider_id)
+        self.service.restore_partner(created.provider_id, expected_version=created.version)
         restored_list = self.service.get_all_partners(include_inactive=False)
         self.assertEqual(len(restored_list), 1)
 

@@ -104,13 +104,16 @@ def test_expense_catalog_crud_and_validation(db_session):
     update_schema = ExpenseCatalogUpdate(
         canonical_name_en="Updated Test Fee",
         unit_type="per_invoice",
+        version=created.version,
     )
     updated = ExpenseCatalogService.update_item(db_session, "TEST-FEE-01", update_schema)
     assert updated.canonical_name_en == "Updated Test Fee"
     assert updated.unit_type == "per_invoice"
 
     # 9. Deactivate (soft delete)
-    deactivated = ExpenseCatalogService.deactivate_item(db_session, "TEST-FEE-01")
+    deactivated = ExpenseCatalogService.deactivate_item(
+        db_session, "TEST-FEE-01", expected_version=updated.version
+    )
     assert deactivated.is_active is False
 
 
@@ -122,14 +125,18 @@ def test_expense_catalog_add_pattern(db_session):
         unit_type="fixed",
         recognition_patterns=["أتعاب اختبارية"],
     )
-    ExpenseCatalogService.create_item(db_session, schema)
+    created = ExpenseCatalogService.create_item(db_session, schema)
 
     # Add a new recognition pattern
-    updated = ExpenseCatalogService.add_pattern(db_session, "CLR-TEST-PAT", "رسوم تجريبية جديدة")
+    updated = ExpenseCatalogService.add_pattern(
+        db_session, "CLR-TEST-PAT", "رسوم تجريبية جديدة", expected_version=created.version
+    )
     assert "رسوم تجريبية جديدة" in updated.recognition_patterns
 
     # Adding duplicate pattern should not create duplicate entries
-    updated2 = ExpenseCatalogService.add_pattern(db_session, "CLR-TEST-PAT", "رسوم تجريبية جديدة")
+    updated2 = ExpenseCatalogService.add_pattern(
+        db_session, "CLR-TEST-PAT", "رسوم تجريبية جديدة", expected_version=updated.version
+    )
     assert updated2.recognition_patterns.count("رسوم تجريبية جديدة") == 1
 
 

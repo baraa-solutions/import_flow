@@ -125,6 +125,7 @@ def test_skip_step_service(db_session):
             skip_policy="single_approval",
             approver_roles=["Manager"],
             justification="Allow CIF shipment freight skip per SLA",
+            version=1,
         ),
         current_user_role="MANAGER",
     )

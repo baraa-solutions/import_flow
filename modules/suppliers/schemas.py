@@ -236,6 +236,8 @@ class SupplierUpdate(BaseModel):
 
     updated_by: str | None = None
 
+    version: int | None = None
+
     # Fields where an explicit JSON null means "clear the stored value".
     # Every other field keeps the legacy behaviour: null is ignored, so partial
     # payloads (e.g. Nafeza supplier coding) never wipe existing data.
@@ -273,6 +275,8 @@ class SupplierResponse(SupplierBase):
     supplier_code: str
 
     is_active: bool
+
+    version: int = 1
 
     created_at: datetime
 
@@ -467,6 +471,7 @@ class SupplierCreditLimitUpdate(BaseModel):
     credit_limit: float = Field(..., ge=0)
     credit_limit_currency: str | None = Field(None, max_length=10)
     credit_limit_policy: str = Field("BLOCK", max_length=10)
+    version: int | None = None
 
 
 class SupplierCreditOverrideResponse(BaseModel):
@@ -481,6 +486,7 @@ class SupplierCreditOverrideResponse(BaseModel):
     requested_amount: float
     projected_amount: float
     reason: str
+    version: int = 1
     created_at: datetime
     created_by: str
 

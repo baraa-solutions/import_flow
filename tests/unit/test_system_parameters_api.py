@@ -171,6 +171,7 @@ def test_admin_updates_insurance_rate_and_verifies_audit_and_reader(client, db, 
     payload = {
         "param_value": "0.003",
         "justification": "Annual reinsurance rate revision by underwriting",
+        "version": 1,
     }
     res = client.put(
         "/api/v1/system-parameters/INSURANCE_RATE_ICC_A",
@@ -223,7 +224,7 @@ def test_invalid_rates_rejected_with_422(client, admin_user):
     # 1. Rate > 1 (e.g. 1.5) -> 422
     res_high = client.put(
         "/api/v1/system-parameters/INSURANCE_RATE_ICC_A",
-        json={"param_value": "1.5", "justification": "Invalid excessive rate"},
+        json={"param_value": "1.5", "justification": "Invalid excessive rate", "version": 1},
         headers=headers,
     )
     assert res_high.status_code == 422
@@ -232,7 +233,7 @@ def test_invalid_rates_rejected_with_422(client, admin_user):
     # 2. Rate < 0 -> 422
     res_neg = client.put(
         "/api/v1/system-parameters/INSURANCE_RATE_ICC_A",
-        json={"param_value": "-0.05", "justification": "Invalid negative rate"},
+        json={"param_value": "-0.05", "justification": "Invalid negative rate", "version": 1},
         headers=headers,
     )
     assert res_neg.status_code == 422
@@ -241,7 +242,7 @@ def test_invalid_rates_rejected_with_422(client, admin_user):
     # 3. Non-numeric value -> 422
     res_str = client.put(
         "/api/v1/system-parameters/INSURANCE_RATE_ICC_A",
-        json={"param_value": "not-a-number", "justification": "Invalid text string"},
+        json={"param_value": "not-a-number", "justification": "Invalid text string", "version": 1},
         headers=headers,
     )
     assert res_str.status_code == 422
@@ -261,7 +262,7 @@ def test_deemed_insurance_pct_rejects_out_of_bounds_values(client, admin_user, b
     headers = _bearer(admin_user)
     res = client.put(
         "/api/v1/system-parameters/settlement.deemed_insurance_pct",
-        json={"param_value": bad_value, "justification": "Bounds check for deemed insurance pct"},
+        json={"param_value": bad_value, "justification": "Bounds check for deemed insurance pct", "version": 1},
         headers=headers,
     )
     assert res.status_code == 422, f"Expected 422 for {bad_value}, got {res.status_code}: {res.text}"
@@ -273,7 +274,7 @@ def test_deemed_insurance_pct_accepts_valid_values(client, admin_user, valid_val
     headers = _bearer(admin_user)
     res = client.put(
         "/api/v1/system-parameters/settlement.deemed_insurance_pct",
-        json={"param_value": valid_value, "justification": "Valid percentage within [0, 100]"},
+        json={"param_value": valid_value, "justification": "Valid percentage within [0, 100]", "version": 1},
         headers=headers,
     )
     assert res.status_code == 200, f"Expected 200 for {valid_value}, got {res.status_code}: {res.text}"
@@ -289,7 +290,7 @@ def test_other_numeric_parameters_above_100_remain_accepted(client, admin_user):
     ]:
         res = client.put(
             f"/api/v1/system-parameters/{key}",
-            json={"param_value": val, "justification": "Verify non-percentage numeric parameter > 100"},
+            json={"param_value": val, "justification": "Verify non-percentage numeric parameter > 100", "version": 1},
             headers=headers,
         )
         assert res.status_code == 200, f"Expected 200 for {key}={val}, got {res.status_code}: {res.text}"
@@ -304,7 +305,7 @@ def test_insurance_fixed_amounts_currency_accepts_egp_and_updates_reader(client,
 
     res = client.put(
         "/api/v1/system-parameters/INSURANCE_FIXED_AMOUNTS_CURRENCY",
-        json={"param_value": "EGP", "justification": "Switch insurance fixed fees to EGP"},
+        json={"param_value": "EGP", "justification": "Switch insurance fixed fees to EGP", "version": 1},
         headers=_bearer(admin_user),
     )
     assert res.status_code == 200, f"Expected 200 for EGP, got {res.status_code}: {res.text}"
@@ -316,7 +317,7 @@ def test_insurance_fixed_amounts_currency_accepts_egp_and_updates_reader(client,
 def test_insurance_fixed_amounts_currency_rejects_invalid_codes(client, admin_user, bad_currency):
     res = client.put(
         "/api/v1/system-parameters/INSURANCE_FIXED_AMOUNTS_CURRENCY",
-        json={"param_value": bad_currency, "justification": "Invalid currency code test"},
+        json={"param_value": bad_currency, "justification": "Invalid currency code test", "version": 1},
         headers=_bearer(admin_user),
     )
     assert res.status_code == 422, f"Expected 422 for {bad_currency!r}, got {res.status_code}: {res.text}"
@@ -332,7 +333,7 @@ def test_tiers_json_validation(client, admin_user):
     # 1. Invalid JSON string
     res_bad_json = client.put(
         f"/api/v1/system-parameters/{key}",
-        json={"param_value": "not-a-json", "justification": "Malformed tier JSON"},
+        json={"param_value": "not-a-json", "justification": "Malformed tier JSON", "version": 1},
         headers=headers,
     )
     assert res_bad_json.status_code == 422
@@ -342,7 +343,7 @@ def test_tiers_json_validation(client, admin_user):
     bad_start = json.dumps([{"from_day": 2, "to_day": 7, "rate_per_day": 40.0}])
     res_bad_start = client.put(
         f"/api/v1/system-parameters/{key}",
-        json={"param_value": bad_start, "justification": "Tier must start at day 1"},
+        json={"param_value": bad_start, "justification": "Tier must start at day 1", "version": 1},
         headers=headers,
     )
     assert res_bad_start.status_code == 422
@@ -355,7 +356,7 @@ def test_tiers_json_validation(client, admin_user):
     ])
     res_gap = client.put(
         f"/api/v1/system-parameters/{key}",
-        json={"param_value": gap_days, "justification": "Gap between day 7 and 10"},
+        json={"param_value": gap_days, "justification": "Gap between day 7 and 10", "version": 1},
         headers=headers,
     )
     assert res_gap.status_code == 422
@@ -365,7 +366,7 @@ def test_tiers_json_validation(client, admin_user):
     neg_rate = json.dumps([{"from_day": 1, "to_day": None, "rate_per_day": -10.0}])
     res_neg_rate = client.put(
         f"/api/v1/system-parameters/{key}",
-        json={"param_value": neg_rate, "justification": "Negative rate in tier"},
+        json={"param_value": neg_rate, "justification": "Negative rate in tier", "version": 1},
         headers=headers,
     )
     assert res_neg_rate.status_code == 422
@@ -379,7 +380,7 @@ def test_tiers_json_validation(client, admin_user):
     ])
     res_valid = client.put(
         f"/api/v1/system-parameters/{key}",
-        json={"param_value": valid_tiers, "justification": "Contract renegotiation tariff update"},
+        json={"param_value": valid_tiers, "justification": "Contract renegotiation tariff update", "version": 1},
         headers=headers,
     )
     assert res_valid.status_code == 200

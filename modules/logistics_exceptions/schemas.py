@@ -51,12 +51,14 @@ class LogisticsExceptionUpdate(BaseModel):
     appeal_status: Optional[str] = None
     resolution_strategy: Optional[str] = None
     status: Optional[str] = None
+    version: Optional[int] = None
 
 
 class AcidImpactResolution(BaseModel):
     acid_adjusted_expiry: date
     acid_impact_status: str = Field(..., description="EXTENSION_REQUESTED, SUSPENDED, RESOLVED")
     notes: Optional[str] = None
+    version: Optional[int] = None
 
 
 class ValuationDisputeAppeal(BaseModel):
@@ -66,11 +68,13 @@ class ValuationDisputeAppeal(BaseModel):
     appeal_status: str = Field("PENDING_APPEAL", description="PENDING_APPEAL, COMMITTEE_HEARING, APPEAL_ACCEPTED, APPEAL_REJECTED")
     appeal_grounds: str
     resolution_strategy: Optional[str] = None
+    version: Optional[int] = None
 
 
 class ExceptionResolveRequest(BaseModel):
     resolution_strategy: str
     status: str = Field("RESOLVED", description="RESOLVED or CLOSED")
+    version: Optional[int] = None
 
 
 class LogisticsExceptionOut(LogisticsExceptionBase):
@@ -81,6 +85,7 @@ class LogisticsExceptionOut(LogisticsExceptionBase):
     resolved_by_user_id: Optional[int] = None
     is_active: bool
     is_deleted: bool
+    version: int = 1
     created_by_user_id: Optional[int] = None
     created_at: datetime
     updated_at: datetime

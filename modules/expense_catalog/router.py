@@ -103,7 +103,9 @@ def add_recognition_pattern(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return ExpenseCatalogService.add_pattern(db, code, payload.pattern, actor=current_user.username)
+    return ExpenseCatalogService.add_pattern(
+        db, code, payload.pattern, expected_version=payload.version, actor=current_user.username
+    )
 
 
 @router.delete(
@@ -114,10 +116,13 @@ def add_recognition_pattern(
 )
 def delete_expense_catalog_item(
     code: str,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return ExpenseCatalogService.deactivate_item(db, code, actor=current_user.username)
+    return ExpenseCatalogService.deactivate_item(
+        db, code, expected_version=version, actor=current_user.username
+    )
 
 
 # ── Broker Mapping Memory Endpoints (M1-4) ──

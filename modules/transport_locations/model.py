@@ -19,6 +19,7 @@ class TransportLocation(Base):
     notes = Column(String(500), nullable=True)
 
     is_active = Column(Boolean, default=True, nullable=False, index=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(
         DateTime,
@@ -42,6 +43,7 @@ class Country(Base):
     country_name = Column(String(150), nullable=False, index=True)              # English Name
     country_name_ar = Column(String(150), nullable=True)                       # Arabic Name (optional)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(
         DateTime,
@@ -63,6 +65,7 @@ class City(Base):
     city_name = Column(String(150), nullable=False, index=True)              # City Name
     country_code = Column(String(10), nullable=True, index=True)             # Country Code (e.g. AD, AE, EG, AU)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(
         DateTime,

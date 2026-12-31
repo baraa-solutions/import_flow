@@ -264,6 +264,8 @@ class ImportCompany(Base):
         nullable=False
     )
 
+    version = Column(Integer, nullable=False, default=1, server_default="1")
+
     created_at = Column(
         DateTime,
         default=lambda: datetime.now(timezone.utc),

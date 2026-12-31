@@ -1192,10 +1192,20 @@ def enforce_supplier_credit_limit(
 
 
 def update_supplier_credit_limit(
-    db: Session, supplier_id: int, credit_limit: float, currency: Optional[str], policy: str, actor: str,
+    db: Session,
+    supplier_id: int,
+    credit_limit: float,
+    currency: Optional[str],
+    policy: str,
+    actor: str,
+    expected_version: Optional[int] = None,
 ) -> Supplier:
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+
     supplier = get_supplier_or_404(db, supplier_id)
+    check_version_conflict(supplier, expected_version=expected_version, table_name="suppliers")
     currency_code, policy_code = validate_credit_limit_settings(db, credit_limit, currency, policy)
+    verify_and_bump_version_or_409(supplier, expected_version=expected_version, table_name="suppliers", db=db)
     supplier.credit_limit = float(credit_limit)
     supplier.credit_limit_currency = currency_code
     supplier.credit_limit_policy = policy_code

@@ -160,7 +160,7 @@ def test_delete_stage_note(db_session):
     )
     note_id = note.id
 
-    service.delete_note_service(db_session, note_id, user_name="Admin")
+    service.delete_note_service(db_session, note_id, user_name="Admin", expected_version=note.version)
 
     summary = service.list_notes_service(db_session, screen_code="purchase_orders")
     assert summary.total_notes == 0
@@ -217,7 +217,9 @@ def test_delete_stage_note_by_another_user_is_forbidden(db_session):
     assert exc.value.status_code == 403
     assert service.list_notes_service(db_session, screen_code="import_files").total_notes == 1
 
-    service.delete_note_service(db_session, note.id, user_name="Someone Else", is_admin=True)
+    service.delete_note_service(
+        db_session, note.id, user_name="Someone Else", is_admin=True, expected_version=note.version
+    )
     assert service.list_notes_service(db_session, screen_code="import_files").total_notes == 0
 
 

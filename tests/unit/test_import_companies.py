@@ -313,7 +313,7 @@ class TestImportCompaniesBackend(unittest.TestCase):
         self.assertEqual(len(companies), 1)
 
         # Soft Delete
-        delete_import_company(self.db, c1.company_id)
+        delete_import_company(self.db, c1.company_id, expected_version=c1.version)
 
         active_companies = get_all_companies(self.db)
         self.assertEqual(len(active_companies), 0)
@@ -331,8 +331,8 @@ class TestImportCompaniesBackend(unittest.TestCase):
             registration_expiry=date.today(),
         ))
 
-        delete_import_company(self.db, c1.company_id)
-        restored = restore_import_company(self.db, c1.company_id)
+        deleted = delete_import_company(self.db, c1.company_id, expected_version=c1.version)
+        restored = restore_import_company(self.db, c1.company_id, expected_version=deleted.version)
         self.assertTrue(restored.is_active)
 
         active = get_all_companies(self.db)
@@ -384,7 +384,8 @@ class TestImportCompaniesBackend(unittest.TestCase):
 
         # 2. Update company with new token
         updated = update_import_company(self.db, c.company_id, ImportCompanyUpdate(
-            nafeza_token="NFT-UPDATED-KEY-7766"
+            nafeza_token="NFT-UPDATED-KEY-7766",
+            version=c.version,
         ))
         self.assertIsNotNone(updated)
         self.assertTrue(updated.nafeza_token.startswith("enc:"))
@@ -458,7 +459,8 @@ class TestImportCompaniesBackend(unittest.TestCase):
                 white_list_distribution_centers=[
                     {"name": "Alex Warehouse", "country": "Egypt"},
                     {"name": "Suez Hub", "country": "Egypt"},
-                ]
+                ],
+                version=created.version,
             ),
         )
         upd_resp = ImportCompanyResponse.model_validate(updated)
@@ -469,7 +471,7 @@ class TestImportCompaniesBackend(unittest.TestCase):
         cleared = update_import_company(
             self.db,
             created.company_id,
-            ImportCompanyUpdate(white_list_registered=False),
+            ImportCompanyUpdate(white_list_registered=False, version=updated.version),
         )
         cleared_resp = ImportCompanyResponse.model_validate(cleared)
         self.assertFalse(cleared_resp.white_list_registered)

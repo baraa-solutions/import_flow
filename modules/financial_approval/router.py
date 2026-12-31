@@ -460,7 +460,12 @@ def update_variance_threshold_setting(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    return service.update_variance_threshold_service(db, payload.threshold_percentage, updated_by=current_user.username)
+    return service.update_variance_threshold_service(
+        db,
+        payload.threshold_percentage,
+        updated_by=current_user.username,
+        expected_version=payload.version,
+    )
 
 
 @router.get("/import-budgets/{budget_id}", response_model=ImportBudgetResponse)

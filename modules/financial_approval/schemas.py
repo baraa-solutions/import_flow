@@ -549,6 +549,7 @@ class BudgetVarianceSettingResponse(BaseModel):
     setting_key: str
     setting_value: str
     description: Optional[str] = None
+    version: int = 1
     updated_by: Optional[str] = None
     updated_at: datetime
 
@@ -557,6 +558,7 @@ class BudgetVarianceSettingResponse(BaseModel):
 
 class BudgetVarianceSettingUpdate(BaseModel):
     threshold_percentage: float = Field(..., gt=0.0, le=100.0, description="Variance threshold percentage e.g. 5.0")
+    version: Optional[int] = None
 
 
 class BudgetSyncResultResponse(BaseModel):

@@ -224,6 +224,7 @@ class StepConfigResponse(BaseModel):
     supports_pending_reference: bool = False
     last_modified_by: Optional[str] = None
     last_modified_at: Optional[str] = None
+    version: int = 1
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -233,6 +234,7 @@ class StepConfigUpdateRequest(BaseModel):
     approver_roles: Optional[List[str]] = None
     supports_pending_reference: Optional[bool] = None
     justification: str = Field(..., min_length=5, description="Mandatory short explanation for classification change (Section 10.3 & 10.7)")
+    version: Optional[int] = None
 
 
 class StepConfigAuditLogResponse(BaseModel):

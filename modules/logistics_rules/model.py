@@ -75,6 +75,7 @@ class LogisticsOperationalRule(Base):
     review_due_on = Column(Date, nullable=True)
 
     version_id = Column(Integer, nullable=False, default=1, server_default=text("1"))
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     is_latest = Column(Boolean, nullable=False, default=True, server_default=text("1"))
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("1"))
 

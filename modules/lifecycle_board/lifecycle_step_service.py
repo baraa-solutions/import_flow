@@ -102,6 +102,7 @@ def get_step_config_service(db: Session, step_code: str) -> StepConfigResponse:
             supports_pending_reference=False,
             last_modified_by="DEFAULT",
             last_modified_at=None,
+            version=1,
         )
     return StepConfigResponse.model_validate(cfg)
 
@@ -171,6 +172,11 @@ def update_step_config_service(
             supports_pending_reference=False,
         )
         db.add(cfg)
+    else:
+        from modules.common.record_version import verify_and_bump_version_or_409
+        verify_and_bump_version_or_409(
+            cfg, expected_version=payload.version, table_name="step_configs", db=db
+        )
 
     # Store old values for audit trail
     old_policy = cfg.skip_policy
@@ -583,7 +589,9 @@ def _close_step_tasks(db: Session, import_file_id: int, step_codes: List[str]) -
                 and_(SmartTask.step_code.is_(None), SmartTask.title.ilike(f"%{stc}%")),
             ),
         ).all()
+        from modules.common.record_version import bump_version_only
         for pt in prior_tasks:
+            bump_version_only(pt, table_name="smart_tasks", db=db)
             pt.status = "Completed"
             pt.is_auto_closed = True
 

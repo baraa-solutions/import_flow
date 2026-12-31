@@ -265,6 +265,7 @@ def close_surplus_alert_and_task(
                     "is_auto_closed": True,
                     "updated_by": actor,
                     "updated_at": now,
+                    "version": SmartTask.version + 1,
                 },
                 synchronize_session=False,
             )

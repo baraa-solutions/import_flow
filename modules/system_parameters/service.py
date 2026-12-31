@@ -255,10 +255,16 @@ class SystemParametersService:
         payload: SystemParameterUpdate,
         actor_username: str,
     ) -> SystemParameter:
+        from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+
         param = self.get_parameter_by_key(key)
+        check_version_conflict(param, expected_version=payload.version, table_name="system_parameters")
         validated_value = validate_parameter_value(key, payload.param_value)
 
         old_val = param.param_value
+        verify_and_bump_version_or_409(
+            param, expected_version=payload.version, table_name="system_parameters", db=self.db
+        )
         param.param_value = validated_value
         param.updated_by = actor_username
 

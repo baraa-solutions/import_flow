@@ -120,7 +120,13 @@ class ProjectRepository:
                     raise
 
     def update(self, project: Project, data: ProjectUpdate, actor: str = SYSTEM_ACTOR) -> Project:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         update_data = data.model_dump(exclude_unset=True)
+        expected_version = update_data.pop("version", None)
+        verify_and_bump_version_or_409(
+            project, expected_version=expected_version, table_name="projects", db=self.db
+        )
 
         if "company_ids" in update_data and update_data["company_ids"]:
             cids = update_data.pop("company_ids")
@@ -138,14 +144,34 @@ class ProjectRepository:
         self.db.refresh(project)
         return project
 
-    def soft_delete(self, project: Project, actor: str = SYSTEM_ACTOR) -> Project:
+    def soft_delete(
+        self,
+        project: Project,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> Project:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
+        verify_and_bump_version_or_409(
+            project, expected_version=expected_version, table_name="projects", db=self.db
+        )
         project.is_active = False
         set_updated_info(project, actor)
         self.db.commit()
         self.db.refresh(project)
         return project
 
-    def restore(self, project: Project, actor: str = SYSTEM_ACTOR) -> Project:
+    def restore(
+        self,
+        project: Project,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> Project:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
+        verify_and_bump_version_or_409(
+            project, expected_version=expected_version, table_name="projects", db=self.db
+        )
         project.is_active = True
         set_updated_info(project, actor)
         self.db.commit()

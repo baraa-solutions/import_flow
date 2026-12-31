@@ -64,7 +64,10 @@ class ExpenseCatalogService:
 
     @staticmethod
     def update_item(db: Session, code: str, schema: ExpenseCatalogUpdate, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
+        from modules.common.record_version import check_version_conflict
+
         item = ExpenseCatalogService.get_item(db, code)
+        check_version_conflict(item, expected_version=schema.version, table_name="expense_catalog")
         if schema.category is not None:
             schema.category = ExpenseCatalogValidator.validate_category(schema.category)
         if schema.unit_type is not None:
@@ -72,7 +75,13 @@ class ExpenseCatalogService:
         return ExpenseCatalogRepository.update(db, item, schema, actor=actor)
 
     @staticmethod
-    def add_pattern(db: Session, code: str, pattern: str, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
+    def add_pattern(
+        db: Session,
+        code: str,
+        pattern: str,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> ExpenseCatalog:
         clean_pat = pattern.strip()
         if not clean_pat:
             raise HTTPException(
@@ -80,13 +89,22 @@ class ExpenseCatalogService:
                 detail="Recognition pattern cannot be empty.",
             )
         item = ExpenseCatalogService.get_item(db, code)
-        updated = ExpenseCatalogRepository.add_pattern(db, code, clean_pat, actor=actor)
+        updated = ExpenseCatalogRepository.add_pattern(
+            db, code, clean_pat, expected_version=expected_version, actor=actor
+        )
         return updated or item
 
     @staticmethod
-    def deactivate_item(db: Session, code: str, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
+    def deactivate_item(
+        db: Session,
+        code: str,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> ExpenseCatalog:
         item = ExpenseCatalogService.get_item(db, code)
-        return ExpenseCatalogRepository.deactivate(db, item, actor=actor)
+        return ExpenseCatalogRepository.deactivate(
+            db, item, expected_version=expected_version, actor=actor
+        )
 
     @staticmethod
     def find_matching_item(
