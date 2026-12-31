@@ -62,9 +62,10 @@ def commercial_value(
         gross += advance
         discount = ZERO
     elif explicit:
-        # A legacy pre-advance total already includes the commercial discount.
+        # A legacy pre-advance total already includes discounts and excludes financing markup.
         gross = explicit
         discount = ZERO
+        financing = ZERO
     result = CommercialValue(gross, discount, financing, advance)
     if result.goods < ZERO:
         raise _invalid(invoice_no)
@@ -74,9 +75,11 @@ def commercial_value(
 def invoice_value(invoice: dict) -> CommercialValue:
     amount = next((invoice[field] for field in ("amount", "total_amount", "total_fob")
                    if invoice.get(field) not in (None, "")), None)
+    advance = next((invoice[field] for field in ("advance_deducted_amount", "advance_deducted_fx")
+                    if invoice.get(field) not in (None, "")), None)
     return commercial_value(
         amount, invoice_no=invoice.get("invoice_no") or invoice.get("invoice_number"),
-        advance=invoice.get("advance_deducted_amount", invoice.get("advance_deducted_fx")),
+        advance=advance,
         is_net=invoice.get("amount_is_net_after_advance") is True,
         customs_total=invoice.get("customs_total_fx"), discount=invoice.get("discount_amount"),
         financing=invoice.get("financing_markup_amount"),

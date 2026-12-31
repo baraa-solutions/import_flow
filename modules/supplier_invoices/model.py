@@ -191,7 +191,7 @@ class SupplierInvoice(Base):
     total_charges_fx = Column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
     total_discounts_fx = Column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
     financing_markup_fx = Column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
-    advance_deducted_fx = Column(Numeric(20, 6), nullable=False, default=0, server_default=text("0"))
+    advance_deducted_fx = Column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
     printed_total_fx = Column(Numeric(14, 2), nullable=True)
     computed_total_fx = Column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
     customs_total_fx = Column(Numeric(14, 2), nullable=True)

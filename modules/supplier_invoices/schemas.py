@@ -362,7 +362,7 @@ class SupplierInvoiceCreate(BaseModel):
     currency_code: str = Field(..., min_length=3, max_length=3)
     incoterm_code: Optional[str] = Field(default=None, max_length=10)
     printed_total_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2, description="Printed net to pay, inclusive of origin taxes and after advance deduction.")
-    advance_deducted_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=20, decimal_places=6)
+    advance_deducted_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     customs_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
     data_completeness: DataCompleteness = "FULL_LINES"
     acid_number_printed: Optional[str] = Field(default=None, max_length=50)
@@ -410,7 +410,7 @@ class SupplierInvoiceUpdate(BaseModel):
     currency_code: Optional[str] = Field(default=None, min_length=3, max_length=3)
     incoterm_code: Optional[str] = Field(default=None, max_length=10)
     printed_total_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2, description="Printed net to pay, inclusive of origin taxes and after advance deduction.")
-    advance_deducted_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=20, decimal_places=6)
+    advance_deducted_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     customs_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
     data_completeness: Optional[DataCompleteness] = None
     acid_number_printed: Optional[str] = Field(default=None, max_length=50)
@@ -465,7 +465,7 @@ class SupplierInvoiceReviseRequest(BaseModel):
     agreement_date: Optional[date] = None
     incoterm_code: Optional[str] = Field(default=None, max_length=10)
     printed_total_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2, description="Printed net to pay, inclusive of origin taxes and after advance deduction.")
-    advance_deducted_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=20, decimal_places=6)
+    advance_deducted_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     customs_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
     variance_reason_code: Optional[str] = Field(default=None, max_length=50)
     variance_reason_notes: Optional[str] = None
@@ -547,8 +547,12 @@ class SupplierInvoiceResponse(BaseModel):
     @model_validator(mode="after")
     def _derive_net_due_after_advance(self) -> "SupplierInvoiceResponse":
         if "net_due_after_advance_fx" not in self.model_fields_set:
-            net_due = (self.computed_total_fx or Decimal("0")) - (self.advance_deducted_fx or Decimal("0"))
-            self.net_due_after_advance_fx = max(net_due, Decimal("0")).quantize(Decimal("0.01"))
+            from .validators import round_money
+
+            net_due = round_money(self.computed_total_fx or Decimal("0")) - round_money(
+                self.advance_deducted_fx or Decimal("0")
+            )
+            self.net_due_after_advance_fx = max(net_due, Decimal("0.00"))
         return self
 
 

@@ -985,7 +985,7 @@ def simulate_import_file_customs_duty_service(
 
         for inv in invoices:
             inv_curr = (inv.get("currency") or "").upper().strip()
-            inv_num = inv.get("invoice_number", "") or "INVOICE"
+            inv_num = inv.get("invoice_number") or inv.get("invoice_no") or "INVOICE"
             if not inv_curr:
                 skipped_lines.append({
                     "po_number": inv_num,

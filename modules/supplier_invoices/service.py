@@ -269,9 +269,9 @@ def _compute_invoice_totals_values(
         "total_charges_fx": round_money(total_charges),
         "total_discounts_fx": round_money(total_discounts),
         "financing_markup_fx": round_money(financing_markup),
-        "advance_deducted_fx": advance_deducted,
-        "computed_total_fx": computed_total,
-        "customs_total_fx": customs_total,
+        "advance_deducted_fx": round_money(advance_deducted),
+        "computed_total_fx": round_money(computed_total),
+        "customs_total_fx": round_money(customs_total),
         "missing_doc_flag": missing_doc_flag,
     }
     return values, warnings
@@ -476,9 +476,9 @@ class SupplierInvoicesService:
         if invoice.missing_doc_flag:
             warnings.append("MISSING_DOCUMENT_SPLIT")
         swift_total, _ = self._linked_swift_total_for_invoice(invoice)
-        computed_total = _d(invoice.computed_total_fx)
-        advance_deducted = _d(invoice.advance_deducted_fx)
-        net_due_after_advance = computed_total - advance_deducted
+        computed_total = round_money(_d(invoice.computed_total_fx))
+        advance_deducted = round_money(_d(invoice.advance_deducted_fx))
+        net_due_after_advance = max(computed_total - advance_deducted, _ZERO)
         return {
             "invoice_id": invoice.invoice_id,
             "document_id": invoice.document_id,
@@ -816,6 +816,28 @@ class SupplierInvoicesService:
                 raise si_error(409, "SUPPLIER_INVOICE_DUPLICATE_NUMBER")
 
             old_data = _invoice_snapshot(inv)
+            if "advance_deducted_fx" in data:
+                adv_charges = [
+                    ch for ch in (inv.charges or [])
+                    if (ch.charge_type or "").upper() == "ADVANCE_DEDUCTION"
+                ]
+                if adv_charges:
+                    charge_sum = round_money(
+                        sum((abs(_d(ch.amount_fx)) for ch in adv_charges), _ZERO)
+                    )
+                    req_adv = round_money(_d(data["advance_deducted_fx"]))
+                    if data["advance_deducted_fx"] is None or req_adv != charge_sum:
+                        raise si_error(
+                            409,
+                            "SUPPLIER_INVOICE_INVALID_REF",
+                            extra={
+                                "reason": (
+                                    "Cannot override header advance_deducted_fx while "
+                                    "ADVANCE_DEDUCTION charges exist; edit or delete the charge instead."
+                                ),
+                                "advance_from_charges": str(charge_sum),
+                            },
+                        )
             totals, _warnings = _compute_invoice_totals_values(
                 inv,
                 incoterm_override=data["incoterm_code"] if "incoterm_code" in data else None,
@@ -969,6 +991,9 @@ class SupplierInvoicesService:
         )
         self.db.flush()
 
+        old_had_advance_charge = any(
+            (ch.charge_type or "").upper() == "ADVANCE_DEDUCTION" for ch in (old.charges or [])
+        )
         new_inv = SupplierInvoice(
             document_id=old.document_id,
             source_version_id=old.source_version_id,
@@ -991,13 +1016,17 @@ class SupplierInvoicesService:
             ),
             printed_total_fx=(
                 payload.printed_total_fx
-                if "printed_total_fx" in payload.model_fields_set or payload.lines is not None or payload.charges is not None
-                else old.printed_total_fx
+                if "printed_total_fx" in payload.model_fields_set
+                else (None if payload.lines is not None else old.printed_total_fx)
             ),
             advance_deducted_fx=(
                 payload.advance_deducted_fx
                 if payload.advance_deducted_fx is not None
-                else (_ZERO if payload.charges is not None else old.advance_deducted_fx)
+                else (
+                    _ZERO
+                    if (payload.charges is not None and old_had_advance_charge)
+                    else old.advance_deducted_fx
+                )
             ),
             customs_total_fx=(
                 payload.customs_total_fx if payload.customs_total_fx is not None else old.customs_total_fx

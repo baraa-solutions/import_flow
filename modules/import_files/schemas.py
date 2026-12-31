@@ -4,7 +4,7 @@ Pydantic Schemas for Import Files Master & Tracking Module
 
 from typing import List, Optional, Any, Dict
 from datetime import date, datetime
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_serializer, field_validator
 
 from modules.common.legacy_rows import LegacyRowTolerantModel, read_model
 from modules.trade_finance.payment_pathway import normalize_payment_term
@@ -390,6 +390,27 @@ class ImportFileResponse(ImportFileBase, LegacyRowTolerantModel):
     actual_landed_cost_variance_egp: Optional[float] = None
     actual_landed_cost_variance_pct: Optional[float] = None
     estimated_cost: Optional[float] = None
+
+    @field_serializer("invoices_data")
+    def _serialize_invoices_data(self, value: Optional[List[Dict[str, Any]]]) -> Optional[List[Dict[str, Any]]]:
+        """Expose derived read-only ``customs_goods_value_fx`` without mutating persisted JSON."""
+        if not value:
+            return value
+        from fastapi import HTTPException
+        from modules.financial_settlement.commercial_value import invoice_value
+
+        enriched: List[Dict[str, Any]] = []
+        for item in value:
+            if not isinstance(item, dict):
+                enriched.append(item)
+                continue
+            copy = dict(item)
+            try:
+                copy["customs_goods_value_fx"] = str(invoice_value(item).goods)
+            except HTTPException:
+                copy.pop("customs_goods_value_fx", None)
+            enriched.append(copy)
+        return enriched
 
 
 class CloneImportFileRequest(BaseModel):

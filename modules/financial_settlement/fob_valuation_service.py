@@ -51,7 +51,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from fastapi import HTTPException, status
@@ -147,6 +147,22 @@ class FxAnchorEvent:
         return self.egp_amount / self.foreign_amount if self.foreign_amount > 0 else 0.0
 
 
+_TWO_DP = Decimal("0.01")
+
+
+def _dec(value: Any) -> Decimal:
+    """Convert numeric input to ``Decimal`` without float round-tripping loss."""
+    if value is None:
+        return Decimal("0")
+    if isinstance(value, Decimal):
+        return value
+    return Decimal(str(value))
+
+
+def _q2(value: Decimal) -> Decimal:
+    return value.quantize(_TWO_DP, rounding=ROUND_HALF_UP)
+
+
 @dataclass(frozen=True)
 class FobInvoiceInput:
     """Invoice amount, with an explicit marker for net after advance.
@@ -156,14 +172,14 @@ class FobInvoiceInput:
 
     invoice_no: str
     currency: Optional[str]
-    gross_amount: float
+    gross_amount: float | Decimal
     fallback_rate: Optional[float]
     fallback_source: str = FX_SOURCE_INVOICE_RATE
     invoice_date: Optional[date] = None
-    discount_amount: float = 0.0
-    financing_markup_amount: float = 0.0
-    advance_deducted_amount: float = 0.0
-    customs_total_fx: Optional[float] = None
+    discount_amount: float | Decimal = 0.0
+    financing_markup_amount: float | Decimal = 0.0
+    advance_deducted_amount: float | Decimal = 0.0
+    customs_total_fx: Optional[float | Decimal] = None
     amount_is_net_after_advance: bool = False
 
 
@@ -172,11 +188,11 @@ class FobInvoiceValuation:
     invoice_no: str
     invoice_date: Optional[date]
     currency: Optional[str]
-    gross_amount: float
-    discount_amount: float
-    financing_markup_amount: float
-    net_fob_foreign: float
-    payable_foreign: float
+    gross_amount: float | Decimal
+    discount_amount: float | Decimal
+    financing_markup_amount: float | Decimal
+    net_fob_foreign: float | Decimal
+    payable_foreign: float | Decimal
     anchored_foreign: float
     anchor_rate: Optional[float]
     fallback_rate: Optional[float]
@@ -187,19 +203,19 @@ class FobInvoiceValuation:
     rate_source: str
     rate_date: Optional[date]
     customs_rate: Optional[float] = None
-    customs_value_egp: Optional[float] = None
-    advance_deducted_amount: float = 0.0
+    customs_value_egp: Optional[float | Decimal] = None
+    advance_deducted_amount: float | Decimal = 0.0
 
-    def egp_for_foreign(self, foreign_amount: float) -> Optional[float]:
+    def egp_for_foreign(self, foreign_amount: float | Decimal) -> Optional[float]:
         """EGP value of ``foreign_amount`` of this invoice's payable: anchored first, then the fallback rate."""
         if self.payable_egp is None or (self.currency != "EGP" and self.fallback_rate is None and self.anchor_rate is None):
             return None
-        amount = max(0.0, min(float(foreign_amount or 0.0), self.payable_foreign))
+        amount = max(0.0, min(float(foreign_amount or 0.0), float(self.payable_foreign)))
         if self.currency == "EGP":
             return round(amount, 2)
-        anchored = min(amount, self.anchored_foreign)
-        egp = anchored * (self.anchor_rate or 0.0) + (amount - anchored) * (self.fallback_rate or 0.0)
-        return min(round(egp, 2), self.payable_egp)
+        anchored = min(amount, float(self.anchored_foreign))
+        egp = anchored * (float(self.anchor_rate) if self.anchor_rate else 0.0) + (amount - anchored) * (float(self.fallback_rate) if self.fallback_rate else 0.0)
+        return min(round(egp, 2), float(self.payable_egp))
 
 
 @dataclass
@@ -235,16 +251,16 @@ class FobValuation:
         return ccys[0] if len(ccys) == 1 else None
 
     @property
-    def fob_foreign_amount(self) -> Optional[float]:
-        return float(sum(Decimal(str(ln.net_fob_foreign)) for ln in self.lines)) if self.fob_currency else None
+    def fob_foreign_amount(self) -> Optional[Decimal]:
+        return sum((_dec(ln.net_fob_foreign) for ln in self.lines), Decimal("0")) if self.fob_currency else None
 
     @property
     def financing_markup_foreign(self) -> Optional[float]:
-        return round(sum(ln.financing_markup_amount for ln in self.lines), 2) if self.fob_currency else None
+        return float(_q2(sum((_dec(ln.financing_markup_amount) for ln in self.lines), Decimal("0")))) if self.fob_currency else None
 
     @property
     def discount_foreign(self) -> Optional[float]:
-        return round(sum(ln.discount_amount for ln in self.lines), 2) if self.fob_currency else None
+        return float(_q2(sum((_dec(ln.discount_amount) for ln in self.lines), Decimal("0")))) if self.fob_currency else None
 
     @property
     def fob_total_egp(self) -> float:
@@ -263,7 +279,7 @@ class FobValuation:
         foreign = self.fob_foreign_amount
         if not foreign:
             return None
-        return round(self.fob_total_egp / foreign, 6)
+        return float((_dec(self.fob_total_egp) / _dec(foreign)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP))
 
     @property
     def rate_source(self) -> Optional[str]:
@@ -278,12 +294,15 @@ class FobValuation:
         return max(dates) if dates else None
 
     @property
-    def customs_value_egp(self) -> Optional[float]:
-        """Customs FOB base (net goods value at the customs rate of the declaration date); None while unknown."""
-        values = [ln.customs_value_egp for ln in self.lines if ln.net_fob_foreign > 0]
+    def customs_value_egp(self) -> Optional[Decimal]:
+        """Customs FOB base (net goods value at the customs rate of the declaration date); None while unknown.
+
+        Retains exact ``Decimal`` precision without IEEE-754 float truncation (matches ``Numeric(20, 6)`` DB storage).
+        """
+        values = [ln.customs_value_egp for ln in self.lines if _dec(ln.net_fob_foreign) > 0]
         if not values or any(v is None for v in values):
             return None
-        return float(sum(Decimal(str(amount)) for amount in values))
+        return sum((_dec(amount) for amount in values), Decimal("0"))
 
     @property
     def customs_exchange_rate(self) -> Optional[float]:
@@ -387,15 +406,16 @@ def value_invoice(inv: FobInvoiceInput, pool: Optional[_AnchorPool]) -> FobInvoi
         is_net=inv.amount_is_net_after_advance, customs_total=inv.customs_total_fx,
         discount=inv.discount_amount, financing=inv.financing_markup_amount,
     )
-    net = float(amounts.goods)
-    markup = float(amounts.financing)
-    payable = float(amounts.goods + amounts.financing)
+    net = amounts.goods
+    markup = amounts.financing
+    payable = net + markup
+    payable_f = float(payable)
 
     if ccy == "EGP":
         anchored, anchor_rate, fallback, applied = 0.0, None, 1.0, 1.0
-        payable_egp: Optional[float] = payable
-        net_fob_egp: Optional[float] = round(payable - markup, 2)
-        markup_egp: Optional[float] = markup
+        payable_egp: Optional[float] = float(_q2(payable))
+        net_fob_egp: Optional[float] = float(_q2(payable - markup))
+        markup_egp: Optional[float] = float(_q2(markup))
         source, rate_date = FX_SOURCE_LOCAL_CURRENCY, inv.invoice_date
     elif ccy is None or inv.fallback_rate is None:
         anchored, anchor_rate, fallback, applied = 0.0, None, None, None
@@ -405,31 +425,37 @@ def value_invoice(inv: FobInvoiceInput, pool: Optional[_AnchorPool]) -> FobInvoi
         source, rate_date = inv.fallback_source, inv.invoice_date
     else:
         fallback = float(inv.fallback_rate)
-        anchored = round(min(pool.remaining, payable), 2) if (pool and pool.remaining > 0) else 0.0
+        anchored = round(min(pool.remaining, payable_f), 2) if (pool and pool.remaining > 0) else 0.0
         anchor_rate = pool.rate if pool and pool.foreign > 0 else None
         if pool and anchored > 0:
             pool.remaining = max(0.0, pool.remaining - anchored)
         if anchored <= 0:
             applied = fallback
-            payable_egp = round(payable * fallback, 2)
+            payable_egp = float(_q2(payable * _dec(fallback)))
             source, rate_date = inv.fallback_source, inv.invoice_date
-        elif anchored >= payable:
+        elif anchored >= payable_f:
             applied = anchor_rate
-            payable_egp = round(payable * anchor_rate, 2)
+            payable_egp = float(_q2(payable * _dec(anchor_rate)))
             source, rate_date = pool.source, pool.last_date
         else:
-            payable_egp = round(anchored * anchor_rate + (payable - anchored) * fallback, 2)
-            applied = payable_egp / payable
+            payable_egp = float(
+                _q2(_dec(anchored) * _dec(anchor_rate) + (payable - _dec(anchored)) * _dec(fallback))
+            )
+            applied = float(_dec(payable_egp) / payable)
             source, rate_date = FX_SOURCE_MIXED, pool.last_date
-        markup_egp = round(payable_egp * markup / payable, 2) if payable > 0 and markup > 0 else 0.0
-        net_fob_egp = round(payable_egp - markup_egp, 2)
+        markup_egp = (
+            float(_q2(_dec(payable_egp) * markup / payable))
+            if payable > 0 and markup > 0
+            else 0.0
+        )
+        net_fob_egp = float(_q2(_dec(payable_egp) - _dec(markup_egp)))
 
     return FobInvoiceValuation(
         invoice_no=inv.invoice_no,
         invoice_date=inv.invoice_date,
         currency=ccy,
-        gross_amount=float(amounts.gross),
-        discount_amount=float(amounts.discount),
+        gross_amount=amounts.gross,
+        discount_amount=amounts.discount,
         financing_markup_amount=markup,
         net_fob_foreign=net,
         payable_foreign=payable,
@@ -442,7 +468,7 @@ def value_invoice(inv: FobInvoiceInput, pool: Optional[_AnchorPool]) -> FobInvoi
         financing_markup_egp=markup_egp,
         rate_source=source,
         rate_date=rate_date,
-        advance_deducted_amount=float(amounts.advance),
+        advance_deducted_amount=amounts.advance,
     )
 
 
@@ -458,11 +484,15 @@ def value_fob_invoices(
 
 
 def apply_customs_rates(lines: Sequence[FobInvoiceValuation], customs_rates: Dict[str, Optional[float]]) -> None:
-    """Customs base per line: net FOB (financing markup excluded) x the customs rate of the declaration date."""
+    """Customs base per line: net FOB (financing markup excluded) x the customs rate of the declaration date.
+
+    Preserves exact ``Decimal`` precision for ``customs_value_egp`` (matching ``Numeric(20, 6)`` DB storage)
+    instead of losing precision through IEEE-754 ``float`` multiplication on large invoice totals.
+    """
     for ln in lines:
         rate = 1.0 if ln.currency == "EGP" else customs_rates.get(ln.currency)
         ln.customs_rate = rate
-        ln.customs_value_egp = float(Decimal(str(ln.net_fob_foreign)) * Decimal(str(rate))) if rate else None
+        ln.customs_value_egp = (_dec(ln.net_fob_foreign) * _dec(rate)) if rate else None
 
 
 def mark_to_market(
@@ -473,7 +503,7 @@ def mark_to_market(
     for ln in lines:
         if not ln.currency or ln.currency == "EGP" or ln.fallback_rate is None:
             continue
-        open_fc = round(ln.payable_foreign - ln.anchored_foreign, 2)
+        open_fc = round(float(ln.payable_foreign) - float(ln.anchored_foreign), 2)
         if open_fc <= 0:
             continue
         fc, egp = open_by_ccy.get(ln.currency, (0.0, 0.0))

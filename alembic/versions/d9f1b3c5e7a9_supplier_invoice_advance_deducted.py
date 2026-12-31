@@ -5,7 +5,7 @@ Revises: e4a6c8d0f2b4
 Create Date: 2026-12-31
 
 Owner Policy (DECISIONS.md 2026-12-31 §2):
-- Add ``advance_deducted_fx NUMERIC(20, 6) NOT NULL DEFAULT 0`` to ``supplier_invoices``.
+- Add ``advance_deducted_fx NUMERIC(14, 2) NOT NULL DEFAULT 0`` to ``supplier_invoices``.
 - Extend ``supplier_invoice_charges.ck_sic_charge_type`` to allow ``'ADVANCE_DEDUCTION'``.
 - Preserve all indexes (including partial unique indexes), triggers, foreign keys,
   inline CHECK constraints, and ``sqlite_sequence`` on SQLite rebuilds.
@@ -113,7 +113,16 @@ def _replace_charge_check(conn: sa.Connection, *, allow_advance: bool) -> None:
         (_NEW_CHECK_EXPR, _OLD_CHECK_EXPR) if allow_advance else (_OLD_CHECK_EXPR, _NEW_CHECK_EXPR)
     )
     if conn.dialect.name != "sqlite":
-        op.drop_constraint("ck_sic_charge_type", table, type_="check")
+        check_constraints = sa.inspect(conn).get_check_constraints(table)
+        existing = next(
+            (c for c in check_constraints if c.get("name") == "ck_sic_charge_type"),
+            None,
+        )
+        if existing is not None:
+            existing_sql = existing.get("sqltext") or ""
+            if re.sub(r"\s+", "", target).upper() in re.sub(r"\s+", "", existing_sql).upper():
+                return
+            op.drop_constraint("ck_sic_charge_type", table, type_="check")
         op.create_check_constraint("ck_sic_charge_type", table, target)
         return
 
@@ -156,7 +165,7 @@ def upgrade() -> None:
         col["name"] for col in inspector.get_columns("supplier_invoices")
     }:
         op.add_column("supplier_invoices", sa.Column(
-            "advance_deducted_fx", sa.Numeric(20, 6), nullable=False, server_default=sa.text("0")
+            "advance_deducted_fx", sa.Numeric(14, 2), nullable=False, server_default=sa.text("0")
         ))
 
 

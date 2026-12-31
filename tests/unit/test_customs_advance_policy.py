@@ -365,10 +365,10 @@ class TestSupplierInvoiceAdvancePolicy:
 
         after_hdr = svc.update_invoice(
             inv_id,
-            SupplierInvoiceUpdate(advance_deducted_fx=Decimal("15000.123456")),
+            SupplierInvoiceUpdate(advance_deducted_fx=Decimal("15000.12")),
             actor="tester",
         )
-        assert after_hdr["advance_deducted_fx"] == Decimal("15000.123456")
+        assert after_hdr["advance_deducted_fx"] == Decimal("15000.12")
         assert after_hdr["customs_total_fx"] == Decimal("52000.00")
 
 
@@ -772,3 +772,223 @@ def test_customs_engines_reinstate_only_deducted_advance(fob_db, engine):
         result = simulate_estimated_landed_cost_service(fob_db, imp.import_file_id)
         assert result.total_fob_fc == 52000
         assert result.total_fob_egp == 2600000
+
+
+# ── Round 2 review regression tests (#1–#9) ──────────────────────────────────
+
+
+def test_r2_f1_explicit_customs_total_does_not_subtract_financing_twice():
+    from modules.financial_settlement.commercial_value import invoice_value
+
+    amounts = invoice_value({
+        "invoice_no": "CI-R2-1",
+        "amount": "37000",
+        "customs_total_fx": "52000",
+        "financing_markup_amount": "500",
+        "amount_is_net_after_advance": False,
+    })
+    assert amounts.goods == Decimal("52000")
+    assert amounts.financing == Decimal("0")
+
+
+def test_r2_f2_supplier_invoice_numeric_14_2_and_response_parity(si_env):
+    from pydantic import ValidationError
+    from modules.supplier_invoices.schemas import SupplierInvoiceResponse
+
+    _db, svc, sup = si_env
+    created = svc.create_invoice(
+        SupplierInvoiceCreate(
+            supplier_id=sup.supplier_id,
+            invoice_role="COMMERCIAL",
+            invoice_number="CI-R2-SCALE",
+            currency_code="EUR",
+            printed_total_fx=Decimal("37000.00"),
+            advance_deducted_fx=Decimal("15000.12"),
+        ),
+        actor="tester",
+    )
+    assert created["advance_deducted_fx"] == Decimal("15000.12")
+    assert created["computed_total_fx"] == Decimal("52000.12")
+    assert created["customs_total_fx"] == Decimal("52000.12")
+    assert created["net_due_after_advance_fx"] == Decimal("37000.00")
+
+    orm_row = svc.get_invoice(created["invoice_id"])
+    validated = SupplierInvoiceResponse.model_validate(orm_row)
+    assert validated.advance_deducted_fx == created["advance_deducted_fx"]
+    assert validated.computed_total_fx == created["computed_total_fx"]
+    assert validated.customs_total_fx == created["customs_total_fx"]
+    assert validated.net_due_after_advance_fx == created["net_due_after_advance_fx"]
+
+    with pytest.raises(ValidationError):
+        SupplierInvoiceUpdate(advance_deducted_fx=Decimal("15000.123456"))
+
+
+def test_r2_f3_import_file_response_emits_customs_goods_value_fx(fob_db):
+    from modules.import_files.schemas import ImportFileResponse
+
+    raw_invoices = [
+        {
+            "invoice_no": "CI-R2-3A",
+            "amount": "37000",
+            "advance_deducted_amount": "15000",
+            "amount_is_net_after_advance": True,
+            "currency": "EUR",
+        },
+        {
+            "invoice_no": "CI-R2-3B",
+            "amount": 0,
+            "advance_deducted_amount": 52000,
+            "amount_is_net_after_advance": True,
+            "currency": "EUR",
+        },
+    ]
+    imp = TestFobValuationAdvancePolicy()._import_file(fob_db, raw_invoices, code="IMP-R2-F3")
+    dumped = ImportFileResponse.model_validate(imp).model_dump(mode="json")
+    assert Decimal(dumped["invoices_data"][0]["customs_goods_value_fx"]) == Decimal("52000")
+    assert Decimal(dumped["invoices_data"][1]["customs_goods_value_fx"]) == Decimal("52000")
+    # Persisted DB JSON must remain unmodified.
+    fob_db.refresh(imp)
+    assert "customs_goods_value_fx" not in imp.invoices_data[0]
+    assert "customs_goods_value_fx" not in imp.invoices_data[1]
+
+
+def test_r2_f4_explicit_null_advance_amount_falls_back_to_advance_deducted_fx():
+    from modules.financial_settlement.commercial_value import invoice_value
+
+    amounts = invoice_value({
+        "invoice_no": "CI-R2-4",
+        "amount": "37000",
+        "amount_is_net_after_advance": True,
+        "advance_deducted_amount": None,
+        "advance_deducted_fx": "15000",
+    })
+    assert amounts.advance == Decimal("15000")
+    assert amounts.goods == Decimal("52000")
+
+
+def test_r2_f5_revise_header_only_with_charges_preserves_printed_and_advance(si_env):
+    _db, svc, sup = si_env
+    r1 = svc.create_invoice(
+        SupplierInvoiceCreate(
+            supplier_id=sup.supplier_id,
+            invoice_role="COMMERCIAL",
+            invoice_number="CI-R2-HDR",
+            currency_code="EUR",
+            printed_total_fx=Decimal("37000.00"),
+            advance_deducted_fx=Decimal("15000.00"),
+        ),
+        actor="tester",
+    )
+    assert r1["customs_total_fx"] == Decimal("52000.00")
+
+    r2 = svc.revise_invoice(
+        r1["invoice_id"],
+        SupplierInvoiceReviseRequest(
+            charges=[
+                SupplierInvoiceChargeCreate(
+                    charge_type="OTHER",
+                    description="Origin country tax",
+                    amount_fx=Decimal("2000.00"),
+                )
+            ]
+        ),
+        actor="tester",
+    )
+    assert r2["printed_total_fx"] == Decimal("37000.00")
+    assert r2["advance_deducted_fx"] == Decimal("15000.00")
+    assert r2["customs_total_fx"] == Decimal("52000.00")
+    assert r2["net_due_after_advance_fx"] == Decimal("37000.00")
+
+
+def test_r2_f6_fob_valuation_large_decimal_precision():
+    lines, _ = value_fob_invoices(
+        [
+            FobInvoiceInput(
+                invoice_no="LARGE-1",
+                currency="EUR",
+                gross_amount=Decimal("100000000.123456"),
+                fallback_rate=50.0,
+            )
+        ]
+    )
+    apply_customs_rates(lines, {"EUR": Decimal("50.123456")})
+    expected = Decimal("100000000.123456") * Decimal("50.123456")
+    assert lines[0].customs_value_egp == expected
+    assert isinstance(lines[0].customs_value_egp, Decimal)
+    assert lines[0].net_fob_foreign == Decimal("100000000.123456")
+
+
+def test_r2_f7_header_advance_update_rejected_when_advance_charge_exists(si_env):
+    _db, svc, sup = si_env
+    res = _create_example_invoice(svc, sup.supplier_id)
+    with pytest.raises(HTTPException) as exc:
+        svc.update_invoice(
+            res["invoice_id"],
+            SupplierInvoiceUpdate(advance_deducted_fx=Decimal("9999.00")),
+            actor="tester",
+        )
+    assert exc.value.status_code == 409
+
+
+def test_r2_f8_tariff_service_uses_invoice_no_fallback_label(fob_db):
+    from modules.common.system_parameters import seed_default_parameters
+    from modules.customs_tariff.schemas import CustomsTariffCreate
+    from modules.customs_tariff.service import create_tariff_service, simulate_import_file_customs_duty_service
+
+    seed_default_parameters(fob_db)
+    create_tariff_service(fob_db, CustomsTariffCreate(
+        hs_code="8536410000", hs_description="Test tariff", customs_duty_rate=Decimal("5"),
+        vat_rate=Decimal("14"), schedule_tax_rate=Decimal("0"), development_fee_rate=Decimal("0"),
+        import_fee_rate=Decimal("0"), customs_service_fee_rate=Decimal("1"),
+    ))
+    # One valid invoice + one missing-currency invoice using invoice_no (no invoice_number key)
+    imp = TestFobValuationAdvancePolicy()._import_file(
+        fob_db,
+        [
+            {"invoice_no": "CI-VALID-1", "currency": "EUR", "amount": "1000"},
+            {"invoice_no": "CI-LABEL-88", "currency": "", "amount": "500"},
+        ],
+        code="IMP-R2-F8",
+    )
+    imp.hs_code = "8536410000"
+    imp.incoterm_code = "CIF"
+    fob_db.commit()
+    result = simulate_import_file_customs_duty_service(fob_db, imp.import_file_id)
+    assert any(s.get("po_number") == "CI-LABEL-88" for s in result.skipped_lines)
+
+
+def test_r2_f9_migration_non_sqlite_idempotency(monkeypatch):
+    import importlib.util
+    from types import SimpleNamespace
+
+    mig_path = (
+        Path(__file__).resolve().parents[2]
+        / "alembic"
+        / "versions"
+        / "d9f1b3c5e7a9_supplier_invoice_advance_deducted.py"
+    )
+    spec = importlib.util.spec_from_file_location("mig_r2_f9", mig_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    dropped, created = [], []
+    monkeypatch.setattr(mod.op, "drop_constraint", lambda *a, **k: dropped.append((a, k)))
+    monkeypatch.setattr(mod.op, "create_check_constraint", lambda *a, **k: created.append((a, k)))
+
+    class FakeInspector:
+        def __init__(self, sqltext):
+            self._sqltext = sqltext
+
+        def get_check_constraints(self, table):
+            return [{"name": "ck_sic_charge_type", "sqltext": self._sqltext}]
+
+    conn = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+    # Already migrated -> idempotent no-op
+    monkeypatch.setattr(mod.sa, "inspect", lambda _c: FakeInspector(mod._NEW_CHECK_EXPR))
+    mod._replace_charge_check(conn, allow_advance=True)
+    assert dropped == [] and created == []
+
+    # Old constraint present -> drops and creates once
+    monkeypatch.setattr(mod.sa, "inspect", lambda _c: FakeInspector(mod._OLD_CHECK_EXPR))
+    mod._replace_charge_check(conn, allow_advance=True)
+    assert len(dropped) == 1 and len(created) == 1
