@@ -3,7 +3,7 @@
 - Excluded non-money columns remain Float
 - ORM roundtrip preserves exact Decimal precision (no IEEE-754 float drift)
 - Caller regression tests for every Decimal/float mixing & JSON serialization fix
-- Alembic c8e0a2b4d6f8 roundtrip: e4a6c8d0f2b4 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
+- Alembic c8e0a2b4d6f8 roundtrip: b7d9f1a3c5e7 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
   with PRAGMA foreign_keys=ON, all 7 inline CHECKs on import_files enforced, FK enforcement on
   import_files & external_service_providers, sqlite_sequence (> max rowid), indexes, triggers,
   exact sums, integrity_check=ok, and foreign_key_check=[]
@@ -46,7 +46,7 @@ from modules.suppliers.model import Supplier
 from modules.warehouse_receiving.model import WarehouseReceivingRecord
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OLD_REV = "e4a6c8d0f2b4"
+OLD_REV = "b7d9f1a3c5e7"
 NEW_REV = "c8e0a2b4d6f8"
 
 EXPECTED_TARGET_COLUMNS: dict[str, list[tuple[str, int, int]]] = {
@@ -764,7 +764,7 @@ def test_alembic_roundtrip_all_9_tables_checks_fks_seq(tmp_path):
             assert conn.execute(text("PRAGMA foreign_key_check")).fetchall() == []
         eng.dispose()
 
-        # 3. Downgrade to e4a6c8d0f2b4
+        # 3. Downgrade to b7d9f1a3c5e7
         eng = _sqlite_connect_fk_on(db_path)
         with eng.connect() as conn:
             cfg.attributes["connection"] = conn

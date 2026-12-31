@@ -1,7 +1,7 @@
 """M4-BATCH3C: Migrate 23 formerly-deferred financial Float columns across 9 tables to Numeric(20,6)/(20,8)
 
 Revision ID: b7d9f1a3c5e7
-Revises: e4a6c8d0f2b4
+Revises: a6c8e0f2b4d6
 Create Date: 2026-12-31
 
 Scope (DECISIONS.md 2026-12-31 §4 / FLOAT_216_CLASSIFICATION.md / M4-BATCH3C):
@@ -43,7 +43,7 @@ import sqlalchemy as sa
 
 
 revision: str = "b7d9f1a3c5e7"
-down_revision: Union[str, Sequence[str], None] = "e4a6c8d0f2b4"
+down_revision: Union[str, Sequence[str], None] = "a6c8e0f2b4d6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

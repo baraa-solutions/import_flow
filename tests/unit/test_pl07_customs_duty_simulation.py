@@ -523,7 +523,7 @@ class TestPL07CustomsDutySimulation:
             CustomsConsultationSession.consultation_id == sim_res.consultation_id
         ).first()
         assert consultation is not None
-        assert float(sim_res.breakdown.grand_total_payable_egp) == pytest.approx(consultation.estimated_duties_egp, 0.01)
+        assert sim_res.breakdown.grand_total_payable_egp == consultation.estimated_duties_egp
 
         # Checklists automatically populated
         checklist_types = [c.document_type for c in consultation.checklist_items]

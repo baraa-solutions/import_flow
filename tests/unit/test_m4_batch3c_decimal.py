@@ -4,7 +4,7 @@
 - ORM roundtrip preserves exact Decimal precision (no IEEE-754 float drift)
 - Service math in customs_clearance_quotations, customs_consultation, and import_documentation
   uses pure Decimal (no Decimal/float TypeError, JSON-safe serialization)
-- Alembic b7d9f1a3c5e7 roundtrip: e4a6c8d0f2b4 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
+- Alembic b7d9f1a3c5e7 roundtrip: a6c8e0f2b4d6 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
   with PRAGMA foreign_keys=ON, row counts, exact Decimal sums, indexes, triggers, sqlite_sequence,
   inline CHECK constraints, integrity_check=ok, and foreign_key_check=[]
 """
@@ -59,7 +59,7 @@ from modules.import_documentation.schemas import CustomsDeclarationCreate
 from modules.import_files.model import ImportFile
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OLD_REV = "e4a6c8d0f2b4"
+OLD_REV = "a6c8e0f2b4d6"
 NEW_REV = "b7d9f1a3c5e7"
 
 EXPECTED_TARGET_COLUMNS: dict[str, list[tuple[str, int, int]]] = {

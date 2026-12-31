@@ -5,7 +5,7 @@
 - Service math / JSON serialization across all 7 modules + exw_freight_accrual has zero Decimal/float TypeErrors
 - All 4 table-level CHECK constraints on form4_exemption_rules & import_file_form4_exemptions
   (including ck_iffe_sod!) are preserved and actively enforced after SQLite DDL rebuild
-- Alembic a6c8e0f2b4d6 roundtrip: e4a6c8d0f2b4 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
+- Alembic a6c8e0f2b4d6 roundtrip: f5b7d9e1a3c5 -> upgrade -> upgrade (idempotent) -> downgrade -> upgrade
   with PRAGMA foreign_keys=ON, sqlite_sequence preserved (> max rowid), row counts, exact Decimal sums,
   indexes, triggers, integrity_check=ok, and foreign_key_check=[]
 """
@@ -55,7 +55,7 @@ from modules.shipment_updates.service import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OLD_REV = "e4a6c8d0f2b4"
+OLD_REV = "f5b7d9e1a3c5"
 NEW_REV = "a6c8e0f2b4d6"
 
 EXPECTED_TARGET_COLUMNS: dict[str, list[tuple[str, int, int]]] = {
@@ -421,7 +421,7 @@ def test_services_decimal_float_mixing_and_json_safety(db_session):
     assert air_res.calculated_freight_subtotal == 120.01
     assert isinstance(json.loads(json.dumps(air_res.breakdown))["terminal_handling_charges"], float)
 
-    # 4. shipment_updates: create -> soft_delete -> restore (Decimal vs float estimated_cost)
+    # 4. shipment_updates: create -> soft_delete -> restore (Decimal estimated_cost after M4-BATCH3D)
     upd = create_update_log_service(
         db_session,
         ShipmentUpdateLogCreate(
@@ -434,11 +434,11 @@ def test_services_decimal_float_mixing_and_json_safety(db_session):
         ),
         user_name="tester",
     )
-    assert db_session.get(ImportFile, imp.import_file_id).estimated_cost == 12345.67
+    assert db_session.get(ImportFile, imp.import_file_id).estimated_cost == Decimal("12345.670000")
     assert soft_delete_update_log_service(db_session, upd.update_id, user_name="tester") is True
-    assert db_session.get(ImportFile, imp.import_file_id).estimated_cost == 10000.0
+    assert db_session.get(ImportFile, imp.import_file_id).estimated_cost == Decimal("10000.000000")
     restore_update_log_service(db_session, upd.update_id, user_name="tester")
-    assert db_session.get(ImportFile, imp.import_file_id).estimated_cost == 12345.67
+    assert db_session.get(ImportFile, imp.import_file_id).estimated_cost == Decimal("12345.670000")
 
     # 5. exw_freight_accrual reads Decimal FreightQuotationItem safely
     rfq = FreightRFQRequest(

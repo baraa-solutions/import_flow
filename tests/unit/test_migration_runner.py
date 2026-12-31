@@ -448,9 +448,15 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> c2e4a6b8d0f2 (M4-BATCH2B migrate 10 trade_finance Float columns across 3 tables to Numeric(20,6)/(20,8))
     # -> d3f5b7c9e1a3 (M4-BATCH2C migrate 18 import_files Float columns to Numeric(20,6)/(20,8))
     # -> e4a6c8d0f2b4 (M4-BATCH2D migrate 36 storage/form4/deposits/regimes/containers/split/claims Float columns to Numeric(20,6)/(20,8))
+    # -> f5b7d9e1a3c5 (M4-BATCH3A migrate 27 shipping_scenario_items Float columns to Numeric(20,6)/(20,8))
     # -> a6c8e0f2b4d6 (M4-BATCH3B migrate 27 ops/form4-exemptions/cargox/quotes/multimodal/requirements/updates Float columns to Numeric(20,6)/(20,8))
-    assert HEAD_REVISION == "a6c8e0f2b4d6"
-    assert script.get_revision(HEAD_REVISION).down_revision == "e4a6c8d0f2b4"
+    # -> b7d9f1a3c5e7 (M4-BATCH3C migrate 23 clearance/broker/consultation/banking/declaration/reconciliation Float columns to Numeric(20,6)/(20,8))
+    # -> c8e0a2b4d6f8 (M4-BATCH3D migrate 23 import_files/esp/claims/exceptions/master_items/simulation/warehouse Float columns to Numeric(20,6)/(20,8))
+    assert HEAD_REVISION == "c8e0a2b4d6f8"
+    assert script.get_revision(HEAD_REVISION).down_revision == "b7d9f1a3c5e7"
+    assert script.get_revision("b7d9f1a3c5e7").down_revision == "a6c8e0f2b4d6"
+    assert script.get_revision("a6c8e0f2b4d6").down_revision == "f5b7d9e1a3c5"
+    assert script.get_revision("f5b7d9e1a3c5").down_revision == "e4a6c8d0f2b4"
     assert script.get_revision("e4a6c8d0f2b4").down_revision == "d3f5b7c9e1a3"
     assert script.get_revision("d3f5b7c9e1a3").down_revision == "c2e4a6b8d0f2"
     assert script.get_revision("c2e4a6b8d0f2").down_revision == "b1d3f5a7c9e1"
