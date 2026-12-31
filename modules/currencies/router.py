@@ -250,7 +250,7 @@ def sync_rates_from_cbe(
 @router.post(
     "/import-cbe-excel",
     response_model=CbeSyncResponse,
-    summary="Import official CBE Sell exchange rates from an exported CBE Excel/HTML/CSV file",
+    summary="Import official CBE Sell exchange rates from an exported CBE Excel/PDF/HTML/CSV file",
     dependencies=[Depends(require_permission("master_data.edit"))],
 )
 def import_rates_from_cbe_excel(

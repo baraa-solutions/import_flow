@@ -22,8 +22,12 @@ from modules.currencies.schemas import CurrencyCreate
 from modules.currencies.service import CurrencyService, clear_currency_cache
 from modules.integrations.cbe_client import (
     CbeFetchError,
+    _normalize_label,
+    _normalize_pdf_cell,
+    _resolve_currency,
     parse_cbe_excel,
     parse_cbe_html,
+    parse_cbe_pdf,
 )
 
 # Import models required for metadata FK resolution
@@ -192,6 +196,171 @@ class TestCbeClientParsers:
         by_code = {e.currency_code: e for e in result.entries}
         assert by_code["USD"].sell_rate == Decimal("53.6246")
 
+    def test_parse_cbe_excel_merged_row1_nine_currencies_incl_cny_and_jpy(self):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Exchange Rates"
+        ws.merge_cells("A1:D1")
+        ws["A1"] = ""
+        ws.append(["التاريخ", "العملة", "شراء", "بيع"])
+        sample_rows = [
+            (date(2026, 12, 30), "دولار أمريكى", 50.1000, 50.2000),
+            (date(2026, 12, 30), "يورو", 55.1000, 55.3500),
+            (date(2026, 12, 30), "جنيه إسترلينى", 65.1000, 65.4000),
+            (date(2026, 12, 30), "فرنك سويسرى", 60.1000, 60.3000),
+            (date(2026, 12, 30), "100 ين يابانى", 31.2500, 31.4567),
+            (date(2026, 12, 30), "ريال سعودى", 13.3000, 13.3500),
+            (date(2026, 12, 30), "دينار كويتى", 162.1000, 162.5000),
+            (date(2026, 12, 30), "درهم اماراتى", 13.6000, 13.6500),
+            (date(2026, 12, 30), "اليوان الصينى", 7.1000, 7.1234),
+        ]
+        for row in sample_rows:
+            ws.append(list(row))
+        buf = io.BytesIO()
+        wb.save(buf)
+        wb.close()
+
+        result = parse_cbe_excel(buf.getvalue(), filename="synthetic_cbe.xlsx")
+        assert result.source == "CBE_EXCEL"
+        assert result.effective_date == date(2026, 12, 30)
+        assert len(result.entries) == 9
+        by_code = {e.currency_code: e for e in result.entries}
+        assert set(by_code.keys()) == {"USD", "EUR", "GBP", "CHF", "JPY", "SAR", "KWD", "AED", "CNY"}
+        assert by_code["CNY"].sell_rate == Decimal("7.1234")
+        assert by_code["CNY"].buy_rate == Decimal("7.1")
+        assert by_code["JPY"].unit_divisor == 100
+        assert by_code["JPY"].sell_rate == Decimal("0.314567")
+        assert by_code["JPY"].buy_rate == Decimal("0.3125")
+
+    @pytest.mark.parametrize(
+        "label,expected",
+        [
+            ("اليوان الصيني", ("CNY", 1)),
+            ("اليوان الصينى", ("CNY", 1)),
+            ("الريال السعودي", ("SAR", 1)),
+            ("الدينار الكويتي", ("KWD", 1)),
+            ("الدرهم الاماراتي", ("AED", 1)),
+            ("الفرنك السويسري", ("CHF", 1)),
+            ("الين الياباني", ("JPY", 1)),
+            ("100 الين الياباني", ("JPY", 100)),
+            ("الين الياباني 100", ("JPY", 100)),
+            ("﷼ سعودي", ("SAR", 1)),
+            ("\uFDFC سعودى", ("SAR", 1)),
+        ],
+    )
+    def test_resolve_currency_definite_article_and_rial_ligature(self, label, expected):
+        assert _resolve_currency(label) == expected
+
+    def test_normalize_pdf_cell_reverses_only_presentation_forms(self):
+        # Normal English and normal Arabic MUST NOT be reversed
+        assert _normalize_pdf_cell("US Dollar") == "US Dollar"
+        assert _normalize_pdf_cell("دولار أمريكي") == "دولار أمريكي"
+        assert _normalize_label(_normalize_pdf_cell("\uFDFC سعودي")) == "ريال سعودي"
+        # Reversed RTL presentation forms MUST be reversed BEFORE NFKC
+        assert _normalize_label(_normalize_pdf_cell("ىدوﻌﺳ \uFDFC")) == "ريال سعودي"
+        assert _normalize_label(_normalize_pdf_cell("ﻰﻧﯾﺻﻟا ناوﯾﻟا")) == "اليوان الصيني"
+        assert _normalize_label(_normalize_pdf_cell("ﻰﻧﺎﺑﺎﯾ نﯾ 100")) == "100 ين ياباني"
+
+    def test_parse_cbe_pdf_handles_partial_table_and_reversed_rtl_text(self):
+        # Synthetic reversed RTL presentation-form PDF where extract_tables() omits
+        # alternating rows (5 of 9), while extract_text() contains all 9 rows.
+        class FakePage:
+            def extract_tables(self):
+                return [
+                    [
+                        ["ﻊﯾﺑ", "ءارﺷ", "ﺔﻠﻣﻌﻟا", "ﺦﯾرﺎﺗﻟا"],
+                        ["50.2000", "50.1000", "ﻰﻛﯾرﻣأ رﻻود", "30/12/2026"],
+                        ["65.4000", "65.1000", "ﻰﻧﯾﻟرﺗﺳإ ﮫﯾﻧﺟ", "30/12/2026"],
+                        ["31.4567", "31.2500", "ﻰﻧﺎﺑﺎﯾ نﯾ 100", "30/12/2026"],
+                        ["162.5000", "162.1000", "ﻰﺗﯾوﻛ رﺎﻧﯾد", "30/12/2026"],
+                        ["7.1234", "7.1000", "ﻰﻧﯾﺻﻟا ناوﯾﻟا", "30/12/2026"],
+                    ]
+                ]
+
+            def extract_text(self):
+                return "\n".join([
+                    "ﻊﯾﺑ ءارﺷ ﺔﻠﻣﻌﻟا ﺦﯾرﺎﺗﻟا",
+                    "50.2000 50.1000 ﻰﻛﯾرﻣأ رﻻود 30/12/2026",
+                    "55.3500 55.1000 وروﯾ 30/12/2026",
+                    "65.4000 65.1000 ﻰﻧﯾﻟرﺗﺳإ ﮫﯾﻧﺟ 30/12/2026",
+                    "60.3000 60.1000 ىرﺳﯾوﺳ كﻧرﻓ 30/12/2026",
+                    "31.4567 31.2500 ﻰﻧﺎﺑﺎﯾ نﯾ 100 30/12/2026",
+                    "13.3500 13.3000 ىدوﻌﺳ \uFDFC 30/12/2026",
+                    "162.5000 162.1000 ﻰﺗﯾوﻛ رﺎﻧﯾد 30/12/2026",
+                    "13.6500 13.6000 ﻰﺗارﺎﻣا مھرد 30/12/2026",
+                    "7.1234 7.1000 ﻰﻧﯾﺻﻟا ناوﯾﻟا 30/12/2026",
+                ])
+
+        class FakePdf:
+            pages = [FakePage()]
+            closed = False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                FakePdf.closed = True
+                return False
+
+        with patch("pdfplumber.open", return_value=FakePdf()):
+            res = parse_cbe_excel(b"%PDF-1.4\n%synthetic\n", filename="cbe_hist.pdf")
+
+        assert FakePdf.closed is True
+        assert res.source == "CBE_EXCEL"
+        assert res.effective_date == date(2026, 12, 30)
+        assert len(res.entries) == 9
+        by_code = {e.currency_code: e for e in res.entries}
+        assert by_code["USD"].sell_rate == Decimal("50.2000")
+        assert by_code["USD"].buy_rate == Decimal("50.1000")
+        assert by_code["SAR"].sell_rate == Decimal("13.3500")
+        assert by_code["CNY"].sell_rate == Decimal("7.1234")
+        assert by_code["JPY"].unit_divisor == 100
+        assert by_code["JPY"].sell_rate == Decimal("0.314567")
+
+    def test_parse_cbe_pdf_preserves_normal_english_ltr_order_and_rejects_corrupt_or_dateless(self):
+        class FakeEnglishPage:
+            def extract_tables(self):
+                return []
+
+            def extract_text(self):
+                return "\n".join([
+                    "Date Currency Buy Sell",
+                    "30/12/2026 US Dollar 50.1000 50.2000",
+                    "30/12/2026 Chinese Yuan 7.1000 7.1234",
+                ])
+
+        class FakePdf:
+            def __init__(self, page):
+                self.pages = [page]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        with patch("pdfplumber.open", return_value=FakePdf(FakeEnglishPage())):
+            res = parse_cbe_pdf(b"%PDF-1.4\n%en\n")
+        by_code = {e.currency_code: e for e in res.entries}
+        assert by_code["USD"].buy_rate == Decimal("50.1000")
+        assert by_code["USD"].sell_rate == Decimal("50.2000")
+        assert by_code["CNY"].sell_rate == Decimal("7.1234")
+
+        class FakeNoDatePage:
+            def extract_tables(self):
+                return [[["Currency", "Buy", "Sell"], ["US Dollar", "50.10", "50.20"]]]
+
+            def extract_text(self):
+                return "Currency Buy Sell\nUS Dollar 50.10 50.20"
+
+        with patch("pdfplumber.open", return_value=FakePdf(FakeNoDatePage())):
+            with pytest.raises(CbeFetchError) as exc:
+                parse_cbe_pdf(b"%PDF-1.4\n%nodate\n")
+        assert getattr(exc.value, "code", None) == "CBE_EFFECTIVE_DATE_MISSING"
+
+        with pytest.raises(CbeFetchError):
+            parse_cbe_excel(b"%PDF-1.4 not a real pdf", filename="broken.pdf")
+
 
 class TestCbeCurrencyServiceSync:
     def test_sync_from_cbe_locks_commercial_and_customs_to_sell_rate_and_is_idempotent(self, db_session):
@@ -310,5 +479,42 @@ class TestCbeCurrencyApiRoutes:
                 assert upload_body["source"] == "CBE_EXCEL"
                 assert upload_body["synced_count"] == 1
                 assert upload_body["rates"][0]["sell_rate"] == "52.5214"
+
+                # PDF upload through the same endpoint stores SELL rate (not BUY) and JPY/100
+                class FakePage:
+                    def extract_tables(self):
+                        return []
+
+                    def extract_text(self):
+                        return "\n".join([
+                            "ﻊﯾﺑ ءارﺷ ﺔﻠﻣﻌﻟا ﺦﯾرﺎﺗﻟا",
+                            "50.9000 50.8000 ﻰﻛﯾرﻣأ رﻻود 30/12/2026",
+                            "31.4567 31.2500 ﻰﻧﺎﺑﺎﯾ نﯾ 100 30/12/2026",
+                            "7.1234 7.1000 ﻰﻧﯾﺻﻟا ناوﯾﻟا 30/12/2026",
+                        ])
+
+                class FakePdf:
+                    pages = [FakePage()]
+
+                    def __enter__(self):
+                        return self
+
+                    def __exit__(self, *args):
+                        return False
+
+                with patch("pdfplumber.open", return_value=FakePdf()):
+                    pdf_resp = client.post(
+                        "/api/v1/currencies/import-cbe-excel?create_missing=true",
+                        files={"file": ("cbe.pdf", b"%PDF-1.4\n%synthetic\n", "application/pdf")},
+                    )
+                assert pdf_resp.status_code == 200
+                pdf_body = pdf_resp.json()
+                assert pdf_body["rate_basis"] == "SELL"
+                assert pdf_body["effective_date"] == "2026-12-30"
+                assert pdf_body["synced_count"] == 3
+                rates_by_code = {r["currency_code"]: r for r in pdf_body["rates"]}
+                assert rates_by_code["USD"]["sell_rate"] == "50.9000"
+                assert rates_by_code["JPY"]["sell_rate"] == "0.314567"
+                assert rates_by_code["CNY"]["sell_rate"] == "7.1234"
         finally:
             app.dependency_overrides.clear()
