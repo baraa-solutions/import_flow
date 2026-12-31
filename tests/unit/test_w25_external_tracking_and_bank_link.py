@@ -1307,6 +1307,7 @@ def _call_bank_link_route(
             "nafeza_bank_link_ref": ref,
             "linked_bank_name": "Commercial International Bank (CIB)",
             "manager_override": manager_override,
+            "version": 1,
         }
         if override_reason is not None:
             body["override_reason"] = override_reason
@@ -1599,9 +1600,15 @@ def test_fix_w25b_service_layer_enforces_rbac_directly_without_router(db_session
     assert getattr(exc_noperm.value, "status_code", None) == 403
 
     # 4. Direct service call with CUSTOMS_BROKER & manager_override=False -> succeeds
+    existing_cc = db_session.query(CustomsClearanceRecord).filter_by(import_file_id=imp.import_file_id, is_active=True).one()
     rec = record_bank_link_accepted_service(
         db_session,
-        NafezaBankLinkSubmit(import_file_id=imp.import_file_id, nafeza_bank_link_ref="SVC-BRK-OK", manager_override=False),
+        NafezaBankLinkSubmit(
+            import_file_id=imp.import_file_id,
+            nafeza_bank_link_ref="SVC-BRK-OK",
+            manager_override=False,
+            version=existing_cc.version,
+        ),
         user=broker_user.username,
         actor=broker_user,
     )

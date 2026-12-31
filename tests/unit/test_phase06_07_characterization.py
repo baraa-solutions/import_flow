@@ -117,6 +117,11 @@ COMPONENT_SUM = round(sum(ALL_COMPONENTS.values()), 2)
 
 
 def _assess(db, imp, **overrides):
+    existing = (
+        db.query(CustomsClearanceRecord)
+        .filter_by(import_file_id=imp.import_file_id, is_active=True)
+        .first()
+    )
     payload = dict(
         import_file_id=imp.import_file_id,
         nafeza_claim_number="CLM-CHAR-001",
@@ -124,6 +129,8 @@ def _assess(db, imp, **overrides):
         customs_exchange_rate=48.6,
         **ALL_COMPONENTS,
     )
+    if existing is not None and "version" not in overrides:
+        payload["version"] = existing.version
     payload.update(overrides)
     return assess_final_customs_duties_service(db, FinalDutyAssessmentSubmit(**payload), user="tester")
 
@@ -166,7 +173,7 @@ def test_t3_put_after_cl02_keeps_dev_fee_and_service_fees(db):
     imp = _import_file(db)
     _clearance(db, imp)
     rec = _assess(db, imp)
-    updated = update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(notes="x"))
+    updated = update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(notes="x", version=rec.version))
     # CL-03: one duty-total function for create / PUT / CL-02 -> all seven components.
     # (Before the fix the PUT summed five and dropped development_fee_amount + customs_service_fees.)
     assert updated.total_duty_payable == Decimal("149000.68")
@@ -177,7 +184,7 @@ def test_t3b_notes_only_put_keeps_the_cl02_override(db):
     imp = _import_file(db)
     _clearance(db, imp)
     rec = _assess(db, imp, actual_duty_total=100.0)
-    updated = update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(notes="x"))
+    updated = update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(notes="x", version=rec.version))
     # Assessed record: a PUT never writes the assessed totals.
     assert updated.total_duty_payable == 100.0
     assert updated.actual_duty_total == 100.0
@@ -188,7 +195,7 @@ def test_t3c_component_put_on_assessed_record_is_409(db):
     _clearance(db, imp)
     rec = _assess(db, imp, actual_duty_total=100.0)
     with pytest.raises(HTTPException) as exc:
-        update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(vat_amount=1.0))
+        update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(vat_amount=1.0, version=rec.version))
     assert exc.value.status_code == 409
     assert exc.value.detail["code"] == "CC_ASSESSED_COMPONENTS_LOCKED"
     db.refresh(rec)
@@ -200,7 +207,7 @@ def test_t3d_put_before_assessment_sums_seven_components(db):
     imp = _import_file(db)
     rec = _clearance(db, imp, development_fee_amount=10.0)
     updated = update_customs_clearance_service(db, rec.customs_clearance_id,
-                                               CustomsClearanceUpdate(customs_service_fees=5.0, vat_amount=1.25))
+                                               CustomsClearanceUpdate(customs_service_fees=5.0, vat_amount=1.25, version=rec.version))
     assert updated.total_duty_payable == 16.25
     assert updated.actual_duty_total == 16.25
 
@@ -209,7 +216,7 @@ def test_t3d_put_before_assessment_sums_seven_components(db):
 
 def test_t4_cl03_variance_unrounded_amount_pct_rounded(db):
     imp = _import_file(db)
-    _clearance(
+    cleared = _clearance(
         db,
         imp,
         estimated_duty_total=999.9,
@@ -228,6 +235,7 @@ def test_t4_cl03_variance_unrounded_amount_pct_rounded(db):
             sadad_number="SAD-CHAR-1",
             paying_bank_name="CIB",
             duty_paid_amount=1000.1,
+            version=cleared.version,
         ),
         user="tester",
     )
@@ -405,7 +413,7 @@ def test_t7_settlement_snapshot_after_create_and_delete(db):
     # Freight 100 + clearance amount_egp 1,200; the 168 VAT is not landed cost (BE09-T04 step 3).
     assert settlement.total_expenses_egp == round(100.0 + 1200.0, 2)
 
-    delete_clearance_invoice_service(db, inv.invoice_id, current_user="tester")
+    delete_clearance_invoice_service(db, inv.invoice_id, current_user="tester", expected_version=inv.version)
     db.refresh(settlement)
     assert [r["invoice_no"] for r in settlement.expense_invoices] == ["FRT-1"]
     assert settlement.total_expenses_egp == 100.0

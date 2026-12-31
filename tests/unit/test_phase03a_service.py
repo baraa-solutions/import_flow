@@ -1690,6 +1690,7 @@ def test_be03_t09_acid_upsert_does_not_duplicate_workflow(db):
         generated_date=date.today(),
         expiry_date=date.today() + timedelta(days=90),
         customs_broker_name="Broker B",
+        version=c1.version,
         **ACID_REQUIRED,
     )
     c2 = service.create_acid_session_service(db, acid_req_upsert, user="alice")
