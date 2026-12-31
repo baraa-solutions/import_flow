@@ -123,6 +123,7 @@ class TestEmailSettingsRepository:
             "email_address": "newops@sorourlogistics.com",
             "password": "",  # Should not overwrite existing
             "fetch_interval_minutes": 30,
+            "version": saved.version,
         }
         updated = repo.save_or_update_email_settings(db_session, update_data, user="Admin")
         assert updated.email_address == "newops@sorourlogistics.com"

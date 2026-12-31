@@ -417,9 +417,9 @@ def test_user_edit_of_coded_text_clears_code_but_status_change_keeps_it(db):
     db.commit()
     task_service.auto_generate_system_tasks_for_file(db, f)
     task = db.query(SmartTask).one()
-    same = task_service.update_task_service(db, task.task_id, SmartTaskUpdate(status="In Progress", title=task.title))
+    same = task_service.update_task_service(db, task.task_id, SmartTaskUpdate(status="In Progress", title=task.title, version=task.version))
     assert same.msg_code == "TASK_AUTO_PHASE_FOLLOW_UP"
-    edited = task_service.update_task_service(db, task.task_id, SmartTaskUpdate(title="My own title"))
+    edited = task_service.update_task_service(db, task.task_id, SmartTaskUpdate(title="My own title", version=same.version))
     assert edited.msg_code is None and edited.msg_params is None and edited.title == "My own title"
 
 

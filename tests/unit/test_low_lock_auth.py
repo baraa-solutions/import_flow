@@ -202,10 +202,11 @@ def test_require_lock_declaration_actor_allows_authorized_roles(env, role_code):
         rec = _seed_clearance(db, f"CLR-ALLOW-{role_code}")
         assert require_lock_declaration_actor(db=db, current_user=user) is user
         rec_id = rec.customs_clearance_id
+        rec_version = rec.version
     finally:
         db.close()
 
-    resp = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}", headers=headers)
+    resp = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}?version={rec_version}", headers=headers)
     assert resp.status_code == 200, resp.text
     assert resp.json()["is_declaration_locked"] is True
 
@@ -236,10 +237,11 @@ def test_require_lock_declaration_actor_denies_unauthorized_roles(env, role_code
             require_lock_declaration_actor(db=db, current_user=user)
         assert exc.value.status_code == 403
         rec_id = rec.customs_clearance_id
+        rec_version = rec.version
     finally:
         db.close()
 
-    resp = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}", headers=headers)
+    resp = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}?version={rec_version}", headers=headers)
     assert resp.status_code == 403, resp.text
 
 
@@ -260,15 +262,16 @@ def test_require_lock_declaration_actor_denies_update_only_perm_and_allows_relea
 
         rec = _seed_clearance(db, "CLR-PERM-SPLIT")
         rec_id = rec.customs_clearance_id
+        rec_version = rec.version
         db.commit()
         invalidate_permission_cache()
     finally:
         db.close()
 
-    resp_upd = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}", headers=upd_headers)
+    resp_upd = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}?version={rec_version}", headers=upd_headers)
     assert resp_upd.status_code == 403, resp_upd.text
 
-    resp_rel = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}", headers=rel_headers)
+    resp_rel = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}?version={rec_version}", headers=rel_headers)
     assert resp_rel.status_code == 200, resp_rel.text
     assert resp_rel.json()["is_declaration_locked"] is True
 
@@ -305,10 +308,11 @@ def test_require_lock_declaration_actor_denies_deactivated_assigned_role(env, ro
             require_lock_declaration_actor(db=db, current_user=user)
         assert exc.value.status_code == 403
         rec_id = rec.customs_clearance_id
+        rec_version = rec.version
     finally:
         db.close()
 
-    resp = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}", headers=headers)
+    resp = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}?version={rec_version}", headers=headers)
     assert resp.status_code == 403, resp.text
 
 
@@ -323,8 +327,9 @@ def test_require_lock_declaration_actor_denies_inactive_user(env, role_code):
             require_lock_declaration_actor(db=db, current_user=user)
         assert exc.value.status_code == 403
         rec_id = rec.customs_clearance_id
+        rec_version = rec.version
     finally:
         db.close()
 
-    resp = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}", headers=headers)
+    resp = env["client"].post(f"/api/v1/customs-clearance/lock-declaration/{rec_id}?version={rec_version}", headers=headers)
     assert resp.status_code in (401, 403), resp.text

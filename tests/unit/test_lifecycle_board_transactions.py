@@ -217,6 +217,7 @@ def test_skip_dual_approval_policy_enforcement(client, test_db):
     test_db.commit()
 
     # Configure STEP_05 with dual_approval policy
+    step_05_cfg = service.get_step_config_service(test_db, "STEP_05")
     service.update_step_config_service(
         db=test_db,
         step_code="STEP_05",
@@ -224,6 +225,7 @@ def test_skip_dual_approval_policy_enforcement(client, test_db):
             skip_policy="dual_approval",
             approver_roles=["GENERAL_MANAGER"],
             justification="Requires strict dual signature approval",
+            version=step_05_cfg.version,
         ),
         current_username="sys_admin",
     )
@@ -299,10 +301,12 @@ def test_update_step_config_rejects_unknown_approver_roles(test_db):
 
 def test_update_step_config_accepts_valid_system_roles(test_db):
     """Setting approver_roles to known roles (e.g. GENERAL_MANAGER, ADMIN) succeeds."""
+    step_07_cfg = service.get_step_config_service(test_db, "STEP_07")
     payload = StepConfigUpdateRequest(
         skip_policy="single_approval",
         approver_roles=["GENERAL_MANAGER", "ADMIN"],
         justification="Valid system roles assigned for step approval",
+        version=step_07_cfg.version,
     )
 
     res = service.update_step_config_service(
@@ -327,10 +331,12 @@ def test_step_config_route_requires_users_manage_permission(client, test_db):
     )
     admin = _create_user(test_db, "super_admin", "ADMIN")
 
+    step_08_cfg = service.get_step_config_service(test_db, "STEP_08_PO")
     update_payload = {
         "skip_policy": "single_approval",
         "approver_roles": ["ADMIN"],
         "justification": "Authorized security update",
+        "version": step_08_cfg.version,
     }
 
     # 1. LOGISTICS_OPERATOR without users.manage -> 403 Forbidden
@@ -361,7 +367,7 @@ def test_step_config_route_requires_users_manage_permission(client, test_db):
     # 4. ADMIN -> 200 OK
     r4 = client.put(
         "/api/v1/lifecycle-board/step-configs/STEP_08_PO",
-        json=update_payload,
+        json={**update_payload, "version": r3.json()["version"]},
         headers=_auth_headers(admin),
     )
     assert r4.status_code == 200, r4.text
@@ -379,12 +385,14 @@ def test_register_pending_reference_atomic_transaction(test_db):
     test_db.commit()
 
     # Enable pending reference eligibility for STEP_04
+    step_04_cfg = service.get_step_config_service(test_db, "STEP_04")
     service.update_step_config_service(
         db=test_db,
         step_code="STEP_04",
         payload=StepConfigUpdateRequest(
             supports_pending_reference=True,
             justification="Allow bank transfer reference pending final receipt",
+            version=step_04_cfg.version,
         ),
     )
 

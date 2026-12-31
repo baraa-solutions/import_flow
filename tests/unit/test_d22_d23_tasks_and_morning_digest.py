@@ -110,12 +110,13 @@ def test_execution_kind_validation_and_evidence_closure_rule(db_session, monkeyp
         )
         assert r_req.status_code == 201
         task_id = r_req.json()["task_id"]
+        task_ver = r_req.json()["version"]
         assert r_req.json()["execution_kind"] == "EXTERNAL_FOLLOW_UP"
 
         r_block = client.put(
             f"/api/v1/smart-tasks/{task_id}",
             headers=_auth_header(op),
-            json={"status": "Completed"},
+            json={"status": "Completed", "version": task_ver},
         )
         assert r_block.status_code == 422
         assert r_block.json()["detail"]["code"] == "SMART_TASK_EVIDENCE_REQUIRED"
@@ -124,7 +125,7 @@ def test_execution_kind_validation_and_evidence_closure_rule(db_session, monkeyp
         r_ok = client.put(
             f"/api/v1/smart-tasks/{task_id}",
             headers=_auth_header(op),
-            json={"status": "Completed", "evidence_note": "Carrier email ref #9988"},
+            json={"status": "Completed", "evidence_note": "Carrier email ref #9988", "version": task_ver},
         )
         assert r_ok.status_code == 200
         assert r_ok.json()["status"] == "Completed"
@@ -136,10 +137,11 @@ def test_execution_kind_validation_and_evidence_closure_rule(db_session, monkeyp
             json={"title": "Upload swift", "evidence_required": True},
         )
         tid2 = r_req2.json()["task_id"]
+        ver2 = r_req2.json()["version"]
         r_ok2 = client.put(
             f"/api/v1/smart-tasks/{tid2}",
             headers=_auth_header(op),
-            json={"status": "Completed", "attachment_url": "https://files.local/swift.pdf"},
+            json={"status": "Completed", "attachment_url": "https://files.local/swift.pdf", "version": ver2},
         )
         assert r_ok2.status_code == 200
 
@@ -152,7 +154,7 @@ def test_execution_kind_validation_and_evidence_closure_rule(db_session, monkeyp
         r_legacy = client.put(
             f"/api/v1/smart-tasks/{legacy.task_id}",
             headers=_auth_header(op),
-            json={"status": "Completed"},
+            json={"status": "Completed", "version": legacy.version},
         )
         assert r_legacy.status_code == 200
     finally:
@@ -179,7 +181,7 @@ def test_not_applicable_requires_reason_and_manager_override(db_session, monkeyp
         r_short = client.post(
             f"/api/v1/smart-tasks/{req_task.task_id}/mark-na",
             headers=_auth_header(op),
-            json={"na_reason": "no"},
+            json={"na_reason": "no", "version": req_task.version},
         )
         assert r_short.status_code == 422
         assert r_short.json()["detail"]["code"] == "SMART_TASK_NA_REASON_REQUIRED"
@@ -188,19 +190,19 @@ def test_not_applicable_requires_reason_and_manager_override(db_session, monkeyp
         assert client.post(
             f"/api/v1/smart-tasks/{req_task.task_id}/mark-na",
             headers=_auth_header(op),
-            json={"na_reason": "Not applicable for this shipment"},
+            json={"na_reason": "Not applicable for this shipment", "version": req_task.version},
         ).status_code == 403
         assert client.post(
             f"/api/v1/smart-tasks/{sys_task.task_id}/mark-na",
             headers=_auth_header(op),
-            json={"na_reason": "Not applicable for this shipment"},
+            json={"na_reason": "Not applicable for this shipment", "version": sys_task.version},
         ).status_code == 403
 
         # GENERAL_MANAGER succeeds
         r_mgr = client.post(
             f"/api/v1/smart-tasks/{req_task.task_id}/mark-na",
             headers=_auth_header(mgr),
-            json={"na_reason": "Exempt under local trade agreement"},
+            json={"na_reason": "Exempt under local trade agreement", "version": req_task.version},
         )
         assert r_mgr.status_code == 200
         assert r_mgr.json()["status"] == "Not Applicable"
@@ -216,7 +218,7 @@ def test_not_applicable_requires_reason_and_manager_override(db_session, monkeyp
         r_man = client.post(
             f"/api/v1/smart-tasks/{manual.task_id}/mark-na",
             headers=_auth_header(op),
-            json={"na_reason": "Supplier confirmed already handled"},
+            json={"na_reason": "Supplier confirmed already handled", "version": manual.version},
         )
         assert r_man.status_code == 200
         assert r_man.json()["status"] == "Not Applicable"
@@ -250,7 +252,7 @@ def test_two_step_bypass_and_create_terminal_status_blocked(db_session, monkeypa
         r_flip_ev = client.put(
             f"/api/v1/smart-tasks/{req_task.task_id}",
             headers=_auth_header(op),
-            json={"evidence_required": False},
+            json={"evidence_required": False, "version": req_task.version},
         )
         assert r_flip_ev.status_code == 403
         assert r_flip_ev.json()["detail"]["code"] == "SMART_TASK_NA_MANAGER_REQUIRED"
@@ -264,7 +266,7 @@ def test_two_step_bypass_and_create_terminal_status_blocked(db_session, monkeypa
         r_flip_type = client.put(
             f"/api/v1/smart-tasks/{sys_task.task_id}",
             headers=_auth_header(op),
-            json={"task_type": "Manual To-Do"},
+            json={"task_type": "Manual To-Do", "version": sys_task.version},
         )
         assert r_flip_type.status_code == 403
         assert r_flip_type.json()["detail"]["code"] == "SMART_TASK_NA_MANAGER_REQUIRED"
