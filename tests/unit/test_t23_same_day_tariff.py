@@ -75,6 +75,7 @@ def test_same_day_verify_updates_in_place_without_unique_constraint_error(db):
         TariffVerificationRequest(
             vat_rate=Decimal("10.00"),
             verified_by="auditor1",
+            version=created.version,
         ),
     )
     assert first.tariff_id == created.tariff_id
@@ -86,6 +87,7 @@ def test_same_day_verify_updates_in_place_without_unique_constraint_error(db):
         TariffVerificationRequest(
             vat_rate=Decimal("5.00"),
             verified_by="auditor2",
+            version=first.version,
         ),
     )
     assert second.tariff_id == created.tariff_id
@@ -161,7 +163,7 @@ def test_has_rate_change_helper_and_no_spurious_history_row(db):
     updated = update_tariff_service(
         db,
         tariff.tariff_id,
-        CustomsTariffUpdate(hs_description="Static converters updated"),
+        CustomsTariffUpdate(hs_description="Static converters updated", version=tariff.version),
     )
     assert updated.tariff_id == tariff.tariff_id
     assert len(repository.get_all_tariff_versions_by_hs_code(db, hs)) == 1
@@ -175,6 +177,7 @@ def test_has_rate_change_helper_and_no_spurious_history_row(db):
             vat_rate=Decimal("14.0"),
             source_url="https://www.nafeza.gov.eg/ar/tarrif?code=85044010",
             verified_by="reviewer",
+            version=updated.version,
         ),
     )
     assert verified.tariff_id == tariff.tariff_id
@@ -187,6 +190,7 @@ def test_has_rate_change_helper_and_no_spurious_history_row(db):
         TariffVerificationRequest(
             customs_service_fee_rate=Decimal("0.50"),
             verified_by="reviewer",
+            version=verified.version,
         ),
     )
     assert new_ver.tariff_id != tariff.tariff_id

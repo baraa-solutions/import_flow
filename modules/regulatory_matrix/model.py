@@ -24,6 +24,7 @@ class HsCodeRegulatoryRequirement(Base):
 
     # Soft delete & Audit fields
     is_active = Column(Boolean, nullable=False, default=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_by = Column(String(50), nullable=False, default="system")
     updated_by = Column(String(50), nullable=False, default="system")
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))

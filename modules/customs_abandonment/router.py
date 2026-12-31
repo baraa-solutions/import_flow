@@ -151,7 +151,9 @@ def warehouse_transfer_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("customs_clearance.update")),
 ):
-    return record_warehouse_transfer(db, radar_id, req.document_number, current_user.username)
+    return record_warehouse_transfer(
+        db, radar_id, req.document_number, current_user.username, expected_version=req.version
+    )
 
 
 @router.delete(
@@ -161,10 +163,11 @@ def warehouse_transfer_endpoint(
 )
 def delete_radar_endpoint(
     radar_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
-    delete_radar_service(db, radar_id, user=current_user.username)
+    delete_radar_service(db, radar_id, user=current_user.username, expected_version=version)
     return {"message": "Customs abandonment radar record deleted successfully."}
 
 
@@ -219,7 +222,8 @@ def generate_extension_letter_endpoint(
 )
 def resolve_radar_endpoint(
     radar_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_release),
 ):
-    return resolve_radar_service(db, radar_id, user=current_user.username)
+    return resolve_radar_service(db, radar_id, user=current_user.username, expected_version=version)

@@ -29,6 +29,7 @@ from modules.customs_clearance_quotations.schemas import (
 import modules.customs_clearance_quotations.repository as repo
 import modules.customs_clearance_quotations.validators as val
 from modules.common import enum_codes
+from modules.common.record_version import bump_version_only, verify_and_bump_version_or_409
 
 logger = logging.getLogger(__name__)
 
@@ -85,9 +86,11 @@ def _quote_or_404(db: Session, quotation_id: int) -> CustomsClearanceQuotationIt
     return quote
 
 
-def recalculate_rfq_metrics(db: Session, rfq: CustomsClearanceRFQ) -> CustomsClearanceRFQ:
+def recalculate_rfq_metrics(db: Session, rfq: CustomsClearanceRFQ, *, bump_version: bool = False) -> CustomsClearanceRFQ:
     """Lowest cost / fastest days over the active quotes; Draft -> "Quotations Received" on the first quote.
     Mixed currencies: the lowest cost is taken over the EGP quotes only (Q8). No commit."""
+    if bump_version:
+        bump_version_only(rfq, db=db)
     active_quotes = repo.get_active_quotations(db, rfq.rfq_id)
     if active_quotes:
         def ccy(q) -> str:
@@ -172,6 +175,7 @@ def get_rfq_by_id_service(db: Session, rfq_id: int) -> CustomsClearanceRFQ:
 def update_rfq_service(db: Session, rfq_id: int, data: CustomsClearanceRFQUpdate, user: str = "System") -> CustomsClearanceRFQ:
     rfq = _rfq_or_404(db, rfq_id)
     update_dict = data.model_dump(exclude_unset=True)
+    expected_version = update_dict.pop("version", None)
     val.validate_rfq_status_change(rfq.status, update_dict.get("status"))
     val.validate_rfq_links(
         db,
@@ -179,6 +183,7 @@ def update_rfq_service(db: Session, rfq_id: int, data: CustomsClearanceRFQUpdate
         project_id=update_dict.get("project_id"),
         port_id=update_dict.get("port_id"),
     )
+    verify_and_bump_version_or_409(rfq, expected_version=expected_version, db=db)
     repo.update_rfq(db, rfq_id, update_dict, user=user)
     recalculate_rfq_metrics(db, rfq)
     db.commit()
@@ -186,7 +191,12 @@ def update_rfq_service(db: Session, rfq_id: int, data: CustomsClearanceRFQUpdate
     return rfq
 
 
-def delete_rfq_service(db: Session, rfq_id: int, user: str = "System") -> bool:
+def delete_rfq_service(
+    db: Session,
+    rfq_id: int,
+    user: str = "System",
+    expected_version: Optional[int] = None,
+) -> bool:
     rfq = _rfq_or_404(db, rfq_id)
     if rfq.status == val.RFQ_STATUS_AWARDED:
         raise val.coded_error(
@@ -195,6 +205,9 @@ def delete_rfq_service(db: Session, rfq_id: int, user: str = "System") -> bool:
             "لا يمكن حذف طلب عرض أسعار تمت ترسيته بالفعل.",
             rfq_code=rfq.rfq_code,
         )
+    verify_and_bump_version_or_409(rfq, expected_version=expected_version, db=db)
+    for q in rfq.quotations:
+        bump_version_only(q, db=db)
     success = repo.delete_rfq(db, rfq_id, soft=True, user=user)
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="السجل غير موجود")
@@ -208,7 +221,7 @@ def add_quotation_service(
     rfq = _rfq_or_404(db, rfq_id)
     val.validate_rfq_open(rfq)
     quotation = repo.add_quotation_to_rfq(db, rfq, _prepare_quote(db, data), user=user)
-    recalculate_rfq_metrics(db, rfq)
+    recalculate_rfq_metrics(db, rfq, bump_version=True)
     db.commit()
     db.refresh(quotation)
     return quotation
@@ -221,37 +234,54 @@ def update_quotation_service(
     rfq = _rfq_or_404(db, quote.rfq_id)
     val.validate_rfq_open(rfq)
     q_data = _normalize_quote_fields(data.model_dump(exclude_unset=True))
+    expected_version = q_data.pop("version", None)
     q_data.pop("total_cost", None)  # always server-computed
+    verify_and_bump_version_or_409(quote, expected_version=expected_version, db=db)
     updated = repo.update_quotation(db, quotation_id, q_data, user=user)
     updated.total_cost = quote_total(updated)
-    recalculate_rfq_metrics(db, rfq)
+    recalculate_rfq_metrics(db, rfq, bump_version=True)
     db.commit()
     db.refresh(updated)
     return updated
 
 
-def delete_quotation_service(db: Session, quotation_id: int, user: str = "System") -> bool:
+def delete_quotation_service(
+    db: Session,
+    quotation_id: int,
+    user: str = "System",
+    expected_version: Optional[int] = None,
+) -> bool:
     """Soft delete (CCQ-02); the awarded quote cannot be deleted (409)."""
     quote = _quote_or_404(db, quotation_id)
     rfq = _rfq_or_404(db, quote.rfq_id)
     val.validate_rfq_open(rfq)
     val.validate_quote_deletable(quote)
+    verify_and_bump_version_or_409(quote, expected_version=expected_version, db=db)
     repo.soft_delete_quotation(db, quote, user=user)
-    recalculate_rfq_metrics(db, rfq)
+    recalculate_rfq_metrics(db, rfq, bump_version=True)
     db.commit()
     return True
 
 
 def award_quotation_service(
-    db: Session, rfq_id: int, quotation_id: int, notes: Optional[str] = None, user: str = "System"
+    db: Session,
+    rfq_id: int,
+    quotation_id: int,
+    notes: Optional[str] = None,
+    user: str = "System",
+    expected_version: Optional[int] = None,
 ) -> CustomsClearanceRFQ:
     rfq = _rfq_or_404(db, rfq_id)
     target_quote = repo.get_quotation_by_id(db, quotation_id)
     val.validate_award(rfq, target_quote)
+    verify_and_bump_version_or_409(rfq, expected_version=expected_version, db=db)
 
     for q in rfq.quotations:
-        q.is_awarded = (q.quotation_id == quotation_id)
-        if q.is_awarded:
+        new_awarded = (q.quotation_id == quotation_id)
+        if q.is_awarded != new_awarded or new_awarded:
+            bump_version_only(q, db=db)
+        q.is_awarded = new_awarded
+        if new_awarded:
             q.updated_by = user
     rfq.awarded_provider_id = target_quote.provider_id
     rfq.awarded_provider_name = target_quote.provider_name

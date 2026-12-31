@@ -7,6 +7,7 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.record_version import verify_and_bump_version_or_409
 from modules.common.validators import not_found
 from modules.regulatory_matrix.model import HsCodeRegulatoryRequirement
 from modules.regulatory_matrix.repository import RegulatoryMatrixRepository
@@ -90,9 +91,11 @@ class RegulatoryMatrixService:
     ) -> HsCodeRegulatoryRequirement:
         req = self.get_requirement(req_id)
         updates = validate_requirement_update(data)
+        verify_and_bump_version_or_409(req, expected_version=data.version, db=self.db)
 
         for key, value in updates.items():
-            setattr(req, key, value)
+            if key != "version":
+                setattr(req, key, value)
 
         req.updated_by = current_user
         req.updated_at = datetime.now(timezone.utc)
@@ -100,7 +103,13 @@ class RegulatoryMatrixService:
         self.db.refresh(req)
         return req
 
-    def delete_requirement(self, req_id: int, current_user: str = "system") -> None:
+    def delete_requirement(
+        self,
+        req_id: int,
+        current_user: str = "system",
+        expected_version: Optional[int] = None,
+    ) -> None:
         req = self.get_requirement(req_id)
+        verify_and_bump_version_or_409(req, expected_version=expected_version, db=self.db)
         self.repo.soft_delete(req, current_user=current_user)
         self.db.commit()

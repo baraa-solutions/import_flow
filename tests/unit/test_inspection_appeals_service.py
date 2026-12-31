@@ -161,6 +161,7 @@ def test_appeal_progression_lifecycle(db_session):
             appeal_result="UPHELD_REJECTED",
             official_letter_ref="DEC-COMM-01",
             notes="First committee confirms initial test result",
+            version=appeal.version,
         ),
         current_user="qa_user",
     )
@@ -174,6 +175,7 @@ def test_appeal_progression_lifecycle(db_session):
             target_tier="SECOND_APPEAL",
             official_letter_ref="APP-ESC-2ND",
             notes="Escalating to Higher Appeals Committee at NFSA HQ",
+            version=appeal.version,
         ),
         current_user="qa_user",
     )
@@ -189,6 +191,7 @@ def test_appeal_progression_lifecycle(db_session):
             triplicate_lab_assigned="Central Public Health Laboratories (CPHL) - Ministry of Health",
             official_letter_ref="TRIP-REF-99",
             notes="Reference lab assigned for binding triplicate sample testing",
+            version=appeal.version,
         ),
         current_user="qa_user",
     )
@@ -203,6 +206,7 @@ def test_appeal_progression_lifecycle(db_session):
             appeal.appeal_id,
             AppealTierProgression(
                 target_tier="SECOND_APPEAL",
+                version=appeal.version,
             ),
             current_user="qa_user",
         )
@@ -217,6 +221,7 @@ def test_appeal_progression_lifecycle(db_session):
             appeal_result="OVERTURNED_CONFORMING",
             official_letter_ref="FINAL-CLEAR-LTR-440",
             notes="CPHL analysis confirms conformity with international Codex standards",
+            version=appeal.version,
         ),
         current_user="qa_user",
     )
@@ -227,7 +232,7 @@ def test_appeal_progression_lifecycle(db_session):
     with pytest.raises(HTTPException) as exc_info:
         service.progress_tier(
             appeal.appeal_id,
-            AppealTierProgression(target_tier="TRIPLICATE_SAMPLE"),
+            AppealTierProgression(target_tier="TRIPLICATE_SAMPLE", version=appeal.version),
             current_user="qa_user",
         )
     assert exc_info.value.status_code == 409
@@ -256,6 +261,7 @@ def test_assign_triplicate_lab_and_update(db_session):
             triplicate_lab_assigned="Atomic Energy & Radiation Safety Lab",
             official_letter_ref="LTR-AE-2026",
             notes="Testing shielding frequencies",
+            version=appeal.version,
         ),
         current_user="user1",
     )
@@ -269,6 +275,7 @@ def test_assign_triplicate_lab_and_update(db_session):
         InspectionAppealUpdate(
             sample_number="NTRA-SMP-77-REVISED",
             notes="Updated sample tag barcode",
+            version=appeal.version,
         ),
         current_user="user1",
     )
@@ -303,7 +310,7 @@ def test_list_and_soft_delete_inspection_appeal(db_session):
     assert items[0].appeal_id == app1.appeal_id
 
     # Soft delete app1
-    service.soft_delete(app1.appeal_id, current_user="admin")
+    service.soft_delete(app1.appeal_id, current_user="admin", expected_version=app1.version)
     items, total = service.list_appeals(regulatory_authority="EDA")
     assert total == 0
 
@@ -312,7 +319,8 @@ def test_list_and_soft_delete_inspection_appeal(db_session):
     assert total == 1
 
     # Restore app1
-    restored = service.restore(app1.appeal_id, current_user="admin")
+    db_session.refresh(app1)
+    restored = service.restore(app1.appeal_id, current_user="admin", expected_version=app1.version)
     assert restored.is_active is True
     items, total = service.list_appeals(regulatory_authority="EDA")
     assert total == 1

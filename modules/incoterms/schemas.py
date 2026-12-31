@@ -24,6 +24,7 @@ class IncotermUpdate(BaseModel):
     incoterm_name: Optional[str] = None
     version: Optional[str] = None
     description: Optional[str] = None
+    row_version: Optional[int] = None
 
 
 class IncotermResponse(BaseModel):
@@ -31,6 +32,7 @@ class IncotermResponse(BaseModel):
     incoterm_code: str
     incoterm_name: str
     version: str
+    row_version: int = 1
     description: Optional[str]
     is_active: bool
     created_at: datetime
@@ -71,6 +73,7 @@ class CostItemUpdate(BaseModel):
     cost_item_name: Optional[str] = None
     cost_category: Optional[str] = None
     description: Optional[str] = None
+    version: Optional[int] = None
 
     @field_validator("cost_category")
     @classmethod
@@ -87,6 +90,7 @@ class CostItemResponse(BaseModel):
     cost_category: str
     description: Optional[str]
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str]
@@ -121,6 +125,7 @@ class IncotermResponsibilityUpdate(BaseModel):
     responsible_party: Optional[str] = None
     included_in_incoterm: Optional[bool] = None
     notes: Optional[str] = None
+    version: Optional[int] = None
 
     @field_validator("responsible_party")
     @classmethod
@@ -142,6 +147,7 @@ class IncotermResponsibilityResponse(BaseModel):
     included_in_incoterm: bool
     notes: Optional[str]
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
 
@@ -167,6 +173,7 @@ class IncotermResponsibilityResponse(BaseModel):
             "included_in_incoterm": getattr(data, "included_in_incoterm", False),
             "notes": getattr(data, "notes", None),
             "is_active": getattr(data, "is_active", True),
+            "version": getattr(data, "version", 1) or 1,
             "created_at": getattr(data, "created_at", None),
             "updated_at": getattr(data, "updated_at", None),
             "incoterm_code": incoterm.incoterm_code if incoterm else getattr(data, "incoterm_code", None),

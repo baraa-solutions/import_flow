@@ -13,6 +13,7 @@ from fastapi import status
 from sqlalchemy.orm import Session
 
 from modules.common.errors import CodedHTTPException
+from modules.common.record_version import verify_and_bump_version_or_409
 from modules.common.sequence_generator import generate_reference_code
 
 from . import repository, validators
@@ -60,18 +61,24 @@ def create_trade_remedy_measure(db: Session, payload: TradeRemedyMeasureCreate, 
 
 
 def update_trade_remedy_measure(
-    db: Session, measure_id: int, payload: TradeRemedyMeasureUpdate, user: str
+    db: Session,
+    measure_id: int,
+    payload: TradeRemedyMeasureUpdate,
+    user: str,
+    expected_version: Optional[int] = None,
 ) -> TradeRemedyMeasure:
     measure = repository.get_trade_remedy_measure(db, measure_id)
     if measure is None:
         raise _not_found(measure_id)
+    effective_version = payload.version if payload.version is not None else expected_version
     current = {
         field: getattr(measure, field)
         for field in TradeRemedyMeasureCreate.model_fields
     }
-    current.update(payload.model_dump(exclude_unset=True))
+    current.update(payload.model_dump(exclude_unset=True, exclude={"version"}))
     data = validators.validate_trade_remedy_fields(current)
     validators.validate_no_overlapping_trade_remedy(db, data, exclude_id=measure_id)
+    verify_and_bump_version_or_409(measure, expected_version=effective_version, db=db)
     for field, value in data.items():
         setattr(measure, field, value)
     measure.updated_by = user
@@ -80,10 +87,16 @@ def update_trade_remedy_measure(
     return measure
 
 
-def soft_delete_trade_remedy_measure(db: Session, measure_id: int, user: str) -> TradeRemedyMeasure:
+def soft_delete_trade_remedy_measure(
+    db: Session,
+    measure_id: int,
+    user: str,
+    expected_version: Optional[int] = None,
+) -> TradeRemedyMeasure:
     measure = repository.get_trade_remedy_measure(db, measure_id)
     if measure is None:
         raise _not_found(measure_id)
+    verify_and_bump_version_or_409(measure, expected_version=expected_version, db=db)
     measure.is_active = False
     measure.deleted_at = datetime.now(timezone.utc)
     measure.deleted_by = user
@@ -93,12 +106,18 @@ def soft_delete_trade_remedy_measure(db: Session, measure_id: int, user: str) ->
     return measure
 
 
-def restore_trade_remedy_measure(db: Session, measure_id: int, user: str) -> TradeRemedyMeasure:
+def restore_trade_remedy_measure(
+    db: Session,
+    measure_id: int,
+    user: str,
+    expected_version: Optional[int] = None,
+) -> TradeRemedyMeasure:
     measure = repository.get_trade_remedy_measure(db, measure_id, include_inactive=True)
     if measure is None:
         raise _not_found(measure_id)
     data = {field: getattr(measure, field) for field in TradeRemedyMeasureCreate.model_fields}
     validators.validate_no_overlapping_trade_remedy(db, data, exclude_id=measure_id)
+    verify_and_bump_version_or_409(measure, expected_version=expected_version, db=db)
     measure.is_active = True
     measure.deleted_at = None
     measure.deleted_by = None

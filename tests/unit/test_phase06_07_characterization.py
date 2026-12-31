@@ -436,7 +436,7 @@ def test_t8_quote_total_lowest_fastest_and_status_flip(db):
     assert rfq.lowest_clearance_cost == 13000.0
     assert rfq.fastest_turnaround_days == 3
 
-    updated = update_quotation_service(db, q1.quotation_id, CustomsClearanceQuotationUpdate(clearance_fee=500.0))
+    updated = update_quotation_service(db, q1.quotation_id, CustomsClearanceQuotationUpdate(clearance_fee=500.0, version=q1.version))
     assert updated.total_cost == 11500.0
     db.refresh(rfq)
     assert rfq.lowest_clearance_cost == 11500.0

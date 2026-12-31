@@ -40,6 +40,7 @@ class CustomsClearanceQuotationUpdate(BaseModel):
     estimated_turnaround_days: Optional[int] = Field(default=None, ge=1)
     validity_date: Optional[date] = None
     remarks: Optional[str] = None
+    version: Optional[int] = Field(default=None, ge=1)
 
 
 class CustomsClearanceQuotationResponse(BaseModel):
@@ -62,6 +63,7 @@ class CustomsClearanceQuotationResponse(BaseModel):
     is_awarded: bool
     remarks: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None
@@ -102,11 +104,13 @@ class CustomsClearanceRFQUpdate(BaseModel):
     gross_weight_kg: Optional[float] = Field(default=None, ge=0)
     cbm: Optional[float] = Field(default=None, ge=0)
     status: Optional[str] = None
+    version: Optional[int] = Field(default=None, ge=1)
 
 
 class AwardClearanceQuotationRequest(BaseModel):
     quotation_id: int
     notes: Optional[str] = None
+    version: Optional[int] = Field(default=None, ge=1)
 
 
 class CustomsClearanceRFQResponse(BaseModel):
@@ -134,6 +138,7 @@ class CustomsClearanceRFQResponse(BaseModel):
     awarded_quotation_id: Optional[int] = None
     awarded_at: Optional[datetime] = None
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None

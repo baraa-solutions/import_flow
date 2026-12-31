@@ -3,6 +3,7 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.record_version import verify_and_bump_version_or_409
 from modules.common.validators import validate_foreign_key
 from modules.customs_clearance.model import CustomsClearanceRecord
 from modules.import_files.model import ImportFile
@@ -115,6 +116,7 @@ class InspectionAppealService:
     ) -> InspectionAppeal:
         appeal = self.get_appeal(appeal_id)
         update_data = payload.model_dump(exclude_unset=True)
+        expected_version = update_data.pop("version", None)
 
         if "regulatory_authority" in update_data and update_data["regulatory_authority"]:
             validate_regulatory_authority(update_data["regulatory_authority"])
@@ -133,6 +135,7 @@ class InspectionAppealService:
                 "سجل التخليص الجمركي",
             )
 
+        verify_and_bump_version_or_409(appeal, expected_version=expected_version, db=self.db)
         for key, value in update_data.items():
             setattr(appeal, key, value)
 
@@ -157,6 +160,7 @@ class InspectionAppealService:
             triplicate_lab_assigned=payload.triplicate_lab_assigned,
             current_result=appeal.appeal_result,
         )
+        verify_and_bump_version_or_409(appeal, expected_version=payload.version, db=self.db)
 
         appeal.appeal_tier = payload.target_tier
         if payload.triplicate_lab_assigned:
@@ -184,6 +188,7 @@ class InspectionAppealService:
     ) -> InspectionAppeal:
         appeal = self.get_appeal(appeal_id)
         validate_committee_decision(payload)
+        verify_and_bump_version_or_409(appeal, expected_version=payload.version, db=self.db)
 
         appeal.appeal_result = payload.appeal_result
         if payload.appeal_committee_date:
@@ -211,6 +216,7 @@ class InspectionAppealService:
         current_user: str = "system",
     ) -> InspectionAppeal:
         appeal = self.get_appeal(appeal_id)
+        verify_and_bump_version_or_409(appeal, expected_version=payload.version, db=self.db)
 
         appeal.triplicate_lab_assigned = payload.triplicate_lab_assigned
         if payload.official_letter_ref:
@@ -227,13 +233,25 @@ class InspectionAppealService:
         self.db.refresh(updated)
         return updated
 
-    def soft_delete(self, appeal_id: int, current_user: str = "system") -> None:
+    def soft_delete(
+        self,
+        appeal_id: int,
+        current_user: str = "system",
+        expected_version: Optional[int] = None,
+    ) -> None:
         appeal = self.get_appeal(appeal_id)
+        verify_and_bump_version_or_409(appeal, expected_version=expected_version, db=self.db)
         self.repo.soft_delete(appeal, current_user=current_user)
         self.db.commit()
 
-    def restore(self, appeal_id: int, current_user: str = "system") -> InspectionAppeal:
+    def restore(
+        self,
+        appeal_id: int,
+        current_user: str = "system",
+        expected_version: Optional[int] = None,
+    ) -> InspectionAppeal:
         appeal = self.get_appeal(appeal_id, include_inactive=True)
+        verify_and_bump_version_or_409(appeal, expected_version=expected_version, db=self.db)
         self.repo.restore(appeal, current_user=current_user)
         self.db.commit()
         self.db.refresh(appeal)

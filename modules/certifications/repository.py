@@ -38,7 +38,7 @@ def update(
 ) -> CompanyCertifications:
     """Update existing certifications record."""
     for key, value in data.items():
-        if hasattr(certs, key) and key not in ("id", "company_id", "created_at"):
+        if hasattr(certs, key) and key not in ("id", "company_id", "created_at", "version"):
             setattr(certs, key, value)
     certs.updated_at = datetime.now(timezone.utc)
     if updated_by:
@@ -102,7 +102,7 @@ def update_certificate_record(
     updated_by: Optional[str] = None,
 ) -> CertificateRecord:
     for key, value in data.items():
-        if hasattr(record, key) and key not in ("id", "certificate_code", "created_at", "created_by", "is_active"):
+        if hasattr(record, key) and key not in ("id", "certificate_code", "created_at", "created_by", "is_active", "version"):
             setattr(record, key, value)
     record.updated_at = datetime.now(timezone.utc)
     if updated_by:

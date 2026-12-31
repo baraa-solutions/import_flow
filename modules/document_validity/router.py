@@ -73,6 +73,7 @@ def update_document_validity_rule(
 def delete_document_validity_rule(
     rule_id: int,
     owner_approved: bool = Query(False),
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     current_user: User = Depends(require_permission("master_data.edit")),
     db: Session = Depends(get_db),
 ):
@@ -81,6 +82,7 @@ def delete_document_validity_rule(
         performed_by=current_user.username,
         is_owner=is_admin_user(current_user),
         owner_approved=owner_approved,
+        expected_version=version,
     )
 
 

@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.record_version import verify_and_bump_version_or_409
 from modules.import_companies.model import ImportCompany
 from modules.import_files.model import ImportFile
 from modules.suppliers.model import Supplier
@@ -110,6 +111,7 @@ def build_certifications_response(certs: CompanyCertifications) -> CompanyCertif
         updated_at=certs.updated_at,
         created_by=certs.created_by,
         updated_by=certs.updated_by,
+        version=getattr(certs, "version", 1) or 1,
         effective_decree_43_expiry=effective_expiry,
         effective_decree_43_days_remaining=days_remaining,
         primary_expiry_source=source,
@@ -151,9 +153,12 @@ def upsert_certifications_service(
 
     if existing_certs:
         update_data = payload.model_dump(exclude_unset=True)
+        expected_version = update_data.pop("version", None)
+        verify_and_bump_version_or_409(existing_certs, expected_version=expected_version, db=db)
         certs = update(db, existing_certs, update_data, updated_by=user_name)
     else:
         create_data = payload.model_dump(exclude_unset=False)
+        create_data.pop("version", None)
         create_data["company_id"] = company_id
         certs = create(db, create_data, created_by=user_name)
 
@@ -197,6 +202,7 @@ def _build_record_response(record: CertificateRecord) -> CertificateRecordRespon
         document_url=record.document_url,
         notes=record.notes,
         is_active=record.is_active,
+        version=getattr(record, "version", 1) or 1,
         days_remaining=days_remaining,
         expiry_status=expiry_status,
         created_at=record.created_at,
@@ -245,22 +251,28 @@ def update_certificate_record_service(
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Certificate record {record_id} not found.")
     data = payload.model_dump(exclude_unset=True)
+    expected_version = data.pop("version", None)
     _validate_certificate_links(
         db,
         company_id=data.get("company_id"),
         supplier_id=data.get("supplier_id"),
         import_file_id=data.get("import_file_id"),
     )
+    verify_and_bump_version_or_409(record, expected_version=expected_version, db=db)
     updated = update_certificate_record(db, record, data, updated_by=user_name)
     return _build_record_response(updated)
 
 
 def delete_certificate_record_service(
-    db: Session, record_id: int, user_name: Optional[str] = None
+    db: Session,
+    record_id: int,
+    user_name: Optional[str] = None,
+    expected_version: Optional[int] = None,
 ) -> Dict[str, Any]:
     record = get_certificate_record(db, record_id)
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Certificate record {record_id} not found.")
+    verify_and_bump_version_or_409(record, expected_version=expected_version, db=db)
     soft_delete_certificate_record(db, record, updated_by=user_name)
     return {"deleted": True, "id": record_id}
 

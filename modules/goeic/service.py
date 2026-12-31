@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 logger = logging.getLogger(__name__)
 
 from database.database import Base
+from modules.common.record_version import bump_version_only, verify_and_bump_version_or_409
 from modules.common.registration_validity import (
     RegistrationValidityStatus,
     evaluate_registration_validity,
@@ -261,6 +262,7 @@ def on_decree_pdf_uploaded(
     decree_no: Optional[str] = None,
     list_no: Optional[str] = None,
     uploaded_by: Optional[str] = None,
+    bump_registration: bool = True,
 ) -> CompanyGoeicRegistration:
     """
     Automated workflow when ministerial decree PDF is uploaded:
@@ -271,6 +273,9 @@ def on_decree_pdf_uploaded(
     registration = get_registration_by_id(db, registration_id)
     if not registration:
         raise ValueError(f"Registration with id {registration_id} not found.")
+
+    if bump_registration:
+        bump_version_only(registration, db=db)
 
     registration.decree_pdf_url = pdf_url
     if decree_no:
@@ -285,6 +290,7 @@ def on_decree_pdf_uploaded(
     # Complete last step
     last_step = get_last_step(db, registration_id)
     if last_step:
+        bump_version_only(last_step, db=db)
         last_step.is_completed = True
         last_step.completed_at = date.today()
         if uploaded_by:
@@ -375,6 +381,7 @@ def update_registration_service(
     """Updates registration metadata."""
     validate_company_exists(db, company_id)
     registration = validate_registration_exists(db, company_id, reg_type)
+    verify_and_bump_version_or_409(registration, expected_version=data.version, db=db)
     updated = update_registration(db, registration, data, updated_by=user_name)
     return _format_registration_response(db, updated)
 
@@ -401,6 +408,7 @@ def update_registration_step_service(
     validate_company_exists(db, company_id)
     registration = validate_registration_exists(db, company_id, reg_type)
     step = validate_step_exists(db, registration.id, step_id)
+    verify_and_bump_version_or_409(step, expected_version=data.version, db=db)
     updated = update_step(db, step, data, updated_by=user_name)
     return CompanyRegistrationStepResponse.model_validate(updated)
 
@@ -415,6 +423,7 @@ def upload_decree_pdf_service(
     """Handles decree PDF upload, status auto-switch to ACTIVE, and final step completion."""
     validate_company_exists(db, company_id)
     registration = validate_registration_exists(db, company_id, reg_type)
+    verify_and_bump_version_or_409(registration, expected_version=data.version, db=db)
 
     updated = on_decree_pdf_uploaded(
         db,
@@ -423,6 +432,7 @@ def upload_decree_pdf_service(
         decree_no=data.decree_number,
         list_no=data.list_number,
         uploaded_by=user_name,
+        bump_registration=False,
     )
     if data.issue_date:
         updated.issue_date = data.issue_date

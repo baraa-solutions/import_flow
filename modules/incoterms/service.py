@@ -2,8 +2,10 @@ import time
 import threading
 from typing import List, Optional, Dict, Tuple
 
-from fastapi import HTTPException
+from fastapi import HTTPException, status
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from .model import CostItem, Incoterm, IncotermResponsibility
 from .schemas import (
@@ -16,6 +18,11 @@ from .schemas import (
 )
 from . import repository
 from modules.common.audit_stamp import SYSTEM_ACTOR, resolve_actor, set_updated_info
+from modules.common.record_version import (
+    bump_version_only,
+    is_record_version_required,
+    verify_and_bump_version_or_409,
+)
 from .validators import (
     validate_cost_item_exists,
     validate_incoterm_exists,
@@ -75,32 +82,121 @@ def get_incoterm_by_id_service(db: Session, incoterm_id: int) -> Incoterm:
     return incoterm
 
 
+def _incoterm_conflict(
+    record: Incoterm,
+    expected_row_version: Optional[int],
+    server_row_version: int,
+) -> HTTPException:
+    rec_id = record.incoterm_id
+    if expected_row_version is None:
+        message = (
+            f"Record version is required for 'incoterms' with ID '{rec_id}' "
+            f"(server version {server_row_version}). Please refresh and try again."
+        )
+    else:
+        message = (
+            f"Record in 'incoterms' with ID '{rec_id}' was modified by another user "
+            f"(expected version {expected_row_version}, server version {server_row_version}). "
+            "Please refresh and try again."
+        )
+    detail = {
+        "code": "RECORD_VERSION_CONFLICT",
+        "message": message,
+        "table": "incoterms",
+        "record_id": rec_id,
+        "server_version": server_row_version,
+        "client_version": expected_row_version,
+    }
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+def _verify_and_bump_incoterm_row_version_or_409(
+    record: Incoterm,
+    expected_row_version: Optional[int],
+    db: Session,
+) -> int:
+    """Atomic CAS helper for Incoterm.row_version (keeps domain string `version` untouched)."""
+    current = getattr(record, "row_version", 1) or 1
+    if expected_row_version is None:
+        if is_record_version_required():
+            raise _incoterm_conflict(record, None, current)
+        db.query(Incoterm).filter(Incoterm.incoterm_id == record.incoterm_id).update(
+            {"row_version": Incoterm.row_version + 1}, synchronize_session=False
+        )
+        db.refresh(record, attribute_names=["row_version"])
+        return getattr(record, "row_version", current + 1) or (current + 1)
+
+    if expected_row_version != current:
+        raise _incoterm_conflict(record, expected_row_version, current)
+
+    try:
+        rows_updated = (
+            db.query(Incoterm)
+            .filter(
+                Incoterm.incoterm_id == record.incoterm_id,
+                Incoterm.row_version == expected_row_version,
+            )
+            .update({"row_version": expected_row_version + 1}, synchronize_session=False)
+        )
+    except OperationalError as exc:
+        if "locked" not in str(exc).lower():
+            raise
+        db.rollback()
+        fresh = db.query(Incoterm).filter(Incoterm.incoterm_id == record.incoterm_id).first()
+        fresh_ver = getattr(fresh, "row_version", expected_row_version) if fresh else expected_row_version
+        raise _incoterm_conflict(fresh or record, expected_row_version, fresh_ver)
+
+    if rows_updated == 0:
+        db.rollback()
+        fresh = db.query(Incoterm).filter(Incoterm.incoterm_id == record.incoterm_id).first()
+        fresh_ver = getattr(fresh, "row_version", expected_row_version) if fresh else expected_row_version
+        raise _incoterm_conflict(fresh or record, expected_row_version, fresh_ver)
+
+    new_version = expected_row_version + 1
+    set_committed_value(record, "row_version", new_version)
+    return new_version
+
+
 def update_incoterm_service(db: Session, incoterm_id: int, data: IncotermUpdate, actor: str = SYSTEM_ACTOR) -> Incoterm:
     incoterm = repository.get_incoterm_by_id(db, incoterm_id)
     if not incoterm:
         raise HTTPException(status_code=404, detail="Incoterm not found")
+    _verify_and_bump_incoterm_row_version_or_409(incoterm, data.row_version, db=db)
     update_dict = data.model_dump(exclude_unset=True, exclude_none=True)
     update_dict.pop("created_by", None)
+    update_dict.pop("row_version", None)
     update_dict["updated_by"] = resolve_actor(actor)
     updated = repository.update_incoterm(db, incoterm_id, update_dict)
     invalidate_incoterms_cache()
     return updated
 
 
-def delete_incoterm_service(db: Session, incoterm_id: int, actor: str = SYSTEM_ACTOR) -> Incoterm:
+def delete_incoterm_service(
+    db: Session,
+    incoterm_id: int,
+    actor: str = SYSTEM_ACTOR,
+    expected_row_version: Optional[int] = None,
+) -> Incoterm:
     incoterm = repository.get_incoterm_by_id(db, incoterm_id)
     if not incoterm:
         raise HTTPException(status_code=404, detail="Incoterm not found")
+    _verify_and_bump_incoterm_row_version_or_409(incoterm, expected_row_version, db=db)
     set_updated_info(incoterm, actor)
     toggled = repository.toggle_incoterm_active(db, incoterm_id, is_active=False)
     invalidate_incoterms_cache()
     return toggled
 
 
-def restore_incoterm_service(db: Session, incoterm_id: int, actor: str = SYSTEM_ACTOR) -> Incoterm:
+def restore_incoterm_service(
+    db: Session,
+    incoterm_id: int,
+    actor: str = SYSTEM_ACTOR,
+    expected_row_version: Optional[int] = None,
+) -> Incoterm:
     incoterm = repository.get_incoterm_by_id(db, incoterm_id)
     if not incoterm:
         raise HTTPException(status_code=404, detail="Incoterm not found")
+    _verify_and_bump_incoterm_row_version_or_409(incoterm, expected_row_version, db=db)
     set_updated_info(incoterm, actor)
     restored = repository.toggle_incoterm_active(db, incoterm_id, is_active=True)
     invalidate_incoterms_cache()
@@ -131,24 +227,38 @@ def update_cost_item_service(db: Session, cost_item_id: int, data: CostItemUpdat
     item = repository.get_cost_item_by_id(db, cost_item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Cost item not found")
+    verify_and_bump_version_or_409(item, expected_version=data.version, db=db)
     update_dict = data.model_dump(exclude_unset=True, exclude_none=True)
     update_dict.pop("created_by", None)
+    update_dict.pop("version", None)
     update_dict["updated_by"] = resolve_actor(actor)
     return repository.update_cost_item(db, cost_item_id, update_dict)
 
 
-def delete_cost_item_service(db: Session, cost_item_id: int, actor: str = SYSTEM_ACTOR) -> CostItem:
+def delete_cost_item_service(
+    db: Session,
+    cost_item_id: int,
+    actor: str = SYSTEM_ACTOR,
+    expected_version: Optional[int] = None,
+) -> CostItem:
     item = repository.get_cost_item_by_id(db, cost_item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Cost item not found")
+    verify_and_bump_version_or_409(item, expected_version=expected_version, db=db)
     set_updated_info(item, actor)
     return repository.toggle_cost_item_active(db, cost_item_id, is_active=False)
 
 
-def restore_cost_item_service(db: Session, cost_item_id: int, actor: str = SYSTEM_ACTOR) -> CostItem:
+def restore_cost_item_service(
+    db: Session,
+    cost_item_id: int,
+    actor: str = SYSTEM_ACTOR,
+    expected_version: Optional[int] = None,
+) -> CostItem:
     item = repository.get_cost_item_by_id(db, cost_item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Cost item not found")
+    verify_and_bump_version_or_409(item, expected_version=expected_version, db=db)
     set_updated_info(item, actor)
     return repository.toggle_cost_item_active(db, cost_item_id, is_active=True)
 
@@ -185,16 +295,22 @@ def update_responsibility_service(
     responsibility = repository.get_responsibility_by_id(db, responsibility_id)
     if not responsibility:
         raise HTTPException(status_code=404, detail="Responsibility record not found")
+    verify_and_bump_version_or_409(responsibility, expected_version=data.version, db=db)
     update_dict = data.model_dump(exclude_unset=True, exclude_none=True)
     update_dict.pop("created_by", None)
+    update_dict.pop("version", None)
     update_dict["updated_by"] = resolve_actor(actor)
     return repository.update_responsibility(db, responsibility_id, update_dict)
 
 
 def delete_responsibility_service(
-    db: Session, responsibility_id: int, actor: str = SYSTEM_ACTOR
+    db: Session,
+    responsibility_id: int,
+    actor: str = SYSTEM_ACTOR,
+    expected_version: Optional[int] = None,
 ) -> IncotermResponsibility:
     responsibility = repository.get_responsibility_by_id(db, responsibility_id)
     if not responsibility:
         raise HTTPException(status_code=404, detail="Responsibility record not found")
+    verify_and_bump_version_or_409(responsibility, expected_version=expected_version, db=db)
     return repository.delete_responsibility(db, responsibility_id, actor=resolve_actor(actor))

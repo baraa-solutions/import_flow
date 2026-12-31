@@ -140,6 +140,7 @@ class TestCustomsConsultationBackend:
             checklist_items=[
                 CustomsChecklistItemCreate(document_type="PI", status="Approved")
             ],
+            version=created.version,
         )
 
         updated = CustomsConsultationService.update_consultation(
@@ -160,7 +161,7 @@ class TestCustomsConsultationBackend:
 
         created = CustomsConsultationService.create_consultation(db_session, session_in)
         deleted = CustomsConsultationService.soft_delete_consultation(
-            db_session, created.consultation_id
+            db_session, created.consultation_id, expected_version=created.version
         )
         assert deleted.is_active is False
 
@@ -168,7 +169,7 @@ class TestCustomsConsultationBackend:
         assert len(active_list) == 0
 
         restored = CustomsConsultationService.restore_consultation(
-            db_session, created.consultation_id
+            db_session, created.consultation_id, expected_version=deleted.version
         )
         assert restored.is_active is True
 

@@ -340,15 +340,25 @@ def update_trade_remedy(
 @customs_tariff_router.delete(
     "/trade-remedies/{measure_id}", response_model=TradeRemedyMeasureResponse, dependencies=[can_edit]
 )
-def delete_trade_remedy(measure_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    return trade_remedy_service.soft_delete_trade_remedy_measure(db, measure_id, current_user.username)
+def delete_trade_remedy(
+    measure_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    return trade_remedy_service.soft_delete_trade_remedy_measure(db, measure_id, current_user.username, expected_version=version)
 
 
 @customs_tariff_router.post(
     "/trade-remedies/{measure_id}/restore", response_model=TradeRemedyMeasureResponse, dependencies=[can_edit]
 )
-def restore_trade_remedy(measure_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    return trade_remedy_service.restore_trade_remedy_measure(db, measure_id, current_user.username)
+def restore_trade_remedy(
+    measure_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    return trade_remedy_service.restore_trade_remedy_measure(db, measure_id, current_user.username, expected_version=version)
 
 
 @customs_tariff_router.get("/{tariff_id}", response_model=CustomsTariffResponse, dependencies=[can_view])
@@ -367,15 +377,23 @@ def update_tariff(tariff_id: int, data: CustomsTariffUpdate, db: Session = Depen
 
 
 @customs_tariff_router.delete("/{tariff_id}", response_model=CustomsTariffResponse, dependencies=[can_edit])
-def delete_tariff(tariff_id: int, db: Session = Depends(get_db)):
-    res = delete_tariff_service(db, tariff_id)
+def delete_tariff(
+    tariff_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+):
+    res = delete_tariff_service(db, tariff_id, expected_version=version)
     memory_cache.clear_prefix("customs_tariff:")
     return res
 
 
 @customs_tariff_router.patch("/{tariff_id}/restore", response_model=CustomsTariffResponse, dependencies=[can_edit])
-def restore_tariff(tariff_id: int, db: Session = Depends(get_db)):
-    res = restore_tariff_service(db, tariff_id)
+def restore_tariff(
+    tariff_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+):
+    res = restore_tariff_service(db, tariff_id, expected_version=version)
     memory_cache.clear_prefix("customs_tariff:")
     return res
 

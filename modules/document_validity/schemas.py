@@ -63,6 +63,7 @@ class DocumentValidityRuleUpdate(BaseModel):
     notes: Optional[str] = None
     is_active: Optional[bool] = None
     owner_approved: bool = False
+    version: Optional[int] = Field(default=None, ge=1)
 
     @field_validator("rule_code", "document_type")
     @classmethod
@@ -89,6 +90,7 @@ class DocumentValidityRuleResponse(DocumentValidityRuleBase):
     model_config = ConfigDict(from_attributes=True)
 
     rule_id: int
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None
@@ -114,6 +116,7 @@ class GaftaMemberUpdate(BaseModel):
     notes: Optional[str] = None
     is_active: Optional[bool] = None
     owner_approved: bool = False
+    version: Optional[int] = Field(default=None, ge=1)
 
 
 class GaftaMemberResponse(BaseModel):
@@ -133,6 +136,7 @@ class GaftaMemberResponse(BaseModel):
     requires_arab_coo_and_roo: bool
     notes: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None

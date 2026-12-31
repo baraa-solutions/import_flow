@@ -355,6 +355,7 @@ def test_update_registration_step_service(db_session):
         completed_at=date.today(),
         notes="Industrial license verified with chamber of commerce.",
         document_url="https://docs.sorour.com/ind_lic.pdf",
+        version=reg_resp.steps[0].version,
     )
     updated_step = update_registration_step_service(
         db_session,
@@ -414,7 +415,7 @@ def test_api_create_and_get_goeic_registration(test_client):
 def test_api_update_registration_and_upload_decree_pdf(test_client):
     """Test PUT registration metadata and POST decree-pdf endpoint."""
     # First create
-    test_client.post("/api/v1/import-companies/1/goeic", json={
+    cr = test_client.post("/api/v1/import-companies/1/goeic", json={
         "registration_type": "WHITE_LIST_770",
         "status": "IN_PROGRESS",
         "generate_steps": True,
@@ -424,6 +425,7 @@ def test_api_update_registration_and_upload_decree_pdf(test_client):
     put_res = test_client.put("/api/v1/import-companies/1/goeic/WHITE_LIST_770", json={
         "notes": "Updated application notes",
         "list_number": "WL-770-001",
+        "version": cr.json()["version"],
     })
     assert put_res.status_code == status.HTTP_200_OK
     assert put_res.json()["notes"] == "Updated application notes"
@@ -434,6 +436,7 @@ def test_api_update_registration_and_upload_decree_pdf(test_client):
         "decree_pdf_url": "https://gov.eg/decrees/wl770_approved.pdf",
         "decree_number": "DEC-770-99",
         "list_number": "WL-770-001",
+        "version": put_res.json()["version"],
     })
     assert pdf_res.status_code == status.HTTP_200_OK
     pdf_data = pdf_res.json()
@@ -456,10 +459,11 @@ def test_api_update_step_endpoint(test_client):
         "generate_steps": True,
     })
     step_id = res_create.json()["steps"][0]["id"]
+    step_ver = res_create.json()["steps"][0]["version"]
 
     res_put = test_client.put(
         f"/api/v1/import-companies/1/goeic/DECREE_43/steps/{step_id}",
-        json={"is_completed": True, "notes": "Approved by supervisor"},
+        json={"is_completed": True, "notes": "Approved by supervisor", "version": step_ver},
     )
     assert res_put.status_code == status.HTTP_200_OK
     assert res_put.json()["is_completed"] is True

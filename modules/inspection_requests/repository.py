@@ -97,7 +97,7 @@ def update_inspection_request(
     update_data["updated_at"] = datetime.now(timezone.utc)
 
     for key, value in update_data.items():
-        if hasattr(req, key):
+        if key != "version" and hasattr(req, key):
             setattr(req, key, value)
 
     db.commit()

@@ -132,6 +132,7 @@ class TestCustomsAbandonmentRadar:
         if pending:
             request_extension_service(db_session, radar.radar_id, ExtensionRequestCreate(
                 reason="Pending inspection", extension_request_ref="REQ-1",
+                version=radar.version,
             ))
         assert get_customs_abandonment_summary_service(db_session).extension_pending_count == int(pending)
         for elapsed in (60, 61):
@@ -149,8 +150,10 @@ class TestCustomsAbandonmentRadar:
             # Summary counts lifecycle states only. The request and reference remain on the file.
             assert summary.extension_pending_count == 0
             assert summary.under_inventory_count == 1
+        db_session.refresh(radar)
         grant_extension_service(db_session, radar.radar_id, ExtensionGrantCreate(
             extension_granted_until=arrival + timedelta(days=90),
+            version=radar.version,
         ))
         assert radar.abandonment_status == "ACTIVE_CLEARING"
         assert radar.days_remaining == 31
@@ -164,7 +167,7 @@ class TestCustomsAbandonmentRadar:
         recalculate_open_files_service(db_session)
         rows, total = list_radars_service(db_session, search="DISCOVER")
         assert total == 1 and rows[0].abandonment_status == "NEEDS_REVIEW"
-        resolve_radar_service(db_session, rows[0].radar_id)
+        resolve_radar_service(db_session, rows[0].radar_id, expected_version=rows[0].version)
         recalculate_open_files_service(db_session)
         assert rows[0].abandonment_status == "RESOLVED_RELEASED"
         assert list_radars_service(db_session, search="DISCOVER")[1] == 1
@@ -231,7 +234,7 @@ class TestCustomsAbandonmentRadar:
             assert response.status_code == 409
         assert client.put(url, json={"official_letter_issued": True}).status_code == 409
         assert client.post(url + "/warehouse-transfer", json={"document_number": "  "}).status_code == 422
-        data = {"document_number": doc.doc_number}
+        data = {"document_number": doc.doc_number, "version": radar.version}
         recorded = client.post(url + "/warehouse-transfer", json=data)
         assert recorded.status_code == 200, recorded.text
         assert recorded.json()["abandonment_status"] == "MOVED_TO_ABANDONED_WAREHOUSE"
@@ -371,6 +374,7 @@ class TestCustomsAbandonmentRadar:
         req_payload = ExtensionRequestCreate(
             reason="Waiting for Radiation Safety and GOIEC chemical approval",
             requested_days=30,
+            version=radar.version,
         )
         updated_req = request_extension_service(db_session, radar.radar_id, req_payload)
         assert updated_req.extension_requested is True
@@ -382,6 +386,7 @@ class TestCustomsAbandonmentRadar:
             extension_granted_until=grant_date,
             official_approval_ref="DECREE-CUST-8802/2026",
             notes="Extension granted by Customs Central Director",
+            version=updated_req.version,
         )
         granted_radar = grant_extension_service(db_session, radar.radar_id, grant_payload)
         assert granted_radar.max_legal_days == 90
@@ -472,6 +477,7 @@ class TestCustomsAbandonmentRadar:
         ext_req = {
             "reason": "Clearance delayed awaiting GOIEC certification",
             "requested_days": 30,
+            "version": data["version"],
         }
         res_ext = client.post(f"/api/v1/customs-abandonment/radars/{radar_id}/request-extension", json=ext_req)
         assert res_ext.status_code == status.HTTP_200_OK
@@ -489,6 +495,7 @@ class TestCustomsAbandonmentRadar:
             "extension_granted_until": grant_date,
             "official_approval_ref": "MIN-DEC-1209",
             "notes": "Approved by Customs Undersecretary",
+            "version": res_ext.json()["version"],
         }
         res_grant = client.post(f"/api/v1/customs-abandonment/radars/{radar_id}/grant-extension", json=grant_req)
         assert res_grant.status_code == status.HTTP_200_OK
@@ -500,6 +507,7 @@ class TestCustomsAbandonmentRadar:
         assert res_recalc.json()["total_evaluated"] >= 1
 
         # 8. POST /radars/{radar_id}/resolve
-        res_res = client.post(f"/api/v1/customs-abandonment/radars/{radar_id}/resolve")
+        latest_version = client.get(f"/api/v1/customs-abandonment/radars/{radar_id}").json()["version"]
+        res_res = client.post(f"/api/v1/customs-abandonment/radars/{radar_id}/resolve?version={latest_version}")
         assert res_res.status_code == status.HTTP_200_OK
         assert res_res.json()["abandonment_status"] == "RESOLVED_RELEASED"

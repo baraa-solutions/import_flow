@@ -1143,6 +1143,8 @@ def simulate_import_file_customs_duty_service(
         breakdown_payload = breakdown.model_dump(mode="json")
 
         if consultation:
+            from modules.common.record_version import bump_version_only
+            bump_version_only(consultation, db=db)
             consultation.estimated_duties_egp = grand_duties_egp
             consultation.duty_breakdown_json = breakdown_payload
             db.commit()

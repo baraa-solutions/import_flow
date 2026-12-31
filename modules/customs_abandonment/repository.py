@@ -85,7 +85,7 @@ class CustomsAbandonmentRepository:
             model.radar_id == radar.radar_id,
             model.is_active.is_(True),
             model.abandonment_status == radar.abandonment_status,
-            model.updated_at == radar.updated_at,
+            model.version == radar.version,
         ).update({
             model.abandonment_status: TRANSFERRED,
             model.updated_by: user,
@@ -139,7 +139,7 @@ class CustomsAbandonmentRepository:
         if not radar:
             return None
         for key, value in updates.items():
-            if hasattr(radar, key) and value is not None:
+            if hasattr(radar, key) and value is not None and key != "version":
                 setattr(radar, key, value)
         radar.updated_at = datetime.now(timezone.utc)
         db.commit()

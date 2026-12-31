@@ -43,12 +43,14 @@ class ClearanceExpenseTypeUpdate(BaseModel):
     default_currency: Optional[str] = None
     display_order: Optional[int] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 @read_model
 class ClearanceExpenseTypeResponse(ClearanceExpenseTypeBase, LegacyRowTolerantModel):
     expense_id: int
     expense_code: str
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None
@@ -293,11 +295,13 @@ class CustomsConsultationUpdate(BaseModel):
     notes: Optional[str] = None
     checklist_items: Optional[List[CustomsChecklistItemCreate]] = None
     broker_quote_items: Optional[List[CustomsBrokerQuoteItemCreate]] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 @read_model
 class CustomsConsultationResponse(CustomsConsultationBase, LegacyRowTolerantModel):
     consultation_id: int
+    version: int = 1
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
     approved_at: Optional[datetime] = None

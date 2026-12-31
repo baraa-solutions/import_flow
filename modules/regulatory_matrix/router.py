@@ -127,9 +127,10 @@ def update_regulatory_requirement(
 )
 def delete_regulatory_requirement(
     req_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = RegulatoryMatrixService(db)
-    service.delete_requirement(req_id, current_user=current_user.username)
+    service.delete_requirement(req_id, current_user=current_user.username, expected_version=version)
     return None

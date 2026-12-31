@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from modules.audit_logs.service import AuditLogService
 from modules.common.clock import cairo_today
 from modules.common.errors import CodedHTTPException
+from modules.common.record_version import verify_and_bump_version_or_409
 from modules.import_documentation.expected_exemption_service import (
     find_matching_exemption_agreement,
     resolve_preferential_status,
@@ -477,6 +478,7 @@ def reschedule_agreed_inspection_date(
     reason: Optional[str],
     *,
     actor: str = "System",
+    expected_version: Optional[int] = None,
 ) -> InspectionRequest:
     """Set or reschedule agreed_inspection_date with mandatory reason, count bump, and AuditLog."""
     req = repository.get_inspection_request_by_id(db, request_id, active_only=True)
@@ -492,6 +494,7 @@ def reschedule_agreed_inspection_date(
             "يجب إدخال سبب إعادة الجدولة عند تحديد أو تعديل موعد الفحص المتفق عليه.",
         )
 
+    verify_and_bump_version_or_409(req, expected_version=expected_version, db=db)
     old_date = req.agreed_inspection_date
     old_count = int(req.reschedule_count or 0)
     new_count = old_count + 1
@@ -531,6 +534,7 @@ def record_actual_inspection_date(
     notes: Optional[str] = None,
     actor: str = "System",
     today: Optional[date] = None,
+    expected_version: Optional[int] = None,
 ) -> InspectionRequest:
     """Record actual_inspection_date (<= cairo_today()), close daily follow-up alerts, and write AuditLog."""
     validate_actual_inspection_date_not_future(actual_date, today=today)
@@ -540,6 +544,7 @@ def record_actual_inspection_date(
         from modules.common.validators import not_found
         raise not_found("طلب الفحص والمعاينة", request_id)
 
+    verify_and_bump_version_or_409(req, expected_version=expected_version, db=db)
     old_date = req.actual_inspection_date
     req.actual_inspection_date = actual_date
     if notes and notes.strip():

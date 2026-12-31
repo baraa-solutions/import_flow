@@ -287,6 +287,7 @@ class ImportRequirementUpdate(BaseModel):
     risk_level: Optional[str] = None
     assessed_by: Optional[str] = None
     assessment_notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class ImportRequirementPrefillResponse(BaseModel):
@@ -391,6 +392,7 @@ class ImportRequirementResponse(ImportRequirementBase):
     assessment_id: int
     assessment_code: str
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: str

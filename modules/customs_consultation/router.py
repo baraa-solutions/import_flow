@@ -140,10 +140,11 @@ def update_expense_type(
 )
 def delete_expense_type(
     expense_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(MASTER_EDIT)),
 ):
-    return ClearanceExpenseTypeService.delete_expense_type(db, expense_id, user=current_user.username)
+    return ClearanceExpenseTypeService.delete_expense_type(db, expense_id, user=current_user.username, expected_version=version)
 
 
 # ==============================================================================
@@ -333,10 +334,11 @@ def update_consultation(
 )
 def soft_delete_consultation(
     consultation_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(MANAGE)),
 ):
-    return CustomsConsultationService.soft_delete_consultation(db, consultation_id, modified_by=current_user.username)
+    return CustomsConsultationService.soft_delete_consultation(db, consultation_id, modified_by=current_user.username, expected_version=version)
 
 
 @router.post(
@@ -346,10 +348,11 @@ def soft_delete_consultation(
 )
 def restore_consultation(
     consultation_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(MANAGE)),
 ):
-    return CustomsConsultationService.restore_consultation(db, consultation_id, modified_by=current_user.username)
+    return CustomsConsultationService.restore_consultation(db, consultation_id, modified_by=current_user.username, expected_version=version)
 
 
 @router.post(
@@ -374,11 +377,12 @@ def clone_consultation(
 )
 def approve_consultation(
     consultation_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(MANAGE)),
 ):
     return CustomsConsultationService.approve_consultation(
-        db, consultation_id, approved_by=current_user.username
+        db, consultation_id, approved_by=current_user.username, expected_version=version
     )
 
 

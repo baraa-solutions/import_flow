@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from modules.audit_logs.service import AuditLogService
+from modules.common.record_version import verify_and_bump_version_or_409
 
 from .model import DocumentValidityRule, GaftaMemberCountry
 from .report_export_service import build_document_validity_workbook
@@ -151,6 +152,7 @@ class DocumentValidityService:
             raise dv_error(404, "DOC_VALIDITY_RULE_NOT_FOUND")
 
         update_data = payload.model_dump(exclude_unset=True)
+        expected_version = update_data.pop("version", None)
         owner_approved = bool(update_data.pop("owner_approved", False))
 
         new_code = update_data.get("rule_code")
@@ -169,6 +171,7 @@ class DocumentValidityService:
         )
 
         old_data = _rule_snapshot(rule)
+        verify_and_bump_version_or_409(rule, expected_version=expected_version, db=self.db)
         for field_name, field_value in update_data.items():
             setattr(rule, field_name, field_value)
         rule.updated_by = performed_by
@@ -192,6 +195,7 @@ class DocumentValidityService:
         performed_by: str,
         is_owner: bool = False,
         owner_approved: bool = False,
+        expected_version: Optional[int] = None,
     ) -> DocumentValidityRule:
         rule = self.repo.get_rule_by_id(rule_id)
         if rule is None:
@@ -206,6 +210,7 @@ class DocumentValidityService:
         )
 
         old_data = _rule_snapshot(rule)
+        verify_and_bump_version_or_409(rule, expected_version=expected_version, db=self.db)
         rule.is_active = False
         rule.updated_by = performed_by
         rule = self.repo.save_rule(rule)
@@ -241,6 +246,7 @@ class DocumentValidityService:
             raise dv_error(404, "GAFTA_COUNTRY_NOT_FOUND")
 
         update_data = payload.model_dump(exclude_unset=True)
+        expected_version = update_data.pop("version", None)
         owner_approved = bool(update_data.pop("owner_approved", False))
 
         target_status = update_data.get("rule_status", member.rule_status)
@@ -259,6 +265,7 @@ class DocumentValidityService:
             update_data["verified_at"] = datetime.now(timezone.utc)
 
         old_data = _gafta_snapshot(member)
+        verify_and_bump_version_or_409(member, expected_version=expected_version, db=self.db)
         for field_name, field_value in update_data.items():
             setattr(member, field_name, field_value)
         member.updated_by = performed_by

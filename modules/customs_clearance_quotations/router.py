@@ -92,11 +92,12 @@ def update_clearance_rfq(
 @router.delete("/rfqs/{rfq_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_clearance_rfq(
     rfq_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("quotations.manage")),
 ):
     """Soft delete Customs Clearance RFQ and associated quotation items."""
-    svc.delete_rfq_service(db, rfq_id, user=current_user.username)
+    svc.delete_rfq_service(db, rfq_id, user=current_user.username, expected_version=version)
     return None
 
 
@@ -127,11 +128,12 @@ def update_clearance_quotation(
 @router.delete("/quotations/{quotation_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_clearance_quotation(
     quotation_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("quotations.manage")),
 ):
     """Delete an individual clearance quotation item."""
-    svc.delete_quotation_service(db, quotation_id, user=current_user.username)
+    svc.delete_quotation_service(db, quotation_id, user=current_user.username, expected_version=version)
     return None
 
 
@@ -143,7 +145,9 @@ def award_clearance_quotation(
     current_user: User = Depends(require_permission("quotations.manage")),
 ):
     """Award a specific customs broker quotation for this shipment clearance."""
-    return svc.award_quotation_service(db, rfq_id, data.quotation_id, data.notes, user=current_user.username)
+    return svc.award_quotation_service(
+        db, rfq_id, data.quotation_id, data.notes, user=current_user.username, expected_version=data.version
+    )
 
 
 

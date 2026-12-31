@@ -142,11 +142,12 @@ def update_certificate_record_endpoint(
 )
 def delete_certificate_record_endpoint(
     record_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_delete),
 ):
     user_name = getattr(current_user, "username", str(current_user))
-    return delete_certificate_record_service(db, record_id, user_name=user_name)
+    return delete_certificate_record_service(db, record_id, user_name=user_name, expected_version=version)
 
 
 @center_router.post(

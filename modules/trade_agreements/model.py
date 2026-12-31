@@ -87,6 +87,7 @@ class PreferentialOriginVerification(Base):
 
     # Audit & Soft Delete
     is_deleted = Column(Boolean, nullable=False, default=False, server_default=text("0"), index=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(
         DateTime,
         nullable=False,

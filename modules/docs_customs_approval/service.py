@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from modules.common.errors import CodedHTTPException
+from modules.common.record_version import verify_and_bump_version_or_409
 
 from modules.docs_customs_approval.model import (
     CustomsDocumentApproval,
@@ -858,11 +859,22 @@ def update_rectification_ticket_service(
         return None
 
     validators.validate_ticket_open(ticket)
+    normalized_severity = (
+        validators.normalize_ticket_severity(payload.severity)
+        if payload.severity is not None
+        else None
+    )
+    normalized_status = (
+        validators.normalize_open_ticket_status(payload.status)
+        if payload.status is not None
+        else None
+    )
+    verify_and_bump_version_or_409(ticket, expected_version=payload.version, db=db)
 
     if payload.issue_category is not None:
         ticket.issue_category = payload.issue_category
-    if payload.severity is not None:
-        ticket.severity = validators.normalize_ticket_severity(payload.severity)
+    if normalized_severity is not None:
+        ticket.severity = normalized_severity
     if payload.description is not None:
         ticket.description = payload.description
     if payload.expected_value is not None:
@@ -873,8 +885,8 @@ def update_rectification_ticket_service(
         ticket.supplier_action_required = payload.supplier_action_required
     if payload.supplier_response is not None:
         ticket.supplier_response = payload.supplier_response
-    if payload.status is not None:
-        ticket.status = validators.normalize_open_ticket_status(payload.status)
+    if normalized_status is not None:
+        ticket.status = normalized_status
 
     repo.update_ticket(db, ticket)
     db.commit()
@@ -889,6 +901,7 @@ def resolve_rectification_ticket_service(
     if not ticket:
         return None
     validators.validate_ticket_open(ticket)
+    verify_and_bump_version_or_409(ticket, expected_version=payload.version, db=db)
 
     ticket.supplier_response = payload.supplier_response
     ticket.resolved_by = _actor(current_user_name, payload.resolved_by)

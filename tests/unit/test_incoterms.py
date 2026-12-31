@@ -91,7 +91,7 @@ class TestIncotermsBackend(unittest.TestCase):
         )
         fob = create_incoterm_service(self.db, fob_data)
         create_incoterm_service(self.db, cif_data)
-        delete_incoterm_service(self.db, fob.incoterm_id)
+        delete_incoterm_service(self.db, fob.incoterm_id, expected_row_version=fob.row_version)
 
         active = get_all_incoterms_service(self.db, include_inactive=False)
         self.assertEqual(len(active), 1)
@@ -110,7 +110,7 @@ class TestIncotermsBackend(unittest.TestCase):
         )
         fob = create_incoterm_service(self.db, fob_data)
         create_incoterm_service(self.db, cif_data)
-        delete_incoterm_service(self.db, fob.incoterm_id)
+        delete_incoterm_service(self.db, fob.incoterm_id, expected_row_version=fob.row_version)
 
         all_items = get_all_incoterms_service(self.db, include_inactive=True)
         self.assertEqual(len(all_items), 2)
@@ -124,10 +124,10 @@ class TestIncotermsBackend(unittest.TestCase):
         incoterm = create_incoterm_service(self.db, data)
         self.assertTrue(incoterm.is_active)
 
-        deleted = delete_incoterm_service(self.db, incoterm.incoterm_id)
+        deleted = delete_incoterm_service(self.db, incoterm.incoterm_id, expected_row_version=incoterm.row_version)
         self.assertFalse(deleted.is_active)
 
-        restored = restore_incoterm_service(self.db, incoterm.incoterm_id)
+        restored = restore_incoterm_service(self.db, incoterm.incoterm_id, expected_row_version=deleted.row_version)
         self.assertTrue(restored.is_active)
 
     def test_get_incoterm_by_id_not_found_raises_404(self):
@@ -174,7 +174,7 @@ class TestIncotermsBackend(unittest.TestCase):
         )
         item1 = create_cost_item_service(self.db, item1_data)
         create_cost_item_service(self.db, item2_data)
-        delete_cost_item_service(self.db, item1.cost_item_id)
+        delete_cost_item_service(self.db, item1.cost_item_id, expected_version=item1.version)
 
         active = get_all_cost_items_service(self.db, include_inactive=False)
         self.assertEqual(len(active), 1)

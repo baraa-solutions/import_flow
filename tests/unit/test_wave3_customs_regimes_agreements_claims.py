@@ -141,6 +141,7 @@ def test_customs_regime_settle_temporary_admission(db_session):
         actual_re_export_date=today,
         re_export_export_declaration_no="EXP-13KM-2026-881",
         notes="All manufactured batches fully re-exported via Alexandria Port.",
+        version=created.version,
     )
     settled = service.settle_regime(created.id, settle_payload, user_id=1)
 
@@ -175,7 +176,7 @@ def test_customs_regime_soft_delete(db_session):
         status=RegimeStatus.ACTIVE,
     )
     created = service.create_regime(payload)
-    assert service.delete_regime(created.id, user_id=1) is True
+    assert service.delete_regime(created.id, user_id=1, expected_version=created.version) is True
 
     with pytest.raises(HTTPException) as exc:
         service.get_regime(created.id)
@@ -240,6 +241,7 @@ def test_trade_agreement_verify_original_receipt(db_session):
         provisional_escrow_refunded=True,
         refund_date=today,
         verification_notes="Original stamped certificate inspected and escrow release voucher signed.",
+        version=created.version,
     )
     verified = service.verify_original(created.id, verify_payload, user_id=1)
 

@@ -235,7 +235,7 @@ def test_estimate_duties_persists_duty_breakdown_json_and_preserves_legacy_null(
     CustomsConsultationService.update_consultation(
         db_session,
         linked.consultation_id,
-        CustomsConsultationUpdate(title="Updated Title", duty_breakdown_json=None),
+        CustomsConsultationUpdate(title="Updated Title", duty_breakdown_json=None, version=refetched.version),
     )
     after_update = CustomsConsultationService.get_consultation(db_session, linked.consultation_id)
     assert after_update.duty_breakdown_json is not None

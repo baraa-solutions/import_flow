@@ -85,6 +85,7 @@ class InspectionRequestUpdate(BaseModel):
     notes: Optional[str] = None
     is_overridden: Optional[bool] = None
     override_reason: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class InspectionRequestStatusUpdate(BaseModel):
@@ -95,12 +96,14 @@ class InspectionRequestStatusUpdate(BaseModel):
     certificate_issue_date: Optional[date] = Field(None, description="تاريخ إصدار الشهادة")
     certificate_expiry_date: Optional[date] = Field(None, description="تاريخ انتهاء صلاحية الشهادة")
     notes: Optional[str] = Field(None, description="ملاحظات توثيقية لتغيير الحالة")
+    version: Optional[int] = Field(None, ge=1)
 
 
 class InspectionRequestSendPayload(BaseModel):
     sending_method: str = Field("Email", description="طريقة الإرسال: Email, Portal, Manual")
     sent_notes: Optional[str] = Field(None, description="ملاحظات الإرسال أو رقم التتبع")
     sent_date: Optional[datetime] = Field(None, description="تاريخ ووقت الإرسال")
+    version: Optional[int] = Field(None, ge=1)
 
 
 class InspectionRequestResponse(BaseModel):
@@ -155,6 +158,7 @@ class InspectionRequestResponse(BaseModel):
     is_overridden: bool
     override_reason: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: str
@@ -186,11 +190,13 @@ class InspectionRequestSummary(BaseModel):
 class InspectionReschedulePayload(BaseModel):
     agreed_inspection_date: date = Field(..., description="الموعد الجديد المتفق عليه للفحص")
     reschedule_reason: Optional[str] = Field(None, description="سبب إعادة الجدولة (إلزامي)")
+    version: Optional[int] = Field(None, ge=1)
 
 
 class InspectionActualDatePayload(BaseModel):
     actual_inspection_date: date = Field(..., description="تاريخ الفحص الفعلي (لا يمكن أن يكون في المستقبل)")
     notes: Optional[str] = Field(None, description="ملاحظات اختيارية")
+    version: Optional[int] = Field(None, ge=1)
 
 
 class InspectionAutoEvaluateResponse(BaseModel):

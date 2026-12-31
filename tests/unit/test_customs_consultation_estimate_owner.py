@@ -221,6 +221,7 @@ def test_put_ignores_client_estimated_duties(db_session):
     update_payload = CustomsConsultationUpdate(
         title="تحديث دراسة الاستشارة الجمركية",
         estimated_duties_egp=50000.0,
+        version=res.version,
     )
     updated = CustomsConsultationService.update_consultation(
         db_session, consultation_id, update_payload, modified_by="TestUser"
@@ -255,7 +256,7 @@ def test_central_estimate_duties_populates_consultation(db_session):
     rec = db_session.query(CustomsConsultationSession).filter_by(consultation_id=consultation_id).first()
     assert rec.estimated_duties_egp == 283800.0
 
-    update_payload = CustomsConsultationUpdate(estimated_duties_egp=50000.0)
+    update_payload = CustomsConsultationUpdate(estimated_duties_egp=50000.0, version=rec.version)
     updated = CustomsConsultationService.update_consultation(
         db_session, consultation_id, update_payload, modified_by="Hacker"
     )

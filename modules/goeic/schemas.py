@@ -46,11 +46,13 @@ class CompanyRegistrationStepUpdate(BaseModel):
     completed_by: Optional[str] = Field(None, max_length=100)
     notes: Optional[str] = None
     document_url: Optional[str] = Field(None, max_length=500)
+    version: Optional[int] = Field(None, ge=1)
 
 
 class CompanyRegistrationStepResponse(CompanyRegistrationStepBase):
     id: int
     registration_id: int
+    version: int = 1
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -121,6 +123,7 @@ class CompanyGoeicRegistrationUpdate(BaseModel):
     approved_hs_codes: Optional[Union[List[str], str]] = None
     approved_distribution_centers: Optional[Union[List[dict], str]] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
     @field_validator("status")
     @classmethod
@@ -138,6 +141,7 @@ class UploadDecreePdfRequest(BaseModel):
     decree_number: Optional[str] = Field(None, max_length=50)
     list_number: Optional[str] = Field(None, max_length=50)
     issue_date: Optional[date] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class CompanyGoeicRegistrationResponse(BaseModel):
@@ -154,6 +158,7 @@ class CompanyGoeicRegistrationResponse(BaseModel):
     approved_hs_codes: Optional[Union[List[str], str]] = None
     approved_distribution_centers: Optional[Union[List[dict], str]] = None
     notes: Optional[str] = None
+    version: int = 1
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     created_by: Optional[str] = None

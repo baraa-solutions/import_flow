@@ -571,13 +571,13 @@ def _rfq_with_quotes(db, *quotes):
 def test_quote_delete_is_soft_and_awarded_quote_cannot_be_deleted(db):
     rfq, (q1, q2) = _rfq_with_quotes(db, {"clearance_fee": 100.0}, {"clearance_fee": 50.0})
     # Soft delete while the RFQ is open (BE67-T19: once awarded, every quotation of the RFQ is locked).
-    delete_quotation_service(db, q2.quotation_id)
+    delete_quotation_service(db, q2.quotation_id, expected_version=q2.version)
     row = db.get(CustomsClearanceQuotationItem, q2.quotation_id)
     assert row is not None and row.is_active is False
     db.refresh(rfq)
     assert rfq.lowest_clearance_cost == 100.0
 
-    award_quotation_service(db, rfq.rfq_id, q1.quotation_id)
+    award_quotation_service(db, rfq.rfq_id, q1.quotation_id, expected_version=rfq.version)
     with pytest.raises(HTTPException) as exc:
         delete_quotation_service(db, q1.quotation_id)
     assert exc.value.status_code == 409
@@ -590,12 +590,14 @@ def test_award_on_deleted_rfq_is_404_cancelled_409_expired_400(db):
         award_quotation_service(db, rfq.rfq_id, q1.quotation_id)
     assert expired.value.detail["code"] == "CCQ_QUOTE_EXPIRED"
 
-    update_rfq_service(db, rfq.rfq_id, CustomsClearanceRFQUpdate(status="Cancelled"))
+    db.refresh(rfq)
+    update_rfq_service(db, rfq.rfq_id, CustomsClearanceRFQUpdate(status="Cancelled", version=rfq.version))
     with pytest.raises(HTTPException) as cancelled:
         award_quotation_service(db, rfq.rfq_id, q1.quotation_id)
     assert cancelled.value.status_code == 409
 
-    delete_rfq_service(db, rfq.rfq_id)
+    db.refresh(rfq)
+    delete_rfq_service(db, rfq.rfq_id, expected_version=rfq.version)
     with pytest.raises(HTTPException) as deleted:
         award_quotation_service(db, rfq.rfq_id, q1.quotation_id)
     assert deleted.value.status_code == 404

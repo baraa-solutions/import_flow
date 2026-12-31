@@ -160,7 +160,10 @@ def test_create_clearance_rfq_and_add_quotation(db_session):
     assert len(loaded_rfq.quotations) == 2
 
     # Award the best quote
-    awarded_rfq = award_quotation_service(db_session, loaded_rfq.rfq_id, q2.quotation_id, notes="تم اختيار العرض الأقل تكلفة")
+    awarded_rfq = award_quotation_service(
+        db_session, loaded_rfq.rfq_id, q2.quotation_id,
+        notes="تم اختيار العرض الأقل تكلفة", expected_version=loaded_rfq.version,
+    )
     assert awarded_rfq.status == "Awarded"
     assert awarded_rfq.awarded_provider_id == 2
     assert awarded_rfq.awarded_provider_name == "Broker 2"
@@ -218,7 +221,8 @@ def test_award_workflow_and_rfq_lock_guards(db_session):
         ),
     )
     # Award q2
-    awarded_rfq = award_quotation_service(db_session, rfq.rfq_id, q2.quotation_id)
+    db_session.refresh(rfq)
+    awarded_rfq = award_quotation_service(db_session, rfq.rfq_id, q2.quotation_id, expected_version=rfq.version)
     assert awarded_rfq.status == "Awarded"
     assert awarded_rfq.awarded_quotation_id == q2.quotation_id
 
@@ -286,7 +290,8 @@ def test_cancelled_rfq_quote_mutation_guards(db_session):
         ),
     )
     # Cancel RFQ
-    update_rfq_service(db_session, rfq.rfq_id, CustomsClearanceRFQUpdate(status="Cancelled"))
+    db_session.refresh(rfq)
+    update_rfq_service(db_session, rfq.rfq_id, CustomsClearanceRFQUpdate(status="Cancelled", version=rfq.version))
 
     # Add quote on Cancelled RFQ -> 409 CCQ_RFQ_CANCELLED
     with pytest.raises(HTTPException) as exc_info:
@@ -438,7 +443,7 @@ def test_rfq_response_filters_inactive_quotes(db_session):
     )
 
     # Soft delete q1
-    delete_quotation_service(db_session, q1.quotation_id)
+    delete_quotation_service(db_session, q1.quotation_id, expected_version=q1.version)
 
     # Refresh RFQ from DB
     loaded = get_rfq_by_id_service(db_session, rfq.rfq_id)
@@ -558,18 +563,20 @@ def test_be67_t20_audit_wiring(db_session):
     updated_q2 = update_quotation_service(
         db_session,
         q2.quotation_id,
-        CustomsClearanceQuotationUpdate(clearance_fee=1700.0),
+        CustomsClearanceQuotationUpdate(clearance_fee=1700.0, version=q2.version),
         user="supervisor",
     )
     assert updated_q2.updated_by == "supervisor"
 
     # 4. Award quotation
+    db_session.refresh(rfq)
     awarded_rfq = award_quotation_service(
         db_session,
         rfq.rfq_id,
         q2.quotation_id,
         notes="Best turnaround",
         user="director",
+        expected_version=rfq.version,
     )
     assert awarded_rfq.updated_by == "director"
 

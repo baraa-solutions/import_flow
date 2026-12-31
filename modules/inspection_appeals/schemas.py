@@ -45,6 +45,7 @@ class InspectionAppealUpdate(BaseModel):
     appeal_result: Optional[str] = None
     official_letter_ref: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class AppealTierProgression(BaseModel):
@@ -52,6 +53,7 @@ class AppealTierProgression(BaseModel):
     triplicate_lab_assigned: Optional[str] = Field(None, max_length=150, description="Required when target_tier is TRIPLICATE_SAMPLE")
     official_letter_ref: Optional[str] = Field(None, max_length=100, description="Official escalation letter reference")
     notes: Optional[str] = Field(None, description="Justification and notes for tier advancement")
+    version: Optional[int] = Field(None, ge=1)
 
 
 class AppealCommitteeDecisionSubmit(BaseModel):
@@ -59,12 +61,14 @@ class AppealCommitteeDecisionSubmit(BaseModel):
     appeal_result: str = Field(..., description="Verdict: OVERTURNED_CONFORMING, UPHELD_REJECTED, PENDING")
     official_letter_ref: Optional[str] = Field(None, max_length=100, description="Committee formal decision letter number")
     notes: Optional[str] = Field(None, description="Committee minutes or findings")
+    version: Optional[int] = Field(None, ge=1)
 
 
 class TriplicateLabAssignSubmit(BaseModel):
     triplicate_lab_assigned: str = Field(..., min_length=2, max_length=150, description="Reference neutral lab name")
     official_letter_ref: Optional[str] = Field(None, max_length=100, description="Referral letter number")
     notes: Optional[str] = Field(None, description="Testing scope or instructions")
+    version: Optional[int] = Field(None, ge=1)
 
 
 # -------------------------------------------------------------
@@ -94,6 +98,7 @@ class InspectionAppealResponse(LegacyRowTolerantModel):
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
     is_active: bool = True
+    version: int = 1
 
     model_config = ConfigDict(from_attributes=True)
 

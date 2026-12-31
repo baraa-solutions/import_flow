@@ -247,12 +247,15 @@ def test_certificate_record_crud_and_expiry_checker_alerts(db_session, api_clien
     # Renew rec1 via PUT -> becomes VALID
     upd = api_client.put(
         f"/api/v1/certifications/records/{rec1['id']}",
-        json={"expiry_date": (today + timedelta(days=180)).isoformat()},
+        json={"expiry_date": (today + timedelta(days=180)).isoformat(), "version": rec1["version"]},
     )
     assert upd.status_code == 200
     assert upd.json()["expiry_status"] == "VALID"
 
     # Soft delete rec1
-    dlt = api_client.delete(f"/api/v1/certifications/records/{rec1['id']}")
+    dlt = api_client.delete(
+        f"/api/v1/certifications/records/{rec1['id']}",
+        params={"version": upd.json()["version"]},
+    )
     assert dlt.status_code == 200
     assert db_session.query(CertificateRecord).filter_by(id=rec1["id"]).first().is_active is False

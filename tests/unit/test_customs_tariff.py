@@ -124,6 +124,7 @@ class TestCustomsTariffBackend(unittest.TestCase):
         update_data = CustomsTariffUpdate(
             customs_duty_rate=Decimal("10.00"),
             hs_description="Updated description",
+            version=tariff.version,
         )
         updated = update_tariff_service(self.db, tariff.tariff_id, update_data)
         self.assertEqual(updated.customs_duty_rate, Decimal("10.00"))
@@ -138,10 +139,10 @@ class TestCustomsTariffBackend(unittest.TestCase):
         )
         tariff = create_tariff_service(self.db, data)
 
-        deleted = delete_tariff_service(self.db, tariff.tariff_id)
+        deleted = delete_tariff_service(self.db, tariff.tariff_id, expected_version=tariff.version)
         self.assertFalse(deleted.is_active)
 
-        restored = restore_tariff_service(self.db, tariff.tariff_id)
+        restored = restore_tariff_service(self.db, tariff.tariff_id, expected_version=deleted.version)
         self.assertTrue(restored.is_active)
 
     def test_get_tariff_by_id_404(self):

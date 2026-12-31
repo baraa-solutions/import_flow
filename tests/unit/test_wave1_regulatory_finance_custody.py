@@ -195,7 +195,7 @@ def test_soft_delete_regulatory_requirement(db):
             stage_timing="CUSTOMS_EXAMINATION",
         )
     )
-    service.delete_requirement(req.id, current_user="admin")
+    service.delete_requirement(req.id, current_user="admin", expected_version=req.version)
 
     with pytest.raises(HTTPException) as exc_info:
         service.get_requirement(req.id)

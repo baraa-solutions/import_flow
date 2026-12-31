@@ -88,12 +88,14 @@ def test_overlapping_measure_is_refused_but_a_later_period_is_allowed(db):
 
 def test_update_soft_delete_and_restore(db):
     m = svc.create_trade_remedy_measure(db, _measure(), "lead")
-    m = svc.update_trade_remedy_measure(db, m.measure_id, TradeRemedyMeasureUpdate(rate_percent=Decimal("35")), "boss")
+    m = svc.update_trade_remedy_measure(
+        db, m.measure_id, TradeRemedyMeasureUpdate(rate_percent=Decimal("35"), version=m.version), "boss"
+    )
     assert (m.rate_percent, m.updated_by) == (Decimal("35"), "boss")
-    svc.soft_delete_trade_remedy_measure(db, m.measure_id, "boss")
+    m = svc.soft_delete_trade_remedy_measure(db, m.measure_id, "boss", expected_version=m.version)
     assert _resolve(db) == (Decimal("0.00"), [])
     assert svc.list_trade_remedy_measures(db) == []
-    svc.restore_trade_remedy_measure(db, m.measure_id, "boss")
+    svc.restore_trade_remedy_measure(db, m.measure_id, "boss", expected_version=m.version)
     assert _resolve(db)[0] == Decimal("35000.00")
 
 

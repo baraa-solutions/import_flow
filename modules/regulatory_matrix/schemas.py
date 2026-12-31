@@ -58,6 +58,7 @@ class HsCodeRegulatoryUpdate(BaseModel):
     regulatory_notes: Optional[str] = None
     is_mandatory: Optional[bool] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 @read_model
@@ -73,6 +74,7 @@ class HsCodeRegulatoryResponse(LegacyRowTolerantModel):
     regulatory_notes: Optional[str] = None
     is_mandatory: bool = True
     is_active: bool = True
+    version: int = 1
     created_by: Optional[str] = "system"
     updated_by: Optional[str] = "system"
     created_at: Optional[datetime] = None

@@ -272,6 +272,7 @@ class TestCustomsTariffAgreementsEngine:
                 tariff=parsed2.tariff_data,
                 agreements=parsed2.agreements,
                 update_date=next_day,
+                version=1,
             )
         )
 

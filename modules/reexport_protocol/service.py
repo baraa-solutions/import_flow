@@ -3,6 +3,7 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.record_version import verify_and_bump_version_or_409
 from .model import ReexportDossier
 from .repository import ReexportProtocolRepository
 from .schemas import (
@@ -116,6 +117,8 @@ class ReexportProtocolService:
         dossier = ReexportProtocolService.get_dossier(db, reexport_id)
 
         update_data = payload.model_dump(exclude_unset=True)
+        expected_version = update_data.pop("version", None)
+        verify_and_bump_version_or_409(dossier, expected_version=expected_version, db=db)
 
         if "rejection_date" in update_data or "legal_reexport_deadline" in update_data:
             rejection_date = update_data.get("rejection_date", dossier.rejection_date)
@@ -178,8 +181,14 @@ class ReexportProtocolService:
         return ReexportProtocolRepository.update(db, dossier)
 
     @staticmethod
-    def soft_delete_dossier(db: Session, reexport_id: int, user: str = "System") -> ReexportDossier:
+    def soft_delete_dossier(
+        db: Session,
+        reexport_id: int,
+        user: str = "System",
+        expected_version: Optional[int] = None,
+    ) -> ReexportDossier:
         dossier = ReexportProtocolService.get_dossier(db, reexport_id)
+        verify_and_bump_version_or_409(dossier, expected_version=expected_version, db=db)
         return ReexportProtocolRepository.soft_delete(db, reexport_id, user)
 
     @staticmethod
@@ -187,6 +196,7 @@ class ReexportProtocolService:
         db: Session, reexport_id: int, req: OutboundBookingRequest, user: str = "System"
     ) -> ReexportDossier:
         dossier = ReexportProtocolService.get_dossier(db, reexport_id)
+        verify_and_bump_version_or_409(dossier, expected_version=req.version, db=db)
         dossier.return_carrier_id = req.return_carrier_id
         dossier.return_booking_number = req.return_booking_number
         dossier.return_port_of_discharge = req.return_port_of_discharge
@@ -205,6 +215,7 @@ class ReexportProtocolService:
         db: Session, reexport_id: int, req: SupervisionCommitteeRequest, user: str = "System"
     ) -> ReexportDossier:
         dossier = ReexportProtocolService.get_dossier(db, reexport_id)
+        verify_and_bump_version_or_409(dossier, expected_version=req.version, db=db)
         dossier.supervision_committee_formed = req.supervision_committee_formed
         dossier.customs_officer_in_charge = req.customs_officer_in_charge
         dossier.customs_outbound_declaration_no = req.customs_outbound_declaration_no
@@ -222,6 +233,7 @@ class ReexportProtocolService:
     ) -> ReexportDossier:
         validate_amounts(0.0, req.credit_note_amount_usd)
         dossier = ReexportProtocolService.get_dossier(db, reexport_id)
+        verify_and_bump_version_or_409(dossier, expected_version=req.version, db=db)
         dossier.supplier_credit_note_status = req.supplier_credit_note_status.value
         dossier.credit_note_amount_usd = req.credit_note_amount_usd
         dossier.updated_by = user
@@ -234,6 +246,7 @@ class ReexportProtocolService:
     ) -> ReexportDossier:
         validate_amounts(req.duty_amount_refundable_egp, 0.0)
         dossier = ReexportProtocolService.get_dossier(db, reexport_id)
+        verify_and_bump_version_or_409(dossier, expected_version=req.version, db=db)
         dossier.duty_drawback_status = req.duty_drawback_status.value
         dossier.duty_amount_refundable_egp = req.duty_amount_refundable_egp
         dossier.updated_by = user
@@ -242,7 +255,11 @@ class ReexportProtocolService:
 
     @staticmethod
     def transition_status(
-        db: Session, reexport_id: int, target_status: str, user: str = "System"
+        db: Session,
+        reexport_id: int,
+        target_status: str,
+        user: str = "System",
+        expected_version: Optional[int] = None,
     ) -> ReexportDossier:
         dossier = ReexportProtocolService.get_dossier(db, reexport_id)
         state_dict = {
@@ -252,6 +269,7 @@ class ReexportProtocolService:
             "outbound_bl_number": dossier.outbound_bl_number,
         }
         validate_status_transition(dossier.status, target_status, state_dict)
+        verify_and_bump_version_or_409(dossier, expected_version=expected_version, db=db)
         dossier.status = target_status
         dossier.updated_by = user
         dossier.updated_at = datetime.now(timezone.utc)
