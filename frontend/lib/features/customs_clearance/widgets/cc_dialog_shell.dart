@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
 import '../../../core/widgets/ltr_text.dart';
+import '../../../core/widgets/record_edit_lock_banner.dart';
 import 'customs_ui.dart';
 
 /// Small translucent chip shown in the dark header of a stage dialog
@@ -22,7 +25,7 @@ class CcHeaderChip {
 /// charcoal header (icon, title, chips, close), scrollable body, and the
 /// standard footer with a neutral cancel and one primary action that shows an
 /// in-button spinner while submitting.
-class CcStageDialogShell extends StatelessWidget {
+class CcStageDialogShell extends ConsumerStatefulWidget {
   const CcStageDialogShell({
     super.key,
     required this.title,
@@ -44,6 +47,7 @@ class CcStageDialogShell extends StatelessWidget {
     this.onCancel,
     this.closeKey,
     this.showCancel = true,
+    this.lockKey,
   });
 
   final String title;
@@ -72,31 +76,77 @@ class CcStageDialogShell extends StatelessWidget {
   /// Hide the neutral cancel button (read-only / close-only dialogs).
   final bool showCancel;
 
+  /// Optional pessimistic edit-lock key. When provided, acquires on mount,
+  /// renders [RecordEditLockBanner], tracks pointer activity, and disables
+  /// the confirm button while read-only.
+  final RecordLockKey? lockKey;
+
+  @override
+  ConsumerState<CcStageDialogShell> createState() => _CcStageDialogShellState();
+}
+
+class _CcStageDialogShellState extends ConsumerState<CcStageDialogShell> {
+  void _acquireIfNeeded(RecordLockKey? key) {
+    if (key == null) return;
+    Future.microtask(() {
+      if (!mounted || widget.lockKey != key) return;
+      ref.read(recordLockControllerProvider(key).notifier).acquire();
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _acquireIfNeeded(widget.lockKey);
+  }
+
+  @override
+  void didUpdateWidget(covariant CcStageDialogShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.lockKey != widget.lockKey) {
+      _acquireIfNeeded(widget.lockKey);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final screen = MediaQuery.of(context).size;
-    final dialogWidth = screen.width > maxWidth + 40 ? maxWidth : screen.width * 0.95;
+    final dialogWidth =
+        screen.width > widget.maxWidth + 40 ? widget.maxWidth : screen.width * 0.95;
+    final lk = widget.lockKey;
+    final lockState = lk != null
+        ? ref.watch(recordLockControllerProvider(lk))
+        : const RecordLockState();
 
     return Dialog(
       backgroundColor: AppTheme.surfaceOf(context),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusXl)),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: Container(
-        width: dialogWidth,
-        constraints: BoxConstraints(maxHeight: screen.height * 0.90),
-        child: SelectionArea(
-          child: Column(
-            children: [
-              _header(context, l),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsetsDirectional.all(24),
-                  child: body,
+      child: RecordLockActivityScope(
+        lockKey: lk,
+        child: Container(
+          width: dialogWidth,
+          constraints: BoxConstraints(maxHeight: screen.height * 0.90),
+          child: SelectionArea(
+            child: Column(
+              children: [
+                _header(context, l),
+                if (lk != null)
+                  RecordEditLockBanner(
+                    lockKey: lk,
+                    onRetryAcquire: () =>
+                        ref.read(recordLockControllerProvider(lk).notifier).acquire(),
+                  ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsetsDirectional.all(24),
+                    child: widget.body,
+                  ),
                 ),
-              ),
-              _footer(context, l),
-            ],
+                _footer(context, l, isReadOnly: lockState.isReadOnly),
+              ],
+            ),
           ),
         ),
       ),
@@ -119,10 +169,10 @@ class CcStageDialogShell extends StatelessWidget {
           Container(
             padding: const EdgeInsetsDirectional.all(8),
             decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.22),
+              color: widget.accent.withValues(alpha: 0.22),
               borderRadius: BorderRadius.circular(AppTheme.radiusMd),
             ),
-            child: Icon(icon, color: accent, size: 24),
+            child: Icon(widget.icon, color: widget.accent, size: 24),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -130,7 +180,7 @@ class CcStageDialogShell extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
+                  widget.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -139,21 +189,23 @@ class CcStageDialogShell extends StatelessWidget {
                     color: AppTheme.white,
                   ),
                 ),
-                if (chips.isNotEmpty) ...[
+                if (widget.chips.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
                     runSpacing: 4,
-                    children: [for (final c in chips) _chip(c, onDark)],
+                    children: [for (final c in widget.chips) _chip(c, onDark)],
                   ),
                 ],
               ],
             ),
           ),
-          ...headerActions,
+          ...widget.headerActions,
           IconButton(
-            key: closeKey,
-            onPressed: isSubmitting ? null : (onCancel ?? () => Navigator.of(context).pop()),
+            key: widget.closeKey,
+            onPressed: widget.isSubmitting
+                ? null
+                : (widget.onCancel ?? () => Navigator.of(context).pop()),
             icon: Icon(Icons.close, color: onDark),
             tooltip: l.close,
           ),
@@ -185,7 +237,7 @@ class CcStageDialogShell extends StatelessWidget {
     );
   }
 
-  Widget _footer(BuildContext context, AppLocalizations l) {
+  Widget _footer(BuildContext context, AppLocalizations l, {required bool isReadOnly}) {
     return Container(
       padding: const EdgeInsetsDirectional.symmetric(horizontal: 24, vertical: 14),
       decoration: BoxDecoration(
@@ -198,33 +250,37 @@ class CcStageDialogShell extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, c) {
-          final narrow = c.maxWidth < 760 && footerLeading != null;
+          final narrow = c.maxWidth < 760 && widget.footerLeading != null;
           final buttons = Row(
             children: [
-              if (showCancel)
-              AppButton(
-                key: cancelKey,
-                label: l.cancel,
-                icon: Icons.cancel_outlined,
-                variant: AppButtonVariant.secondary,
-                onPressed: isSubmitting ? null : (onCancel ?? () => Navigator.of(context).pop()),
-              ),
-              if (footerLeading != null && !narrow)
+              if (widget.showCancel)
+                AppButton(
+                  key: widget.cancelKey,
+                  label: l.cancel,
+                  icon: Icons.cancel_outlined,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: widget.isSubmitting
+                      ? null
+                      : (widget.onCancel ?? () => Navigator.of(context).pop()),
+                ),
+              if (widget.footerLeading != null && !narrow)
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsetsDirectional.symmetric(horizontal: 12),
-                    child: footerLeading!,
+                    child: widget.footerLeading!,
                   ),
                 )
               else
                 const Spacer(),
               AppButton(
-                key: confirmKey,
-                label: isSubmitting ? (loadingLabel ?? confirmLabel) : confirmLabel,
-                icon: confirmIcon,
-                variant: confirmVariant,
-                isLoading: isSubmitting,
-                onPressed: isSubmitting ? null : onConfirm,
+                key: widget.confirmKey,
+                label: widget.isSubmitting
+                    ? (widget.loadingLabel ?? widget.confirmLabel)
+                    : widget.confirmLabel,
+                icon: widget.confirmIcon,
+                variant: widget.confirmVariant,
+                isLoading: widget.isSubmitting,
+                onPressed: (widget.isSubmitting || isReadOnly) ? null : widget.onConfirm,
               ),
             ],
           );
@@ -232,7 +288,7 @@ class CcStageDialogShell extends StatelessWidget {
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [footerLeading!, const SizedBox(height: 8), buttons],
+            children: [widget.footerLeading!, const SizedBox(height: 8), buttons],
           );
         },
       ),

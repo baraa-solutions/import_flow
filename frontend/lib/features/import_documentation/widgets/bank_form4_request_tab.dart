@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/localization/api_error_text.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/services/record_lock_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/concurrency_conflict_dialog.dart';
+import '../../../../core/widgets/record_edit_lock_banner.dart';
 import '../../currencies/providers/currencies_provider.dart';
 import '../../external_service_providers/providers/partners_provider.dart';
 import '../../import_files/models/import_file_model.dart';
@@ -49,6 +52,8 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
   final _bankFormKey = GlobalKey<FormState>();
   int? _editingBankDocId;
   String? _editingBankDocCode;
+  int? _editingBankDocVersion;
+  RecordLockKey? _lockKey;
   int? _form4ImportFileId;
   String _bankDocType = 'Form 4';
   String _form4Currency = 'USD';
@@ -100,11 +105,26 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
     }
   }
 
+  void _acquireLockForDoc(int docId) {
+    if (docId <= 0) return;
+    final newKey = RecordLockKey(
+      entityType: 'banking_document_sessions',
+      entityId: docId,
+    );
+    if (_lockKey == newKey) return;
+    _lockKey = newKey;
+    Future.microtask(() {
+      if (!mounted || _lockKey != newKey) return;
+      ref.read(recordLockControllerProvider(newKey).notifier).acquire();
+    });
+  }
+
   void _loadDoc(BankingDocumentModel doc) {
     setState(() {
       _incompleteError = null;
       _editingBankDocId = doc.bankDocId;
       _editingBankDocCode = doc.bankDocCode;
+      _editingBankDocVersion = doc.version;
       _form4ImportFileId = doc.importFileId;
       _bankDocType = doc.docType;
       _docReferenceNumberCtrl.text = (doc.docReferenceNumber == 'PENDING') ? '' : doc.docReferenceNumber;
@@ -115,6 +135,7 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
       _form4RequestDateCtrl.text = doc.requestDate ?? doc.issueDate;
       _form4NotesCtrl.text = doc.notes ?? '';
     });
+    _acquireLockForDoc(doc.bankDocId);
   }
 
   void _resetForm() {
@@ -122,6 +143,8 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
       _incompleteError = null;
       _editingBankDocId = null;
       _editingBankDocCode = null;
+      _editingBankDocVersion = null;
+      _lockKey = null;
       _form4ImportFileId = null;
       _bankDocType = 'Form 4';
       _docReferenceNumberCtrl.clear();
@@ -180,21 +203,21 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
       _isSavingForm4 = true;
       _incompleteError = null;
     });
+    final payload = {
+      'import_file_id': _form4ImportFileId,
+      if (_editingBankDocId != null) 'version': _editingBankDocVersion ?? 1,
+      'doc_type': _bankDocType,
+      'bank_id': _selectedBankId,
+      'bank_name': _bankName,
+      'amount': double.tryParse(_bankAmountController.text) ?? 0.0,
+      'currency_code': _form4Currency,
+      'request_date': _form4RequestDateCtrl.text.trim(),
+      'doc_reference_number': _docReferenceNumberCtrl.text.trim().isNotEmpty
+          ? _docReferenceNumberCtrl.text.trim()
+          : 'PENDING',
+      'notes': _form4NotesCtrl.text.trim(),
+    };
     try {
-      final payload = {
-        'import_file_id': _form4ImportFileId,
-        'doc_type': _bankDocType,
-        'bank_id': _selectedBankId,
-        'bank_name': _bankName,
-        'amount': double.tryParse(_bankAmountController.text) ?? 0.0,
-        'currency_code': _form4Currency,
-        'request_date': _form4RequestDateCtrl.text.trim(),
-        'doc_reference_number': _docReferenceNumberCtrl.text.trim().isNotEmpty
-            ? _docReferenceNumberCtrl.text.trim()
-            : 'PENDING',
-        'notes': _form4NotesCtrl.text.trim(),
-      };
-
       if (_editingBankDocId != null) {
         await ref.read(bankingDocumentsProvider.notifier).updateBankingDocument(_editingBankDocId!, payload);
       } else {
@@ -209,6 +232,24 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
         widget.onSwitchToRegistry();
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSavingForm4 = false);
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'banking_document_sessions',
+          fallbackRecordId: _editingBankDocId ?? '',
+          fallbackSubmittedVersion: _editingBankDocVersion ?? 1,
+          currentDraftData: payload,
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(bankingDocumentsProvider.notifier).fetchBankingDocuments();
+          final docs = ref.read(bankingDocumentsProvider).valueOrNull ?? [];
+          final latest = docs.where((d) => d.bankDocId == _editingBankDocId).firstOrNull;
+          if (latest != null && mounted) _loadDoc(latest);
+        }
+        return;
+      }
       if (mounted) {
         final incomplete = BankPackageIncompleteDetail.tryParse(e);
         if (incomplete != null) {
@@ -248,17 +289,31 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
     final historyDocs = _form4ImportFileId != null
         ? bankingDocs.where((d) => d.importFileId == _form4ImportFileId).toList()
         : <BankingDocumentModel>[];
+    final lk = _lockKey;
+    final lockState = lk != null
+        ? ref.watch(recordLockControllerProvider(lk))
+        : const RecordLockState();
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 768;
 
-        return SelectionArea(
-          child: Form(
+        return RecordLockActivityScope(
+          lockKey: lk,
+          child: SelectionArea(
+            child: Form(
             key: _bankFormKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (lk != null)
+                  RecordEditLockBanner(
+                    lockKey: lk,
+                    onRetryAcquire: () =>
+                        ref.read(recordLockControllerProvider(lk).notifier).acquire(),
+                  ),
+                if (lk != null && (lockState.isReadOnly || lockState.isIdleWarning))
+                  const SizedBox(height: 12),
                 BankForm4Header(
                   isMobile: isMobile,
                   isDark: isDark,
@@ -324,7 +379,7 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
                   hasActiveDoc: activeDoc != null,
                   canSubmit: activeDoc?.canSubmitForm4 ?? false,
                   blockersCount: activeDoc?.blockers.length ?? 0,
-                  onSave: _saveBankingDoc,
+                  onSave: lockState.isReadOnly ? null : _saveBankingDoc,
                   onSwitchToRegistry: widget.onSwitchToRegistry,
                 ),
                 BankForm4HistoryTable(
@@ -336,6 +391,7 @@ class _BankForm4RequestTabState extends ConsumerState<BankForm4RequestTab> {
                 ),
               ],
             ),
+          ),
           ),
         );
       },

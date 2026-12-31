@@ -220,10 +220,13 @@ class CustomsClearanceNotifier extends StateNotifier<AsyncValue<List<CustomsClea
     }
   }
 
-  Future<void> deleteClearanceInvoice(int invoiceId, int importFileId) async {
+  Future<void> deleteClearanceInvoice(int invoiceId, int importFileId, {int? version}) async {
     try {
       await _dio.delete(
         '${ApiConstants.baseUrl}/customs-clearance/invoices/$invoiceId',
+        queryParameters: {
+          if (version != null) 'version': version,
+        },
       );
       _invalidateRelated();
       await refresh();
@@ -292,9 +295,14 @@ class CustomsClearanceNotifier extends StateNotifier<AsyncValue<List<CustomsClea
     }
   }
 
-  Future<void> softDeleteRecord(int recordId) async {
+  Future<void> softDeleteRecord(int recordId, {int? version}) async {
     try {
-      await _dio.delete('${ApiConstants.baseUrl}/customs-clearance/$recordId');
+      await _dio.delete(
+        '${ApiConstants.baseUrl}/customs-clearance/$recordId',
+        queryParameters: {
+          if (version != null) 'version': version,
+        },
+      );
       _invalidateRelated();
       await refresh();
     } catch (e) {
@@ -302,9 +310,14 @@ class CustomsClearanceNotifier extends StateNotifier<AsyncValue<List<CustomsClea
     }
   }
 
-  Future<void> restoreRecord(int recordId) async {
+  Future<void> restoreRecord(int recordId, {int? version}) async {
     try {
-      await _dio.patch('${ApiConstants.baseUrl}/customs-clearance/$recordId/restore');
+      await _dio.patch(
+        '${ApiConstants.baseUrl}/customs-clearance/$recordId/restore',
+        queryParameters: {
+          if (version != null) 'version': version,
+        },
+      );
       _invalidateRelated();
       await refresh();
     } catch (e) {
@@ -350,6 +363,7 @@ class CustomsClearanceNotifier extends StateNotifier<AsyncValue<List<CustomsClea
     required int customsClearanceId,
     required String tariffCodingDate,
     String? notes,
+    int? version,
   }) async {
     final response = await _dio.post(
       '${ApiConstants.baseUrl}/customs-clearance/tariff-coding',
@@ -357,6 +371,7 @@ class CustomsClearanceNotifier extends StateNotifier<AsyncValue<List<CustomsClea
         'customs_clearance_id': customsClearanceId,
         'tariff_coding_date': tariffCodingDate,
         'notes': notes,
+        if (version != null) 'version': version,
       },
     );
     final updated = CustomsClearanceModel.fromJson(response.data);
@@ -371,6 +386,7 @@ class CustomsClearanceNotifier extends StateNotifier<AsyncValue<List<CustomsClea
     required String bankLinkAcceptedDate,
     String? bankName,
     String? notes,
+    int? version,
   }) async {
     final response = await _dio.post(
       '${ApiConstants.baseUrl}/customs-clearance/bank-link-accepted',
@@ -379,6 +395,7 @@ class CustomsClearanceNotifier extends StateNotifier<AsyncValue<List<CustomsClea
         'bank_link_accepted_date': bankLinkAcceptedDate,
         'bank_name': bankName,
         'notes': notes,
+        if (version != null) 'version': version,
       },
     );
     final updated = CustomsClearanceModel.fromJson(response.data);
@@ -394,6 +411,7 @@ class CustomsClearanceNotifier extends StateNotifier<AsyncValue<List<CustomsClea
     String? nafezaClaimNumber,
     double? estimatedDutyAmount,
     String? notes,
+    int? version,
   }) async {
     final response = await _dio.post(
       '${ApiConstants.baseUrl}/customs-clearance/request-duty-payment',
@@ -403,6 +421,7 @@ class CustomsClearanceNotifier extends StateNotifier<AsyncValue<List<CustomsClea
         'nafeza_claim_number': nafezaClaimNumber,
         'estimated_duty_amount': estimatedDutyAmount,
         'notes': notes,
+        if (version != null) 'version': version,
       },
     );
     final updated = CustomsClearanceModel.fromJson(response.data);

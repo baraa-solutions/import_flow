@@ -318,7 +318,11 @@ class _ClearanceExpensesDialogState
     try {
       await ref
           .read(customsClearanceProvider.notifier)
-          .deleteClearanceInvoice(invoice.invoiceId, widget.file.importFileId);
+          .deleteClearanceInvoice(
+            invoice.invoiceId,
+            widget.file.importFileId,
+            version: invoice.version,
+          );
 
       if (mounted) {
         messenger.showSnackBar(

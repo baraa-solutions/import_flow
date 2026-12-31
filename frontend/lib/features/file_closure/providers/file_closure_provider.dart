@@ -77,14 +77,24 @@ class FileClosureNotifier extends StateNotifier<AsyncValue<List<ImportFileClosur
     return created;
   }
 
-  Future<void> softDeleteClosure(int closureId) async {
-    await _dio.delete('${ApiConstants.baseUrl}/file-closure/$closureId');
+  Future<void> softDeleteClosure(int closureId, {int? version}) async {
+    await _dio.delete(
+      '${ApiConstants.baseUrl}/file-closure/$closureId',
+      queryParameters: {
+        if (version != null) 'version': version,
+      },
+    );
     _invalidateRelated();
     await fetchClosures();
   }
 
-  Future<void> restoreClosure(int closureId) async {
-    await _dio.patch('${ApiConstants.baseUrl}/file-closure/$closureId/restore');
+  Future<void> restoreClosure(int closureId, {int? version}) async {
+    await _dio.patch(
+      '${ApiConstants.baseUrl}/file-closure/$closureId/restore',
+      queryParameters: {
+        if (version != null) 'version': version,
+      },
+    );
     _invalidateRelated();
     await fetchClosures();
   }

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/localization/app_localizations.dart';
 import 'package:frontend/core/localization/app_localizations_en.dart';
 import 'package:frontend/core/network/api_client.dart';
+import 'package:frontend/core/services/record_lock_service.dart';
 import 'package:frontend/features/customs_clearance/models/customs_clearance_model.dart';
 import 'package:frontend/features/customs_clearance/providers/customs_clearance_provider.dart';
 import 'package:frontend/features/customs_clearance/widgets/under_bond_release_dialog.dart';
@@ -51,9 +52,23 @@ class _RecordingAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+class _UnconfiguredLockService extends RecordLockService {
+  _UnconfiguredLockService() : super(Dio());
+
+  @override
+  Future<RecordLockInfo> acquire({
+    required String entityType,
+    required Object entityId,
+  }) async =>
+      throw StateError('Lock endpoint not mocked in unit test');
+}
+
 ProviderContainer _container(_RecordingAdapter adapter) {
   final dio = Dio()..httpClientAdapter = adapter;
-  return ProviderContainer(overrides: [dioProvider.overrideWithValue(dio)]);
+  return ProviderContainer(overrides: [
+    dioProvider.overrideWithValue(dio),
+    recordLockServiceProvider.overrideWithValue(_UnconfiguredLockService()),
+  ]);
 }
 
 void main() {

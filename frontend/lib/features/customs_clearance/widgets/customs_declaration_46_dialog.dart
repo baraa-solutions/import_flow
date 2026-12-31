@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/localization/domain_enum_labels.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../../core/widgets/concurrency_conflict_dialog.dart';
 import '../../../core/widgets/ltr_text.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../core/widgets/unsaved_changes_guard.dart';
@@ -162,8 +164,14 @@ class _CustomsDeclaration46DialogState
     try {
       final itemsCount = int.tryParse(_tariffCountController.text.trim()) ?? 1;
 
+      final existingRec = ref
+          .read(customsClearanceProvider)
+          .valueOrNull
+          ?.where((r) => r.importFileId == widget.file.importFileId && r.isActive)
+          .firstOrNull;
       final payload = {
         'import_file_id': widget.file.importFileId,
+        if (existingRec != null) 'version': existingRec.version,
         'declaration_46_no': _declaration46Controller.text.trim(),
         'declaration_46_date': _declarationDate.toIso8601String(),
         'customs_office_name': _selectedOffice,
@@ -191,6 +199,31 @@ class _CustomsDeclaration46DialogState
         navigator.pop(true);
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSubmitting = false);
+        final existingRec = ref
+            .read(customsClearanceProvider)
+            .valueOrNull
+            ?.where((r) => r.importFileId == widget.file.importFileId && r.isActive)
+            .firstOrNull;
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: existingRec?.customsClearanceId ?? widget.file.importFileId,
+          fallbackSubmittedVersion: existingRec?.version ?? 1,
+          currentDraftData: {
+            'declaration_46_no': _declaration46Controller.text.trim(),
+            'mts_certificate_number': _mtsCertController.text.trim(),
+            'inspection_notes': _inspectionNotesController.text.trim(),
+          },
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(customsClearanceProvider.notifier).refresh();
+          if (mounted) navigator.pop(false);
+        }
+        return;
+      }
       if (mounted) {
         messenger.showSnackBar(
           AppTheme.snackBar(
@@ -231,6 +264,19 @@ class _CustomsDeclaration46DialogState
       isDirty: _isDirty,
       child: CcStageDialogShell(
         title: l.ccDecTitle,
+        lockKey: (() {
+          final existingRec = ref
+              .watch(customsClearanceProvider)
+              .valueOrNull
+              ?.where((r) => r.importFileId == widget.file.importFileId && r.isActive)
+              .firstOrNull;
+          return (existingRec != null && existingRec.customsClearanceId > 0)
+              ? RecordLockKey(
+                  entityType: 'customs_clearance_records',
+                  entityId: existingRec.customsClearanceId,
+                )
+              : null;
+        })(),
         icon: Icons.description_rounded,
         accent: AppTheme.orange,
         maxWidth: 860,

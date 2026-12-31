@@ -149,6 +149,7 @@ class AcidRegistrationModel {
   final int daysToExpiry;
   final bool isVerified;
   final bool isActive;
+  final int version;
   final String createdAt;
   final String updatedAt;
 
@@ -203,6 +204,7 @@ class AcidRegistrationModel {
     this.daysToExpiry = 90,
     this.isVerified = true,
     this.isActive = true,
+    this.version = 1,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -259,6 +261,7 @@ class AcidRegistrationModel {
       daysToExpiry: json['days_to_expiry'] ?? 90,
       isVerified: json['is_verified'] ?? false,
       isActive: json['is_active'] ?? true,
+      version: (json['version'] as num?)?.toInt() ?? 1,
       createdAt: json['created_at'] ?? '',
       updatedAt: json['updated_at'] ?? '',
     );
@@ -313,6 +316,7 @@ class AcidRegistrationModel {
       'has_discrepancies': hasDiscrepancies,
       if (verificationNotes != null) 'verification_notes': verificationNotes,
       'status': status,
+      'version': version,
     };
   }
 }
@@ -336,6 +340,7 @@ class BankingDocumentModel {
   final String status;
   final String? notes;
   final bool isActive;
+  final int version;
   final String createdAt;
   final String updatedAt;
   final String? importFileCode;
@@ -390,6 +395,7 @@ class BankingDocumentModel {
     required this.status,
     this.notes,
     this.isActive = true,
+    this.version = 1,
     required this.createdAt,
     required this.updatedAt,
     this.importFileCode,
@@ -441,6 +447,7 @@ class BankingDocumentModel {
       status: json['status'] ?? 'Requested',
       notes: json['notes'],
       isActive: json['is_active'] ?? true,
+      version: (json['version'] as num?)?.toInt() ?? 1,
       createdAt: json['created_at']?.toString() ?? '',
       updatedAt: json['updated_at']?.toString() ?? '',
       importFileCode: json['import_file_code'],
@@ -501,6 +508,7 @@ class BankingDocumentModel {
       'status': status,
       'notes': notes,
       'is_active': isActive,
+      'version': version,
       'tax_coding_sheet_status': taxCodingSheetStatus,
       'tax_coding_sheet_file_url': taxCodingSheetFileUrl,
       'tax_coding_pulled_date': taxCodingPulledDate,
@@ -687,6 +695,7 @@ class CustomsDeclarationModel {
   final double totalVatEgp;
   final String declarationStatus;
   final bool isActive;
+  final int version;
   final String createdAt;
   final String updatedAt;
   final String? importFileCode;
@@ -704,6 +713,7 @@ class CustomsDeclarationModel {
     this.totalVatEgp = 0.0,
     required this.declarationStatus,
     this.isActive = true,
+    this.version = 1,
     required this.createdAt,
     required this.updatedAt,
     this.importFileCode,
@@ -723,6 +733,7 @@ class CustomsDeclarationModel {
       totalVatEgp: (json['total_vat_egp'] as num?)?.toDouble() ?? 0.0,
       declarationStatus: json['declaration_status'] ?? 'Draft Prepared',
       isActive: json['is_active'] ?? true,
+      version: (json['version'] as num?)?.toInt() ?? 1,
       createdAt: json['created_at'] ?? '',
       updatedAt: json['updated_at'] ?? '',
       importFileCode: json['import_file_code'],
@@ -743,6 +754,7 @@ class CustomsDeclarationModel {
       'total_vat_egp': totalVatEgp,
       'declaration_status': declarationStatus,
       'is_active': isActive,
+      'version': version,
     };
   }
 }

@@ -1,8 +1,11 @@
 import 'package:frontend/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../../core/widgets/concurrency_conflict_dialog.dart';
 import '../../../core/widgets/error_details_dialog.dart';
+import '../../../core/widgets/record_edit_lock_banner.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../models/bank_package_model.dart';
 import '../models/import_documentation_model.dart';
@@ -49,6 +52,7 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
   late final TextEditingController _notesCtrl;
   bool _isSubmitting = false;
   BankPackageIncompleteDetail? _incompleteDetail;
+  RecordLockKey? _lockKey;
 
   @override
   void initState() {
@@ -61,6 +65,16 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
       text: DateTime.now().toIso8601String().substring(0, 10),
     );
     _notesCtrl = TextEditingController(text: doc.notes ?? '');
+    if (doc.bankDocId > 0) {
+      _lockKey = RecordLockKey(
+        entityType: 'banking_document_sessions',
+        entityId: doc.bankDocId,
+      );
+      Future.microtask(() {
+        if (!mounted || _lockKey == null) return;
+        ref.read(recordLockControllerProvider(_lockKey!).notifier).acquire();
+      });
+    }
   }
 
   @override
@@ -77,14 +91,16 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
       _isSubmitting = true;
       _incompleteDetail = null;
     });
+    final payload = {
+      'version': widget.doc.version,
+      'form4_number': _numCtrl.text.trim(),
+      'received_date': _dateCtrl.text.trim(),
+      'notes': _notesCtrl.text.trim(),
+    };
     try {
       await ref.read(bankingDocumentsProvider.notifier).receiveBankingDocument(
         widget.doc.bankDocId,
-        {
-          'form4_number': _numCtrl.text.trim(),
-          'received_date': _dateCtrl.text.trim(),
-          'notes': _notesCtrl.text.trim(),
-        },
+        payload,
       );
       if (mounted) {
         Navigator.of(context).pop();
@@ -94,6 +110,22 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
         );
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSubmitting = false);
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'banking_document_sessions',
+          fallbackRecordId: widget.doc.bankDocId,
+          fallbackSubmittedVersion: widget.doc.version,
+          currentDraftData: payload,
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(bankingDocumentsProvider.notifier).fetchBankingDocuments();
+          if (mounted) Navigator.of(context).pop();
+        }
+        return;
+      }
       if (mounted) {
         final incomplete = BankPackageIncompleteDetail.tryParse(e);
         setState(() {
@@ -117,9 +149,15 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
   Widget build(BuildContext context) {
     final doc = widget.doc;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final lk = _lockKey;
+    final lockState = lk != null
+        ? ref.watch(recordLockControllerProvider(lk))
+        : const RecordLockState();
 
-    return SelectionArea(
-      child: AlertDialog(
+    return RecordLockActivityScope(
+      lockKey: lk,
+      child: SelectionArea(
+        child: AlertDialog(
         title: Row(
           children: [
             const Icon(Icons.verified, color: AppTheme.wcagEmerald),
@@ -141,6 +179,14 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (lk != null)
+                    RecordEditLockBanner(
+                      lockKey: lk,
+                      onRetryAcquire: () =>
+                          ref.read(recordLockControllerProvider(lk).notifier).acquire(),
+                    ),
+                  if (lk != null && (lockState.isReadOnly || lockState.isIdleWarning))
+                    const SizedBox(height: 12),
                   Text(
                     context.l10n.idocBBankReceiptIntro(doc.bankName),
                     style: TextStyle(
@@ -203,12 +249,13 @@ class _ReceiveBankDocDialogState extends ConsumerState<ReceiveBankDocDialog> {
             label: _isSubmitting
                 ? context.l10n.idocBBankEndorsing
                 : context.l10n.idocBBankEndorseAndLink,
-            onPressed: _isSubmitting ? null : _submit,
+            onPressed: (_isSubmitting || lockState.isReadOnly) ? null : _submit,
             icon: Icons.check,
             isLoading: _isSubmitting,
           )),
         ],
       ),
+    ),
     );
   }
 }

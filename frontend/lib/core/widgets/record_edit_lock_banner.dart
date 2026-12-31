@@ -209,14 +209,32 @@ class RecordEditLockBanner extends ConsumerWidget {
     );
   }
 
+  /// Localized label for a record currently held by another editor.
+  static String formatOpenForEditingMessage({
+    required bool isArabic,
+    required String user,
+    String? lockedAt,
+  }) {
+    final trimmedTime = lockedAt?.trim();
+    if (trimmedTime != null && trimmedTime.isNotEmpty) {
+      return isArabic
+          ? 'مفتوح للتعديل بواسطة $user منذ $trimmedTime'
+          : 'Open for editing by $user since $trimmedTime';
+    }
+    return isArabic
+        ? 'مفتوح للتعديل بواسطة $user'
+        : 'Open for editing by $user';
+  }
+
   String _buildMessage(RecordLockState state, {required bool isArabic}) {
     switch (state.status) {
       case RecordLockStatus.lockedByOther:
         final holder = state.lock?.displayLockedBy(isArabic: isArabic) ??
             (isArabic ? 'مستخدم آخر' : 'Another user');
-        return isArabic
-            ? 'هذا السجل قيد التعديل حالياً بواسطة $holder'
-            : 'This record is currently locked for editing by $holder';
+        return formatOpenForEditingMessage(
+          isArabic: isArabic,
+          user: holder,
+        );
       case RecordLockStatus.idleWarning:
         final remainingMinutes = _formatRemainingMinutes(state.remainingUntilTimeout);
         return isArabic
@@ -420,6 +438,32 @@ class RecordEditLockBanner extends ConsumerWidget {
     } finally {
       controller.dispose();
     }
+  }
+}
+
+/// Wraps a lock-protected form/dialog so pointer interactions automatically
+/// call [RecordLockController.recordUserActivity] (preventing false minute-15
+/// idle expiration while the user is actively editing).
+class RecordLockActivityScope extends ConsumerWidget {
+  final RecordLockKey? lockKey;
+  final Widget child;
+
+  const RecordLockActivityScope({
+    super.key,
+    required this.lockKey,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lk = lockKey;
+    if (lk == null) return child;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) =>
+          ref.read(recordLockControllerProvider(lk).notifier).recordUserActivity(),
+      child: child,
+    );
   }
 }
 

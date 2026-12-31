@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../../core/widgets/concurrency_conflict_dialog.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
+import '../../../core/widgets/record_edit_lock_banner.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../import_files/providers/import_files_provider.dart';
@@ -52,6 +55,9 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
 
   bool _isLoading = false;
   bool _isDraftSaving = false;
+  RecordLockKey? _lockKey;
+  int? _matchedClosureId;
+  int? _matchedClosureVersion;
 
   ClosureChecklistModel get _checklist => _precheck != null
       ? ClosureChecklistModel.fromStatusMap(_precheck!.checklistStatus)
@@ -66,6 +72,14 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
     _auditorCtrl = TextEditingController(text: (init?.auditorName.isNotEmpty ?? false) ? init!.auditorName : username);
     _vaultCtrl = TextEditingController(text: init?.archiveLocation ?? '');
     _notesCtrl = TextEditingController(text: init?.archivalNotes ?? '');
+
+    if (init != null && !widget.isCloneDraft && init.closureId > 0) {
+      _lockKey = RecordLockKey(entityType: 'file_closure_records', entityId: init.closureId);
+      Future.microtask(() {
+        if (!mounted || _lockKey == null) return;
+        ref.read(recordLockControllerProvider(_lockKey!).notifier).acquire();
+      });
+    }
 
     Future.microtask(() {
       if (!mounted) return;
@@ -112,9 +126,27 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
     final match = existingClosures.where((c) => c.importFileId == fileId).firstOrNull;
     if (match != null) {
       setState(() {
+        _matchedClosureId = match.closureId;
+        _matchedClosureVersion = match.version;
         if (match.auditorName.isNotEmpty) _auditorCtrl.text = match.auditorName;
         if (match.archiveLocation.isNotEmpty) _vaultCtrl.text = match.archiveLocation;
         if (match.archivalNotes != null) _notesCtrl.text = match.archivalNotes!;
+      });
+      if (!widget.isCloneDraft && match.closureId > 0) {
+        final newKey = RecordLockKey(entityType: 'file_closure_records', entityId: match.closureId);
+        if (_lockKey != newKey) {
+          _lockKey = newKey;
+          Future.microtask(() {
+            if (!mounted || _lockKey != newKey) return;
+            ref.read(recordLockControllerProvider(newKey).notifier).acquire();
+          });
+        }
+      }
+    } else if (widget.initialRecord == null || widget.isCloneDraft) {
+      setState(() {
+        _matchedClosureId = null;
+        _matchedClosureVersion = null;
+        _lockKey = null;
       });
     }
     _loadPrecheck(fileId);
@@ -143,18 +175,21 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
     });
 
     final nav = Navigator.of(context);
+    final checklist = _checklist;
+    final effectiveVersion = (widget.initialRecord != null && !widget.isCloneDraft)
+        ? widget.initialRecord!.version
+        : _matchedClosureVersion;
+    final payload = {
+      'import_file_id': _selectedImportFileId,
+      if (effectiveVersion != null) 'version': effectiveVersion,
+      // The server's own evaluation, for the record: it is never trusted as the gate.
+      'closure_checklist': checklist.toJson(),
+      'auditor_name': _auditorCtrl.text.trim(),
+      'archive_location': _vaultCtrl.text.trim(),
+      'archival_notes': _notesCtrl.text.trim(),
+      'is_draft': isDraft,
+    };
     try {
-      final checklist = _checklist;
-      final payload = {
-        'import_file_id': _selectedImportFileId,
-        // The server's own evaluation, for the record: it is never trusted as the gate.
-        'closure_checklist': checklist.toJson(),
-        'auditor_name': _auditorCtrl.text.trim(),
-        'archive_location': _vaultCtrl.text.trim(),
-        'archival_notes': _notesCtrl.text.trim(),
-        'is_draft': isDraft,
-      };
-
       await ref.read(fileClosureProvider.notifier).closeImportFile(payload);
 
       final int completedCount = closureCompletedCount(checklist);
@@ -172,6 +207,26 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
         ),
       );
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() {
+          _isLoading = false;
+          _isDraftSaving = false;
+        });
+        final init = widget.initialRecord;
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'file_closure_records',
+          fallbackRecordId: init?.closureId ?? _matchedClosureId ?? _selectedImportFileId ?? '',
+          fallbackSubmittedVersion: effectiveVersion ?? 1,
+          currentDraftData: payload,
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(fileClosureProvider.notifier).fetchClosures();
+          if (mounted) nav.pop();
+        }
+        return;
+      }
       messenger.showSnackBar(SnackBar(content: Text(ApiErrorText.of(l10n, e)), backgroundColor: AppTheme.crimson));
     } finally {
       if (mounted) {
@@ -223,7 +278,12 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
     final screenWidth = MediaQuery.of(context).size.width;
     final dialogWidth = (screenWidth - 32).clamp(320.0, 700.0);
     final importFiles = ref.watch(importFilesProvider).valueOrNull ?? [];
+    final lk = _lockKey;
+    final lockState = lk != null
+        ? ref.watch(recordLockControllerProvider(lk))
+        : const RecordLockState();
     final busy = _isLoading || _isDraftSaving;
+    final saveDisabled = busy || lockState.isReadOnly;
 
     final checklist = _checklist;
     final int completedCount = closureCompletedCount(checklist);
@@ -246,9 +306,11 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
         title: titleText,
         icon: widget.isCloneDraft ? Icons.difference_outlined : Icons.inventory_2_outlined,
       ),
-      content: SizedBox(
-        width: dialogWidth,
-        child: SelectionArea(
+      content: RecordLockActivityScope(
+        lockKey: lk,
+        child: SizedBox(
+          width: dialogWidth,
+          child: SelectionArea(
           child: Form(
             key: _formKey,
             child: SingleChildScrollView(
@@ -256,6 +318,14 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (lk != null)
+                    RecordEditLockBanner(
+                      lockKey: lk,
+                      onRetryAcquire: () =>
+                          ref.read(recordLockControllerProvider(lk).notifier).acquire(),
+                    ),
+                  if (lk != null && (lockState.isReadOnly || lockState.isIdleWarning))
+                    const SizedBox(height: 8),
                   SearchableDropdownField<int?>(
                     value: _selectedImportFileId,
                     labelText: l10n.fileClosureSelectImportFile,
@@ -384,6 +454,7 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
             ),
           ),
         ),
+        ),
       ),
       actions: [
         AppButton(
@@ -403,7 +474,7 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
           variant: AppButtonVariant.ghost,
           icon: Icons.cleaning_services_outlined,
           size: AppButtonSize.small,
-          onPressed: busy
+          onPressed: saveDisabled
               ? null
               : () => setState(() {
                     _notesCtrl.clear();
@@ -417,7 +488,7 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
           icon: Icons.save_outlined,
           size: AppButtonSize.small,
           isLoading: _isDraftSaving,
-          onPressed: busy ? null : () => _submitClosure(isDraft: true),
+          onPressed: saveDisabled ? null : () => _submitClosure(isDraft: true),
         ),
         AppButton(
           label: l10n.cancel,
@@ -432,7 +503,7 @@ class _FileClosureFormDialogState extends ConsumerState<FileClosureFormDialog> {
           icon: Icons.archive_outlined,
           size: AppButtonSize.small,
           isLoading: _isLoading,
-          onPressed: busy ? null : () => _submitClosure(isDraft: false),
+          onPressed: saveDisabled ? null : () => _submitClosure(isDraft: false),
         ),
       ],
     );

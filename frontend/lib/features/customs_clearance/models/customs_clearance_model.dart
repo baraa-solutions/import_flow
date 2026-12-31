@@ -122,6 +122,7 @@ class CustomsClearanceModel {
   final String owner;
   final String? notes;
   final bool isActive;
+  final int version;
   final String createdAt;
   final String updatedAt;
 
@@ -240,6 +241,7 @@ class CustomsClearanceModel {
     this.owner = 'Kamal',
     this.notes,
     this.isActive = true,
+    this.version = 1,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -364,6 +366,7 @@ class CustomsClearanceModel {
       owner: json['owner'] ?? 'Kamal',
       notes: json['notes'],
       isActive: json['is_active'] ?? true,
+      version: (json['version'] as num?)?.toInt() ?? 1,
       createdAt: json['created_at'] ?? '',
       updatedAt: json['updated_at'] ?? '',
     );
@@ -470,6 +473,7 @@ class CustomsClearanceModel {
       'status': status,
       'owner': owner,
       'notes': notes,
+      'version': version,
     };
   }
 

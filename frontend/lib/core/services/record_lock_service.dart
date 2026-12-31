@@ -770,5 +770,6 @@ final recordLockControllerProvider = StateNotifierProvider.autoDispose
     service: ref.read(recordLockServiceProvider),
     tokenRegistry: ref.read(editLockTokenRegistryProvider),
     lockKey: key,
+    syncActiveToken: false,
   ),
 );

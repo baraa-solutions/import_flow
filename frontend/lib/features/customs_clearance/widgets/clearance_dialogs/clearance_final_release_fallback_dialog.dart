@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/localization/api_error_text.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/services/record_lock_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/concurrency_conflict_dialog.dart';
+import '../../../../core/widgets/record_edit_lock_banner.dart';
 import '../../models/customs_clearance_model.dart';
 import '../../providers/customs_clearance_provider.dart';
 import '../customs_ui.dart';
@@ -27,12 +30,23 @@ class _ClearanceFinalReleaseFallbackDialogState
   final TextEditingController _releaseNoCtrl = TextEditingController();
   late DateTime _releaseDate;
   bool _isLoading = false;
+  RecordLockKey? _lockKey;
 
   @override
   void initState() {
     super.initState();
     _releaseNoCtrl.text = widget.record.releasePermitNo ?? '';
     final stored = widget.record.releaseDate != null ? DateTime.tryParse(widget.record.releaseDate!) : null;
+    if (widget.record.customsClearanceId > 0) {
+      _lockKey = RecordLockKey(
+        entityType: 'customs_clearance_records',
+        entityId: widget.record.customsClearanceId,
+      );
+      Future.microtask(() {
+        if (!mounted || _lockKey == null) return;
+        ref.read(recordLockControllerProvider(_lockKey!).notifier).acquire();
+      });
+    }
     _releaseDate = stored ?? DateTime.now();
   }
 
@@ -49,17 +63,35 @@ class _ClearanceFinalReleaseFallbackDialogState
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final successBar = AppTheme.snackBar(context, l.customsClearanceReleaseSuccess, severity: AppSeverity.success);
+    final payload = {
+      'version': widget.record.version,
+      'release_permit_no': _releaseNoCtrl.text.trim(),
+      'release_date': DateTime(_releaseDate.year, _releaseDate.month, _releaseDate.day).toIso8601String(),
+    };
     try {
       await ref.read(customsClearanceProvider.notifier).completeRelease(
         widget.record.customsClearanceId,
-        {
-          'release_permit_no': _releaseNoCtrl.text.trim(),
-          'release_date': DateTime(_releaseDate.year, _releaseDate.month, _releaseDate.day).toIso8601String(),
-        },
+        payload,
       );
       navigator.pop();
       messenger.showSnackBar(successBar);
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isLoading = false);
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: widget.record.customsClearanceId,
+          fallbackSubmittedVersion: widget.record.version,
+          currentDraftData: payload,
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(customsClearanceProvider.notifier).refresh();
+          if (mounted) navigator.pop();
+        }
+        return;
+      }
       if (!mounted) return;
       messenger.showSnackBar(
         AppTheme.snackBar(
@@ -76,6 +108,10 @@ class _ClearanceFinalReleaseFallbackDialogState
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final lk = _lockKey;
+    final lockState = lk != null
+        ? ref.watch(recordLockControllerProvider(lk))
+        : const RecordLockState();
     return AlertDialog(
       title: Row(
         children: [
@@ -84,16 +120,26 @@ class _ClearanceFinalReleaseFallbackDialogState
           Expanded(child: Text(l.customsClearanceFinalReleaseDialogTitle)),
         ],
       ),
-      content: SelectionArea(
-        child: SizedBox(
-          width: (MediaQuery.of(context).size.width - 32).clamp(320.0, 500.0),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+      content: RecordLockActivityScope(
+        lockKey: lk,
+        child: SelectionArea(
+          child: SizedBox(
+            width: (MediaQuery.of(context).size.width - 32).clamp(320.0, 500.0),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (lk != null) ...[
+                    RecordEditLockBanner(
+                      lockKey: lk,
+                      onRetryAcquire: () =>
+                          ref.read(recordLockControllerProvider(lk).notifier).acquire(),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  Text(
                   l.customsClearanceFinalReleaseDialogDesc,
                   style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
                 ),
@@ -124,12 +170,13 @@ class _ClearanceFinalReleaseFallbackDialogState
             ),
           ),
         ),
+        ),
       ),
       actions: ccDialogActions(
         context: context,
         confirmLabel: l.customsClearanceConfirmReleaseBtn,
         isLoading: _isLoading,
-        onConfirm: _isLoading ? null : () => _submit(l),
+        onConfirm: (_isLoading || lockState.isReadOnly) ? null : () => _submit(l),
       ),
     );
   }

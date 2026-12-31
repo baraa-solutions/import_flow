@@ -27,6 +27,7 @@ class ClearanceExpenseInvoiceModel {
   final String? notes;
   final bool isVerified;
   final bool isActive;
+  final int version;
   final String createdAt;
   final String updatedAt;
 
@@ -57,6 +58,7 @@ class ClearanceExpenseInvoiceModel {
     this.notes,
     this.isVerified = true,
     this.isActive = true,
+    this.version = 1,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -89,6 +91,7 @@ class ClearanceExpenseInvoiceModel {
       notes: json['notes'],
       isVerified: json['is_verified'] ?? true,
       isActive: json['is_active'] ?? true,
+      version: (json['version'] as num?)?.toInt() ?? 1,
       createdAt: json['created_at'] ?? '',
       updatedAt: json['updated_at'] ?? '',
     );
@@ -122,6 +125,7 @@ class ClearanceExpenseInvoiceModel {
       if (notes != null) 'notes': notes,
       'is_verified': isVerified,
       'is_active': isActive,
+      'version': version,
       'created_at': createdAt,
       'updated_at': updatedAt,
     };

@@ -4,8 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/localization/api_error_text.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/localization/domain_enum_labels.dart';
+import '../../../../core/services/record_lock_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
+import '../../../../core/widgets/concurrency_conflict_dialog.dart';
+import '../../../../core/widgets/record_edit_lock_banner.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../../core/widgets/smart_upload_button.dart';
 import '../../models/customs_clearance_model.dart';
@@ -35,11 +38,22 @@ class _ClearanceDutyPaymentFallbackDialogState
   String? _bankCode;
   late DateTime _paymentDate;
   bool _isLoading = false;
+  RecordLockKey? _lockKey;
 
   @override
   void initState() {
     super.initState();
     final rec = widget.record;
+    if (rec.customsClearanceId > 0) {
+      _lockKey = RecordLockKey(
+        entityType: 'customs_clearance_records',
+        entityId: rec.customsClearanceId,
+      );
+      Future.microtask(() {
+        if (!mounted || _lockKey == null) return;
+        ref.read(recordLockControllerProvider(_lockKey!).notifier).acquire();
+      });
+    }
     _actualPaidCtrl.text =
         rec.effectiveDutyTotal?.toString() ?? '';
     _receiptCtrl.text = rec.bankReceiptNo ?? '';
@@ -73,21 +87,39 @@ class _ClearanceDutyPaymentFallbackDialogState
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final successBar = AppTheme.snackBar(context, l.customsClearancePaymentSuccess, severity: AppSeverity.success);
+    final payload = {
+      'version': widget.record.version,
+      'bank_receipt_no': _receiptCtrl.text.trim(),
+      'actual_duty_total': double.tryParse(_actualPaidCtrl.text) ?? widget.record.totalDutyPayable,
+      'duty_variance_reason':
+          _varianceReasonCtrl.text.trim().isNotEmpty ? _varianceReasonCtrl.text.trim() : null,
+      if (_bankCode != null && _bankCode!.isNotEmpty) 'paying_bank_name': _bankCode,
+      'payment_date': DateTime(_paymentDate.year, _paymentDate.month, _paymentDate.day).toIso8601String(),
+    };
     try {
       await ref.read(customsClearanceProvider.notifier).submitDutyPayment(
         widget.record.customsClearanceId,
-        {
-          'bank_receipt_no': _receiptCtrl.text.trim(),
-          'actual_duty_total': double.tryParse(_actualPaidCtrl.text) ?? widget.record.totalDutyPayable,
-          'duty_variance_reason':
-              _varianceReasonCtrl.text.trim().isNotEmpty ? _varianceReasonCtrl.text.trim() : null,
-          if (_bankCode != null && _bankCode!.isNotEmpty) 'paying_bank_name': _bankCode,
-          'payment_date': DateTime(_paymentDate.year, _paymentDate.month, _paymentDate.day).toIso8601String(),
-        },
+        payload,
       );
       navigator.pop();
       messenger.showSnackBar(successBar);
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isLoading = false);
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: widget.record.customsClearanceId,
+          fallbackSubmittedVersion: widget.record.version,
+          currentDraftData: payload,
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(customsClearanceProvider.notifier).refresh();
+          if (mounted) navigator.pop();
+        }
+        return;
+      }
       if (!mounted) return;
       messenger.showSnackBar(
         AppTheme.snackBar(
@@ -104,6 +136,10 @@ class _ClearanceDutyPaymentFallbackDialogState
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final lk = _lockKey;
+    final lockState = lk != null
+        ? ref.watch(recordLockControllerProvider(lk))
+        : const RecordLockState();
     final est = widget.record.estimatedDutyTotal ?? 0;
     final act = double.tryParse(_actualPaidCtrl.text) ?? widget.record.totalDutyPayable ?? 0;
     final diff = act - est;
@@ -132,16 +168,26 @@ class _ClearanceDutyPaymentFallbackDialogState
           ),
         ],
       ),
-      content: SelectionArea(
-        child: SizedBox(
-          width: (MediaQuery.of(context).size.width - 32).clamp(320.0, 580.0),
-          child: Form(
-            key: _formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
+      content: RecordLockActivityScope(
+        lockKey: lk,
+        child: SelectionArea(
+          child: SizedBox(
+            width: (MediaQuery.of(context).size.width - 32).clamp(320.0, 580.0),
+            child: Form(
+              key: _formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (lk != null) ...[
+                      RecordEditLockBanner(
+                        lockKey: lk,
+                        onRetryAcquire: () =>
+                            ref.read(recordLockControllerProvider(lk).notifier).acquire(),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Container(
                     padding: const EdgeInsetsDirectional.all(12),
                     decoration: BoxDecoration(
                       color: AppTheme.severityBackgroundOf(
@@ -262,13 +308,14 @@ class _ClearanceDutyPaymentFallbackDialogState
             ),
           ),
         ),
+        ),
       ),
       actions: ccDialogActions(
         context: context,
         confirmLabel: l.customsClearanceConfirmPaymentBtn,
         confirmVariant: AppButtonVariant.success,
         isLoading: _isLoading,
-        onConfirm: _isLoading ? null : () => _submit(l),
+        onConfirm: (_isLoading || lockState.isReadOnly) ? null : () => _submit(l),
       ),
     );
   }

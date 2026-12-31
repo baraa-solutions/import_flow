@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/localization/api_error_text.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/services/record_lock_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/concurrency_conflict_dialog.dart';
+import '../../../../core/widgets/record_edit_lock_banner.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../../core/widgets/smart_upload_button.dart';
 import '../../../import_files/providers/import_files_provider.dart';
@@ -38,6 +41,7 @@ class _ClearanceFormDialogState extends ConsumerState<ClearanceFormDialog> {
   final TextEditingController _labFeesCtrl = TextEditingController(text: '0');
   final TextEditingController _estimatedDutyCtrl = TextEditingController(text: '0');
   bool _isLoading = false;
+  RecordLockKey? _lockKey;
 
   @override
   void initState() {
@@ -56,6 +60,13 @@ class _ClearanceFormDialogState extends ConsumerState<ClearanceFormDialog> {
       _whtCtrl.text = r.whtAmount.toString();
       _labFeesCtrl.text = r.labServiceFees.toString();
       _estimatedDutyCtrl.text = r.estimatedDutyTotal.toString();
+      if (!widget.isCloneDraft && r.customsClearanceId > 0) {
+        _lockKey = RecordLockKey(entityType: 'customs_clearance_records', entityId: r.customsClearanceId);
+        Future.microtask(() {
+          if (!mounted || _lockKey == null) return;
+          ref.read(recordLockControllerProvider(_lockKey!).notifier).acquire();
+        });
+      }
     }
   }
 
@@ -145,6 +156,7 @@ class _ClearanceFormDialogState extends ConsumerState<ClearanceFormDialog> {
     final successBar = AppTheme.snackBar(context, l.customsClearanceSaveRecordSuccess, severity: AppSeverity.success);
     try {
       if (widget.recordToEdit != null && !widget.isCloneDraft) {
+        payload['version'] = widget.recordToEdit!.version;
         await ref.read(customsClearanceProvider.notifier).updateRecord(
               widget.recordToEdit!.customsClearanceId,
               payload,
@@ -155,6 +167,23 @@ class _ClearanceFormDialogState extends ConsumerState<ClearanceFormDialog> {
       navigator.pop();
       messenger.showSnackBar(successBar);
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isLoading = false);
+        final rec = widget.recordToEdit;
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: rec?.customsClearanceId ?? '',
+          fallbackSubmittedVersion: rec?.version ?? 1,
+          currentDraftData: payload,
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(customsClearanceProvider.notifier).refresh();
+          if (mounted) navigator.pop();
+        }
+        return;
+      }
       if (!mounted) return;
       messenger.showSnackBar(
         AppTheme.snackBar(
@@ -186,6 +215,10 @@ class _ClearanceFormDialogState extends ConsumerState<ClearanceFormDialog> {
         ? importFiles.where((f) => f.importFileId != widget.recordToEdit!.importFileId).toList()
         : importFiles;
     final isEditing = widget.recordToEdit != null && !widget.isCloneDraft;
+    final lk = _lockKey;
+    final lockState = lk != null
+        ? ref.watch(recordLockControllerProvider(lk))
+        : const RecordLockState();
     final titleText = widget.isCloneDraft
         ? l.cloneCustomsClearanceDialogTitle
         : (!isEditing
@@ -207,8 +240,10 @@ class _ClearanceFormDialogState extends ConsumerState<ClearanceFormDialog> {
           ),
         ],
       ),
-      content: SelectionArea(
-        child: SizedBox(
+      content: RecordLockActivityScope(
+        lockKey: lk,
+        child: SelectionArea(
+          child: SizedBox(
           width: (MediaQuery.of(context).size.width - 32).clamp(320.0, 720.0),
           child: Form(
             key: _formKey,
@@ -216,6 +251,14 @@ class _ClearanceFormDialogState extends ConsumerState<ClearanceFormDialog> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (lk != null)
+                    RecordEditLockBanner(
+                      lockKey: lk,
+                      onRetryAcquire: () =>
+                          ref.read(recordLockControllerProvider(lk).notifier).acquire(),
+                    ),
+                  if (lk != null && (lockState.isReadOnly || lockState.isIdleWarning))
+                    const SizedBox(height: 8),
                   CcSectionCard(
                     title: l.ccFormSectionDeclaration,
                     icon: Icons.description_outlined,
@@ -346,12 +389,13 @@ class _ClearanceFormDialogState extends ConsumerState<ClearanceFormDialog> {
             ),
           ),
         ),
+        ),
       ),
       actions: ccDialogActions(
         context: context,
         confirmLabel: l.customsClearanceSaveRecordBtn,
         isLoading: _isLoading,
-        onConfirm: _isLoading ? null : () => _save(l),
+        onConfirm: (_isLoading || lockState.isReadOnly) ? null : () => _save(l),
       ),
     );
   }
