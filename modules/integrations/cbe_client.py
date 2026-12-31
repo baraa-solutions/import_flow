@@ -4,6 +4,7 @@ import csv
 import io
 import math
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -28,6 +29,10 @@ _BROWSER_HEADERS = {
 
 _ARABIC_INDIC_TRANS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+_ARABIC_PRESENTATION_FORM_RE = re.compile(r"[\uFB50-\uFDFB\uFDFD-\uFDFF\uFE70-\uFEFF]")
+_PDF_DATE_TOKEN_RE = re.compile(r"(?<!\d)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})(?!\d)")
+_PDF_DECIMAL_RATE_RE = re.compile(r"(?<!\d)\d+(?:,\d{3})*\.\d+(?!\d)")
+_NUMERIC_TOKEN_RE = re.compile(r"^[+\-\u2212]?\d[\d.,:/\-]*%?$")
 _TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -108,7 +113,7 @@ _LABEL_TO_CODE_AND_DIVISOR: Dict[str, Tuple[str, int]] = {
     "jordanian dinar": ("JOD", 1),
     "chinese yuan": ("CNY", 1),
     "chinese yuan renminbi": ("CNY", 1),
-    # Normalized Arabic labels
+    # Normalized Arabic labels (with and without definite article "ال")
     "دولار امريكي": ("USD", 1),
     "الدولار الامريكي": ("USD", 1),
     "يورو": ("EUR", 1),
@@ -116,24 +121,41 @@ _LABEL_TO_CODE_AND_DIVISOR: Dict[str, Tuple[str, int]] = {
     "جنيه استرليني": ("GBP", 1),
     "الجنيه الاسترليني": ("GBP", 1),
     "دولار كندي": ("CAD", 1),
+    "الدولار الكندي": ("CAD", 1),
     "كرون دانمركي": ("DKK", 1),
+    "الكرون الدانمركي": ("DKK", 1),
     "كرون نرويجي": ("NOK", 1),
+    "الكرون النرويجي": ("NOK", 1),
     "كرون سويدي": ("SEK", 1),
+    "الكرون السويدي": ("SEK", 1),
     "فرنك سويسري": ("CHF", 1),
+    "الفرنك السويسري": ("CHF", 1),
     "100 ين ياباني": ("JPY", 100),
+    "100 الين الياباني": ("JPY", 100),
     "ين ياباني 100": ("JPY", 100),
+    "الين الياباني 100": ("JPY", 100),
     "ين ياباني": ("JPY", 1),
+    "الين الياباني": ("JPY", 1),
     "ريال سعودي": ("SAR", 1),
+    "الريال السعودي": ("SAR", 1),
     "دينار كويتي": ("KWD", 1),
+    "الدينار الكويتي": ("KWD", 1),
     "درهم اماراتي": ("AED", 1),
+    "الدرهم الاماراتي": ("AED", 1),
     "درهم الامارات": ("AED", 1),
     "دولار استرالي": ("AUD", 1),
+    "الدولار الاسترالي": ("AUD", 1),
     "دينار البحرين": ("BHD", 1),
     "دينار بحريني": ("BHD", 1),
+    "الدينار البحريني": ("BHD", 1),
     "ريال عماني": ("OMR", 1),
+    "الريال العماني": ("OMR", 1),
     "ريال قطري": ("QAR", 1),
+    "الريال القطري": ("QAR", 1),
     "دينار اردني": ("JOD", 1),
+    "الدينار الاردني": ("JOD", 1),
     "يوان صيني": ("CNY", 1),
+    "اليوان الصيني": ("CNY", 1),
 }
 
 
@@ -147,18 +169,52 @@ def _normalize_label(text: Any) -> str:
     if text is None:
         return ""
     s = str(text).strip()
+    s = s.replace("\uFDFC", "ريال")
+    s = unicodedata.normalize("NFKC", s)
     s = _ARABIC_DIACRITICS_RE.sub("", s)
     s = (
         s.replace("أ", "ا")
         .replace("إ", "ا")
         .replace("آ", "ا")
         .replace("ى", "ي")
-        .replace("ة", "ه")
-        .replace("ؤ", "و")
+        .replace("ی", "ي")  # U+06CC Farsi Yeh (emitted by NFKC from U+FBFE/U+FDFC)
         .replace("ئ", "ي")
+        .replace("ة", "ه")
+        .replace("ھ", "ه")  # U+06BE Heh Doachashmee (emitted by NFKC from U+FBAB)
+        .replace("ک", "ك")  # U+06A9 Keheh -> Arabic Kaf
+        .replace("ؤ", "و")
     )
     s = re.sub(r"\s+", " ", s).strip().lower()
     return s
+
+
+def _normalize_pdf_cell(value: Any) -> str:
+    """Normalizes a PDF cell string, safely reversing RTL Arabic presentation forms.
+
+    Only reverses text containing Unicode Arabic Presentation Forms
+    (U+FB50–U+FDFF / U+FE70–U+FEFF), which pdfplumber extracts in visual LTR
+    order from RTL Arabic PDFs exported by the CBE portal.
+    Reverses characters BEFORE NFKC so ligatures like U+FDFC (﷼ -> ريال) and
+    U+FEFB (ﻻ -> لا) expand in the correct logical order, while keeping numeric
+    and date tokens intact. Normal English and logical-order Arabic strings are
+    never reversed.
+    """
+    if value is None:
+        return ""
+    s = str(value).strip()
+    if not s:
+        return ""
+    if not _ARABIC_PRESENTATION_FORM_RE.search(s):
+        return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s)).strip()
+
+    tokens = s.split()
+    out: List[str] = []
+    for tok in reversed(tokens):
+        if _NUMERIC_TOKEN_RE.match(tok) or (tok.isascii() and not _ARABIC_PRESENTATION_FORM_RE.search(tok)):
+            out.append(tok)
+        else:
+            out.append(unicodedata.normalize("NFKC", tok[::-1]))
+    return re.sub(r"\s+", " ", " ".join(out)).strip()
 
 
 def _resolve_currency(label: Any) -> Optional[Tuple[str, int]]:
@@ -469,15 +525,198 @@ def fetch_live_rates(timeout: float = 15.0) -> CbeFetchResult:
     raise last_error or CbeFetchError("تعذر جلب أسعار الصرف من البنك المركزي.")
 
 
+def _extract_pdf_text_rows(text: str) -> List[List[str]]:
+    """Extracts structured table rows from pdfplumber extracted page text lines.
+
+    Handles both LTR (e.g. `Date Currency Buy Sell`) and RTL visual-order lines
+    (e.g. `sell buy currency date` with Arabic presentation forms).
+    """
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    header_roles: Optional[List[str]] = None
+    header_start_idx: Optional[int] = None
+
+    single_role_map = {
+        "date": "date",
+        "التاريخ": "date",
+        "تاريخ": "date",
+        "currency": "currency",
+        "العمله": "currency",
+        "عمله": "currency",
+        "buy": "buy",
+        "شراء": "buy",
+        "sell": "sell",
+        "بيع": "sell",
+    }
+    bigram_role_map = {
+        "currency code": "currency",
+        "كود العمله": "currency",
+        "سعر الشراء": "buy",
+        "cbe buy": "buy",
+        "سعر البيع": "sell",
+        "cbe sell": "sell",
+    }
+
+    for idx, line in enumerate(lines[:30]):
+        raw_tokens = line.split()
+        norm_tokens = [_normalize_label(_normalize_pdf_cell(t)) for t in raw_tokens]
+        roles: List[str] = []
+        i = 0
+        while i < len(norm_tokens):
+            if i + 1 < len(norm_tokens):
+                bg = f"{norm_tokens[i]} {norm_tokens[i + 1]}"
+                if bg in bigram_role_map:
+                    roles.append(bigram_role_map[bg])
+                    i += 2
+                    continue
+            if norm_tokens[i] in single_role_map:
+                roles.append(single_role_map[norm_tokens[i]])
+            i += 1
+        if "currency" in roles and "sell" in roles:
+            header_roles = roles
+            header_start_idx = idx
+            break
+
+    if header_roles is None or header_start_idx is None:
+        return []
+
+    role_to_header = {
+        "date": "Date",
+        "currency": "Currency",
+        "buy": "Buy",
+        "sell": "Sell",
+    }
+    has_buy = "buy" in header_roles
+    has_date = "date" in header_roles
+    rate_order = [r for r in header_roles if r in {"buy", "sell"}]
+    rows: List[List[str]] = [[role_to_header[r] for r in header_roles]]
+
+    for line in lines[header_start_idx + 1:]:
+        line_ascii_digits = line.translate(_ARABIC_INDIC_TRANS)
+        date_val = ""
+        remainder = line
+        if has_date:
+            dm = _PDF_DATE_TOKEN_RE.search(line_ascii_digits)
+            if dm:
+                date_val = dm.group(0)
+                start, end = dm.span()
+                remainder = line[:start] + " " + line[end:]
+
+        rem_ascii_digits = remainder.translate(_ARABIC_INDIC_TRANS)
+        rate_matches = list(_PDF_DECIMAL_RATE_RE.finditer(rem_ascii_digits))
+        expected_rates = len(rate_order)
+        if len(rate_matches) < expected_rates:
+            continue
+
+        # Take the expected number of rate tokens matching left-to-right visual order
+        selected_rates = rate_matches[:expected_rates]
+        rate_values = [m.group(0) for m in selected_rates]
+        # Blank out matched rate spans from right to left to preserve offsets
+        curr_chars = list(remainder)
+        for m in reversed(selected_rates):
+            curr_chars[m.start():m.end()] = [" "] * (m.end() - m.start())
+        curr_text = _normalize_pdf_cell("".join(curr_chars))
+        if not curr_text:
+            continue
+
+        rate_map = dict(zip(rate_order, rate_values))
+        row: List[str] = []
+        for r in header_roles:
+            if r == "date":
+                row.append(date_val)
+            elif r == "currency":
+                row.append(curr_text)
+            else:
+                row.append(rate_map[r])
+        rows.append(row)
+
+    return rows
+
+
+def parse_cbe_pdf(file_bytes: bytes, source: str = "CBE_EXCEL") -> CbeFetchResult:
+    """Parses a CBE exported PDF file using pdfplumber and extracts official Sell rates.
+
+    Handles reversed RTL Arabic presentation-form text (including U+FDFC Rial ligature)
+    and compares table-based extraction against text-line extraction so rows omitted
+    by alternating shading in pdfplumber.extract_tables() are never lost.
+    """
+    if not file_bytes:
+        raise CbeFetchError("الملف المرفوع فارغ.")
+
+    try:
+        import pdfplumber
+    except ImportError as exc:
+        raise CbeFetchError("مكتبة قراءة ملفات PDF (pdfplumber) غير متوفرة.") from exc
+
+    all_table_rows: List[List[str]] = []
+    all_text_parts: List[str] = []
+    try:
+        with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+            for page in pdf.pages:
+                tables = page.extract_tables() or []
+                for table in tables:
+                    for raw_row in table:
+                        if not raw_row:
+                            continue
+                        all_table_rows.append([_normalize_pdf_cell(c) for c in raw_row])
+                page_text = page.extract_text() or ""
+                if page_text.strip():
+                    all_text_parts.append(page_text)
+    except CbeFetchError:
+        raise
+    except Exception as exc:
+        raise CbeFetchError(f"تعذر فتح ملف PDF: {exc}") from exc
+
+    full_text = "\n".join(all_text_parts)
+    normalized_full_text = "\n".join(_normalize_pdf_cell(ln) for ln in full_text.splitlines())
+    page_date = _extract_page_date(normalized_full_text)
+
+    candidates: List[CbeFetchResult] = []
+    missing_date_error: Optional[CbeMissingDateError] = None
+    last_error: Optional[Exception] = None
+
+    if all_table_rows:
+        try:
+            candidates.append(_parse_table_rows(all_table_rows, fallback_date=page_date, source=source))
+        except CbeMissingDateError as exc:
+            if missing_date_error is None:
+                missing_date_error = exc
+            last_error = exc
+        except CbeFetchError as exc:
+            last_error = exc
+
+    text_rows = _extract_pdf_text_rows(full_text)
+    if text_rows:
+        try:
+            candidates.append(_parse_table_rows(text_rows, fallback_date=page_date, source=source))
+        except CbeMissingDateError as exc:
+            if missing_date_error is None:
+                missing_date_error = exc
+            last_error = exc
+        except CbeFetchError as exc:
+            last_error = exc
+
+    if candidates:
+        # Prefer the candidate yielding more parsed currency rows (tie-break: table extraction)
+        return max(candidates, key=lambda res: len(res.entries))
+
+    raise missing_date_error or last_error or CbeFetchError(
+        "ملف PDF لا يحتوي على جدول أسعار بنك مركزي صالح (الأعمدة المطلوبة: العملة / بيع)."
+    )
+
+
 def parse_cbe_excel(file_bytes: bytes, filename: str = "") -> CbeFetchResult:
     """
-    Parses an exported CBE Excel (.xlsx), HTML-disguised .xls, or CSV file
+    Parses an exported CBE Excel (.xlsx), HTML-disguised .xls, CSV, or PDF file
     and extracts official Sell rates.
     """
     if not file_bytes:
         raise CbeFetchError("الملف المرفوع فارغ.")
 
     stripped = file_bytes.lstrip()
+
+    # 0. PDF exported from CBE portal (%PDF- magic bytes or .pdf extension)
+    if stripped.startswith(b"%PDF-") or filename.lower().endswith(".pdf"):
+        return parse_cbe_pdf(file_bytes, source="CBE_EXCEL")
 
     # 1. HTML-wrapped .xls or .html exported from CBE portal
     if stripped[:256].lower().startswith((b"<html", b"<!doctype", b"<table", b"\xef\xbb\xbf<")):
@@ -525,5 +764,5 @@ def parse_cbe_excel(file_bytes: bytes, filename: str = "") -> CbeFetchResult:
             return _parse_table_rows(rows, fallback_date=None, source="CBE_EXCEL")
 
     raise CbeFetchError(
-        "صيغة الملف غير مدعومة. يرجى رفع ملف Excel (.xlsx / .xls) أو HTML/CSV مصدر من البنك المركزي."
+        "صيغة الملف غير مدعومة. يرجى رفع ملف Excel (.xlsx / .xls) أو PDF أو HTML/CSV مصدر من البنك المركزي."
     )
