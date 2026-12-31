@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/theme/app_theme.dart';
@@ -73,9 +74,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       final ok = await ref.read(authProvider.notifier).login(username, password);
       if (!ok && mounted) {
-        String err = ref.read(authProvider).errorMessage ?? l.loginInvalidCredentials;
-        if (err.contains('اسم المستخدم أو كلمة المرور') || err.contains('Invalid credentials') || err.contains('Incorrect username or password')) {
-          err = l.loginInvalidCredentials;
+        final authState = ref.read(authProvider);
+        String err;
+        if (ApiErrorText.code(authState.loginError) == ApiErrorCode.authSessionAlreadyActive) {
+          err = ApiErrorText.of(
+            l,
+            authState.loginError,
+            fallback: authState.errorMessage ?? l.loginInvalidCredentials,
+          );
+        } else {
+          err = authState.errorMessage ?? l.loginInvalidCredentials;
+          if (err.contains('اسم المستخدم أو كلمة المرور') ||
+              err.contains('Invalid credentials') ||
+              err.contains('Incorrect username or password')) {
+            err = l.loginInvalidCredentials;
+          }
         }
         setState(() {
           _errorMessage = err;

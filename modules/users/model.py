@@ -87,6 +87,11 @@ class User(Base):
     # 403 PASSWORD_CHANGE_REQUIRED until POST /api/v1/auth/me/change-password clears it.
     must_change_password = Column(Boolean, default=False, server_default=text("0"), nullable=False)
     token_version = Column(Integer, default=0, server_default=text("0"), nullable=False)
+    # Single Active Session per User (Batch B / #5.a)
+    active_session_id = Column(String(64), nullable=True, index=True)
+    active_device_name = Column(String(200), nullable=True)
+    active_login_at = Column(DateTime, nullable=True)
+    active_last_seen_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
 

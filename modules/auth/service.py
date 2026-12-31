@@ -1,5 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from typing import Iterable, List, Optional, Dict, Any, Set, Tuple
+import re
 import uuid
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -7,6 +8,8 @@ import settings
 from utils.db_safety import is_frozen_build
 from modules.users.model import User, Role, Permission, RolePermission, UserPermission
 from modules.audit_logs.service import AuditLogService
+from modules.common.errors import CodedHTTPException
+from modules.common.system_parameters import session_idle_timeout_seconds
 from .schemas import UserCreate, UserUpdate, UserPermissionsUpdatePayload
 from .security import (
     hash_password,
@@ -42,6 +45,35 @@ INITIAL_ADMIN_USERNAME = "admin"
 MSG_CURRENT_PASSWORD_WRONG = "كلمة المرور الحالية غير صحيحة."
 MSG_NEW_PASSWORD_SAME = "كلمة المرور الجديدة يجب أن تختلف عن كلمة المرور الحالية."
 MSG_PASSWORD_CHANGE_NO_ACCOUNT = "لا يمكن تغيير كلمة المرور لهذا الحساب."
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
+_WHITESPACE_RE = re.compile(r"\s+")
+MAX_DEVICE_NAME_LENGTH = 200
+DEFAULT_DEVICE_NAME = "Unknown device"
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def sanitize_device_name(device_name: Optional[str], user_agent: Optional[str] = None) -> str:
+    """Returns a sanitized, length-bounded device label with User-Agent fallback."""
+    for candidate in (device_name, user_agent):
+        if not candidate or not isinstance(candidate, str):
+            continue
+        cleaned = _CONTROL_CHARS_RE.sub(" ", candidate)
+        cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip()
+        if cleaned:
+            return cleaned[:MAX_DEVICE_NAME_LENGTH]
+    return DEFAULT_DEVICE_NAME
+
+
+def clear_active_session_fields(user: User) -> None:
+    user.active_session_id = None
+    user.active_device_name = None
+    user.active_login_at = None
+    user.active_last_seen_at = None
 
 
 def change_password_limiter_key(user_id: int) -> str:
@@ -268,6 +300,7 @@ class AuthService:
 
         if role_changed or password_changed:
             user.token_version = (user.token_version or 0) + 1
+            clear_active_session_fields(user)
             self.revoke_refresh_family(user_id=user.user_id)
 
         self.db.commit()
@@ -317,6 +350,12 @@ class AuthService:
         db_user.hashed_password = hash_password(new_password)
         db_user.must_change_password = False
         db_user.token_version = (db_user.token_version or 0) + 1
+        # If the user had an active single session, rotate sid in-place so the new
+        # token pair returned to this caller stays valid on the same device.
+        if db_user.active_session_id:
+            now_utc = datetime.now(timezone.utc)
+            db_user.active_session_id = str(uuid.uuid4())
+            db_user.active_last_seen_at = now_utc
         self.revoke_refresh_family(user_id=db_user.user_id)
         self.db.commit()
         self.db.refresh(db_user)
@@ -365,6 +404,7 @@ class AuthService:
         user.is_active = not user.is_active
         user.token_version = (user.token_version or 0) + 1
         if not user.is_active:
+            clear_active_session_fields(user)
             self.revoke_refresh_family(user_id=user.user_id)
         self.db.commit()
         self.db.refresh(user)
@@ -421,12 +461,140 @@ class AuthService:
         }
         return create_access_token(payload)
 
+    def _is_session_currently_active(self, user: User, now_utc: datetime) -> bool:
+        """True if user holds an active_session_id whose last_seen/login timestamp is within idle timeout."""
+        if not user.active_session_id:
+            return False
+        last_seen = _as_utc(user.active_last_seen_at) or _as_utc(user.active_login_at)
+        if last_seen is None:
+            return False
+        timeout_seconds = session_idle_timeout_seconds(self.db)
+        return (now_utc - last_seen).total_seconds() < timeout_seconds
+
+    def claim_active_session_and_issue_tokens(
+        self,
+        user: User,
+        client_ip: Optional[str] = None,
+        device_name: Optional[str] = None,
+        user_agent: Optional[str] = None,
+    ) -> Tuple[str, str, int]:
+        """
+        Atomically enforces Single Active Session per User on login:
+        - Acquires SQLite write lock so concurrent logins on two devices cannot both win.
+        - Rejects with HTTP 409 AUTH_SESSION_ALREADY_ACTIVE if another unexpired session is active.
+        - Otherwise revokes any lingering refresh tokens (e.g. from a crashed/expired session),
+          claims a new active_session_id, and issues access (with `sid`) + refresh tokens.
+        """
+        _acquire_sqlite_write_lock(self.db)
+        # Re-read fresh session state inside the write lock.
+        fresh_user = self.db.get(User, user.user_id)
+        if fresh_user is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="المستخدم غير موجود أو تم حذفه.")
+        self.db.refresh(fresh_user)
+
+        now_utc = datetime.now(timezone.utc)
+        if self._is_session_currently_active(fresh_user, now_utc):
+            existing_device = fresh_user.active_device_name or DEFAULT_DEVICE_NAME
+            login_at_utc = _as_utc(fresh_user.active_login_at) or _as_utc(fresh_user.active_last_seen_at) or now_utc
+            login_at_iso = login_at_utc.isoformat()
+            raise CodedHTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                code="AUTH_SESSION_ALREADY_ACTIVE",
+                message_ar=(
+                    f'هذا الحساب نشط بالفعل على جهاز "{existing_device}" منذ {login_at_iso}. '
+                    f"يرجى تسجيل الخروج من الجهاز الآخر أو التواصل مع مدير النظام لتحرير الجلسة."
+                ),
+                device_name=existing_device,
+                login_at=login_at_iso,
+            )
+
+        # Revoke any lingering refresh tokens from an expired/crashed prior session.
+        self.db.query(RefreshToken).filter(
+            RefreshToken.user_id == fresh_user.user_id,
+            RefreshToken.revoked_at.is_(None),
+        ).update({"revoked_at": now_utc})
+        refresh_grace_cache.invalidate_user(fresh_user.user_id)
+
+        session_id = str(uuid.uuid4())
+        fresh_user.active_session_id = session_id
+        fresh_user.active_device_name = sanitize_device_name(device_name, user_agent)
+        fresh_user.active_login_at = now_utc
+        fresh_user.active_last_seen_at = now_utc
+
+        access_token, raw_refresh, expires_in = self.issue_tokens(
+            fresh_user,
+            client_ip=client_ip,
+            session_id=session_id,
+            commit=True,
+        )
+        invalidate_permission_cache(fresh_user.user_id)
+        return access_token, raw_refresh, expires_in
+
+    def release_user_session(self, user_id: int, actor: User) -> Dict[str, Any]:
+        """
+        ADMIN-only force-release: clears active session columns, increments token_version,
+        revokes all refresh tokens, disconnects open WebSockets, and writes an AuditLog record.
+        """
+        user = self.db.query(User).filter(User.user_id == user_id).first()
+        if not user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="المستخدم غير موجود.")
+
+        previous_session_id = user.active_session_id
+        previous_device_name = user.active_device_name
+        previous_login_at = _as_utc(user.active_login_at).isoformat() if user.active_login_at else None
+        was_active = bool(previous_session_id)
+
+        clear_active_session_fields(user)
+        user.token_version = (user.token_version or 0) + 1
+        now_utc = datetime.now(timezone.utc)
+        self.db.query(RefreshToken).filter(
+            RefreshToken.user_id == user.user_id,
+            RefreshToken.revoked_at.is_(None),
+        ).update({"revoked_at": now_utc})
+        self.db.commit()
+        self.db.refresh(user)
+
+        refresh_grace_cache.invalidate_user(user.user_id)
+        websocket_manager.disconnect_user_sockets(user.user_id)
+        invalidate_permission_cache(user.user_id)
+
+        AuditLogService(self.db).log_activity(
+            entity_type="User",
+            entity_id=user.user_id,
+            entity_code=user.username,
+            action="UPDATE",
+            performed_by=actor.username if actor else "SYSTEM",
+            changes_summary="Administrator force-released user active session.",
+            old_data={
+                "active_session_id": previous_session_id,
+                "active_device_name": previous_device_name,
+                "active_login_at": previous_login_at,
+            },
+            new_data={
+                "active_session_id": None,
+                "active_device_name": None,
+                "active_login_at": None,
+                "token_version": user.token_version,
+            },
+        )
+
+        return {
+            "status": "success",
+            "user_id": user.user_id,
+            "username": user.username,
+            "released": was_active,
+            "previous_device_name": previous_device_name,
+            "previous_login_at": previous_login_at,
+            "message": "تم تحرير جلسة المستخدم بنجاح.",
+        }
+
     def issue_tokens(
         self,
         user: User,
         client_ip: Optional[str] = None,
         family_id: Optional[str] = None,
         commit: bool = True,
+        session_id: Optional[str] = None,
     ) -> Tuple[str, str, int]:
         """
         R-01/R-02: Issues a short-lived access token and a cryptographically secure refresh token.
@@ -434,13 +602,17 @@ class AuthService:
         Returns: (access_token, raw_refresh_token, expires_in_seconds)
         """
         expires_in = settings.JWT_ACCESS_TOKEN_EXPIRE_SECONDS
+        claims = {
+            "sub": str(user.user_id),
+            "username": user.username,
+            "role": user.role,
+            "tv": user.token_version or 0,
+        }
+        effective_sid = session_id if session_id is not None else user.active_session_id
+        if effective_sid:
+            claims["sid"] = effective_sid
         access_token = create_access_token(
-            {
-                "sub": str(user.user_id),
-                "username": user.username,
-                "role": user.role,
-                "tv": user.token_version or 0,
-            },
+            claims,
             expires_in_seconds=expires_in,
         )
 
@@ -546,6 +718,7 @@ class AuthService:
 
                 # Invalidate all access tokens across all devices for this user
                 user.token_version = (user.token_version or 0) + 1
+                clear_active_session_fields(user)
                 self.db.commit()
 
                 AuditLogService(self.db).log_activity(
@@ -573,8 +746,14 @@ class AuthService:
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token has expired. Please log in again.")
 
             # Normal rotation (single atomic transaction -> single active child in DB)
+            if user.active_session_id:
+                user.active_last_seen_at = now_utc
             access_token, new_refresh, expires_in = self.issue_tokens(
-                user, client_ip=client_ip, family_id=record.family_id, commit=False
+                user,
+                client_ip=client_ip,
+                family_id=record.family_id,
+                commit=False,
+                session_id=user.active_session_id,
             )
             new_hash = hash_refresh_token(new_refresh)
             record.revoked_at = now_utc
@@ -667,6 +846,14 @@ class AuthService:
                         status_code=status.HTTP_401_UNAUTHORIZED,
                         detail="Token session expired or revoked.",
                     )
+                token_sid = jwt_payload.get("sid")
+                if token_sid is not None and (
+                    not jwt_user.active_session_id or token_sid != jwt_user.active_session_id
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Token session expired or revoked.",
+                    )
                 exp_ts = jwt_payload.get("exp")
                 jwt_expires_at = (
                     datetime.fromtimestamp(exp_ts, tz=timezone.utc)
@@ -746,12 +933,16 @@ class AuthService:
         else:
             self.db.commit()
 
+        actor = jwt_user or refresh_user
+        if actor is not None:
+            clear_active_session_fields(actor)
+            self.db.commit()
+            invalidate_permission_cache(actor.user_id)
         if refresh_record is not None:
             refresh_grace_cache.invalidate_family(refresh_record.family_id)
         elif jwt_user is not None:
             refresh_grace_cache.invalidate_user(jwt_user.user_id)
 
-        actor = jwt_user or refresh_user
         return actor.username
 
     def revoke_refresh_family(self, raw_refresh_token: Optional[str] = None, user_id: Optional[int] = None) -> int:
@@ -957,6 +1148,7 @@ class AuthService:
                 self.db.delete(up)
 
         if role_changed:
+            clear_active_session_fields(user)
             self.revoke_refresh_family(user_id=user.user_id)
 
         self.db.commit()

@@ -355,6 +355,15 @@
       "note"
     ]
   },
+  "AUTH_SESSION_ALREADY_ACTIVE": {
+    "params": [
+      "device_name",
+      "login_at"
+    ],
+    "parts": [
+      "note"
+    ]
+  },
   "BANK_PACKAGE_INCOMPLETE": {
     "params": [],
     "parts": [

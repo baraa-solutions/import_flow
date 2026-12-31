@@ -397,9 +397,16 @@ def test_logout_2_invalid_expired_revoked_or_rotated_refresh_returns_401_and_lea
 def test_logout_3_expired_or_absent_access_with_valid_refresh_revokes_only_that_family(isolated_auth_app):
     client, SessionFactory, user_a, user_b, _ = isolated_auth_app
 
-    # User A has two independent sessions (two families) + User B has one session
+    # User A has an active login session (A1) plus a second refresh-token family (A2, e.g. pre-upgrade
+    # legacy family issued directly in DB — /login itself strictly enforces single active session -> 409).
     sess_a1 = _login(client, "auth_user_a", "UserAPass123!")
-    sess_a2 = _login(client, "auth_user_a", "UserAPass123!")
+    db = SessionFactory()
+    try:
+        db_user_a = db.get(User, user_a.user_id)
+        _acc_a2, ref_a2, _exp_a2 = AuthService(db).issue_tokens(db_user_a)
+        sess_a2 = {"refresh_token": ref_a2}
+    finally:
+        db.close()
     sess_b1 = _login(client, "auth_user_b", "UserBPass123!")
 
     # Expired legitimately-signed access token for User A
@@ -739,6 +746,9 @@ def test_trusted_proxy_xff_resolution_only_honors_configured_proxies(isolated_au
     )
     assert rep_spoof.status_code == 200
     assert rep_spoof.json()["refresh_token"] == r2
+
+    # Logout before starting the trusted-proxy test (single active session per user).
+    assert client.post("/api/v1/auth/logout", json={"refresh_token": r2}).status_code == 200
 
     # Trusted proxy ("testclient" peer): right-most non-trusted XFF hop is enforced
     monkeypatch.setattr(settings, "TRUSTED_PROXY_IPS", ["testclient"])

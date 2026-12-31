@@ -101,7 +101,13 @@ def login(request: Request, credentials: LoginRequest, db: Session = Depends(get
     login_limiter.record_success_key(user_key)
 
     client_ip = resolve_client_ip(request)
-    access_token, refresh_token, expires_in = service.issue_tokens(user, client_ip=client_ip)
+    user_agent = request.headers.get("user-agent")
+    access_token, refresh_token, expires_in = service.claim_active_session_and_issue_tokens(
+        user,
+        client_ip=client_ip,
+        device_name=credentials.device_name,
+        user_agent=user_agent,
+    )
 
     # Clean up stale tokens opportunistically (R-01 30-day cleanup)
     try:
@@ -263,6 +269,17 @@ def toggle_user_status(
     """Activate or deactivate a user — Requires 'users.manage' permission or Admin. Cannot deactivate yourself."""
     service = AuthService(db)
     return service.toggle_user_status(user_id, actor=current_user)
+
+
+@router.post("/users/{user_id}/release-session")
+def release_user_session(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Force-release a user's active session (ADMIN only). Revokes active tokens and writes an AuditLog."""
+    service = AuthService(db)
+    return service.release_user_session(user_id, actor=current_user)
 
 
 # ─── RBAC Permissions & Roles Endpoints ───────────────────────────────────────

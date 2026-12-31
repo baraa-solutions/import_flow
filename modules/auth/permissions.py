@@ -1,10 +1,12 @@
 import os
+from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from database.database import get_db, SessionLocal
 from modules.users.model import User, Role, Permission, UserPermission, RolePermission
 from modules.auth.security import decode_access_token
+from modules.common.system_parameters import session_idle_timeout_seconds
 from settings import ALLOW_DEV_AUTH_BYPASS
 from utils.cache_manager import memory_cache
 
@@ -210,6 +212,15 @@ def effective_role_code(user: Optional[User]) -> Optional[str]:
     return role_code or user.role
 
 
+SESSION_LAST_SEEN_THROTTLE_SECONDS = 60.0
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
 def _dev_bypass_fallback_user(
     db: Session,
     x_user_role: Optional[str] = None,
@@ -309,6 +320,46 @@ def resolve_user(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="حساب المستخدم معطّل. تواصل مع مدير النظام."
             )
+        # Single Active Session per User (Batch B / #5.a):
+        # Enforce sid match when the token carries a sid claim (tokens from /login).
+        # Legacy/unit-test tokens minted without sid remain backward compatible.
+        token_sid = payload.get("sid")
+        if token_sid is not None:
+            if not user.active_session_id or token_sid != user.active_session_id:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Token session expired or revoked."
+                )
+            now_utc = datetime.now(timezone.utc)
+            last_seen = _as_utc(user.active_last_seen_at) or _as_utc(user.active_login_at)
+            timeout_seconds = session_idle_timeout_seconds(db)
+            if last_seen is not None and (now_utc - last_seen).total_seconds() >= timeout_seconds:
+                if not db.new and not db.dirty and not db.deleted:
+                    user.active_session_id = None
+                    user.active_device_name = None
+                    user.active_login_at = None
+                    user.active_last_seen_at = None
+                    try:
+                        db.commit()
+                    except Exception:
+                        db.rollback()
+                    invalidate_permission_cache(user.user_id)
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Token session expired due to inactivity."
+                )
+            # Throttle active_last_seen_at writes to at most once every 60s to avoid SQLite contention.
+            if (
+                (last_seen is None or (now_utc - last_seen).total_seconds() >= SESSION_LAST_SEEN_THROTTLE_SECONDS)
+                and not db.new
+                and not db.dirty
+                and not db.deleted
+            ):
+                user.active_last_seen_at = now_utc
+                try:
+                    db.commit()
+                except Exception:
+                    db.rollback()
         memory_cache.set(cache_key, {"is_active": True, "role": user.role, "username": user.username}, ttl_seconds=30)
         return user
 

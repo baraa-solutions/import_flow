@@ -59,6 +59,7 @@ class ChangeOwnPasswordResponse(UserResponse):
 class LoginRequest(BaseModel):
     username_or_email: str
     password: str
+    device_name: Optional[str] = None
 
 
 class RefreshRequest(BaseModel):

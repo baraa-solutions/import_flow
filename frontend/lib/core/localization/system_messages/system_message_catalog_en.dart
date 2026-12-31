@@ -2421,6 +2421,9 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'AUTH_PERMISSIONS_LOAD_FAILED': {
     'note': 'Failed to load permissions',
   },
+  'AUTH_SESSION_ALREADY_ACTIVE': {
+    'note': 'This account is already active on device "{device_name}" since {login_at}. Please sign out from the other device or ask an administrator to release the session.',
+  },
   'BANK_PACKAGE_INCOMPLETE': {
     'note': 'Cannot advance Form 4 on an incomplete bank package without a manager exception in AuditLog.',
   },

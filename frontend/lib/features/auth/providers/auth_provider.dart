@@ -8,6 +8,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/network/network_security.dart';
 import '../models/user_model.dart';
 import 'auth_tab_coordinator.dart';
+import 'device_name_provider.dart';
 
 /// Explicit outcome of an access-token refresh attempt so transient network or
 /// 5xx server failures never log the user out, while definitive 401/403 auth
@@ -25,6 +26,7 @@ class AuthState {
   final bool isAuthenticated;
   final bool isLoading;
   final String? errorMessage;
+  final Object? loginError;
 
   const AuthState({
     this.user,
@@ -33,6 +35,7 @@ class AuthState {
     this.isAuthenticated = false,
     this.isLoading = false,
     this.errorMessage,
+    this.loginError,
   });
 
   AuthState copyWith({
@@ -42,6 +45,7 @@ class AuthState {
     bool? isAuthenticated,
     bool? isLoading,
     String? errorMessage,
+    Object? loginError,
   }) {
     return AuthState(
       user: user ?? this.user,
@@ -50,6 +54,7 @@ class AuthState {
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
+      loginError: loginError,
     );
   }
 }
@@ -501,14 +506,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<bool> login(String usernameOrEmail, String password) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
+  Future<bool> login(String usernameOrEmail, String password, {String? deviceName}) async {
+    state = state.copyWith(isLoading: true, errorMessage: null, loginError: null);
     try {
+      final resolvedDevice = (deviceName != null && deviceName.trim().isNotEmpty)
+          ? deviceName.trim()
+          : resolveLoginDeviceName();
       final response = await _dio.post(
         '${ApiConstants.baseUrl}/auth/login',
         data: {
           'username_or_email': usernameOrEmail.trim(),
           'password': password.trim(),
+          'device_name': resolvedDevice,
         },
       );
 
@@ -531,18 +540,29 @@ class AuthNotifier extends StateNotifier<AuthState> {
         refreshToken: refreshToken,
         isAuthenticated: true,
         isLoading: false,
+        loginError: null,
       );
       _tabCoordinator.notifySessionUpdated();
       return true;
     } on DioException catch (e) {
       String msg = 'اسم المستخدم أو كلمة المرور غير صحيحة.';
-      if (e.response != null && e.response?.data != null && e.response?.data['detail'] != null) {
-        msg = e.response?.data['detail'].toString() ?? msg;
+      final data = e.response?.data;
+      if (data is Map && data['detail'] != null) {
+        final detail = data['detail'];
+        if (detail is Map && detail['message'] != null) {
+          msg = detail['message'].toString();
+        } else {
+          msg = detail.toString();
+        }
       }
-      state = state.copyWith(isLoading: false, errorMessage: msg);
+      state = state.copyWith(isLoading: false, errorMessage: msg, loginError: e);
       return false;
     } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: 'تعذر الاتصال بخادم المصادقة: $e');
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'تعذر الاتصال بخادم المصادقة: $e',
+        loginError: e,
+      );
       return false;
     }
   }
