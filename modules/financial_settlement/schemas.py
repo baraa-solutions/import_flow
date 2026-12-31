@@ -117,6 +117,9 @@ class ExpenseInvoiceSchema(BaseModel):
     notes: Optional[str] = None
     vat_amount: Optional[float] = Field(None, ge=0.0, allow_inf_nan=False)
     wht_amount: Optional[float] = Field(None, ge=0.0, allow_inf_nan=False)
+    provider_id: Optional[int] = None
+    is_foreign: Optional[bool] = None
+    wht_subject: Optional[bool] = None
 
     @field_validator("currency")
     @classmethod
@@ -508,6 +511,9 @@ class AggregatedInvoiceItemSchema(BaseModel):
     is_estimated: bool = Field(False, description="Whether this invoice line is an estimated accrual")
     payer: Optional[str] = Field(None, description="Importer, Buyer, Seller, or Exporter")
     is_seller_paid: Optional[bool] = Field(None, description="True when paid by the seller/exporter under the shipment Incoterm")
+    provider_id: Optional[int] = None
+    is_foreign: Optional[bool] = None
+    wht_subject: Optional[bool] = None
 
 
 class InvoicesPartySummary(BaseModel):

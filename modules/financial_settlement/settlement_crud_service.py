@@ -127,6 +127,7 @@ from .landed_cost_engine_service import (
     SettlementFx, _as_date, purchase_order_rate_to_egp, _purchase_orders_of_file,
     _line_item_name, file_po_line_shares, _items_from_purchase_orders,
     _resolve_client_expense_rates, _derive_expense_egp, _validate_client_expenses,
+    _validate_expense_wht_policy,
     _duty_row, _customs_duty_rows, _recalculate_in_place, recalculate_settlement_totals,
     _audit, _audit_import_file, _settlement_snapshot_dict, build_initial_settlement
 )
@@ -256,6 +257,7 @@ def update_settlement_service(
         _resolve_client_expense_rates(update_data["expense_invoices"], SettlementFx(db, "commercial"))
         _derive_expense_egp(update_data["expense_invoices"])
         _validate_client_expenses(update_data["expense_invoices"])
+        _validate_expense_wht_policy(db, update_data["expense_invoices"])
     if "incoterm_code" in update_data:
         old_inc = normalize_incoterm(existing.incoterm_code, default="FOB")
         new_inc = normalize_incoterm(update_data["incoterm_code"], default="FOB")

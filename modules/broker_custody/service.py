@@ -50,7 +50,21 @@ def _broker_tax(master, data, row=None):
         return getattr(row, key) if row is not None and value is None else value
 
     rate = to_decimal(field("tax_withholding_rate"))
-    claimed = "tax_withholding_rate" in data.model_fields_set and rate > 0
+    explicit_rate = "tax_withholding_rate" in data.model_fields_set
+    explicit_subject = "wht_subject" in data.model_fields_set
+    if (
+        row is not None
+        and master is not None
+        and master.is_foreign
+        and (to_decimal(getattr(row, "tax_withholding_rate", 0)) > 0 or to_decimal(getattr(row, "tax_withheld_amount", 0)) > 0)
+        and not (
+            (explicit_rate and rate == 0)
+            or (explicit_subject and data.wht_subject is False)
+        )
+    ):
+        from modules.common.withholding_tax import foreign_error
+        raise foreign_error()
+    claimed = explicit_rate and rate > 0
     subject = resolve_subject(master, field("wht_subject"), claimed=claimed)
     category = field("receipt_type" if hasattr(data, "receipt_type") else "expense_category")
     if (category or "").strip().upper() in {

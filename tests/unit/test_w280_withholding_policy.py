@@ -342,3 +342,201 @@ def test_odoo_export_guard_rejects_foreign_or_nonsubject_wht(db):
         with pytest.raises(HTTPException) as exc:
             generate_odoo_journal_entry_service(db, settlement.settlement_id)
         assert exc.value.detail["code"] == expected_code
+
+    # Finding #1: Odoo guard falls back to live ExternalServiceProvider lookup by provider_id
+    settlement.expense_invoices = [
+        {"invoice_no": "F-LIVE", "category": "Freight", "currency": "EGP",
+         "amount_egp": 1000, "wht_amount_egp": 10, "provider_id": 2}
+    ]
+    db.flush()
+    with pytest.raises(HTTPException) as exc:
+        generate_odoo_journal_entry_service(db, settlement.settlement_id)
+    assert exc.value.detail["code"] == "WHT_FOREIGN_FORBIDDEN"
+
+    settlement.expense_invoices = [
+        {"invoice_no": "N-LIVE", "category": "Clearance", "currency": "EGP",
+         "amount_egp": 1000, "wht_amount_egp": 10, "provider_id": 3}
+    ]
+    db.flush()
+    with pytest.raises(HTTPException) as exc:
+        generate_odoo_journal_entry_service(db, settlement.settlement_id)
+    assert exc.value.detail["code"] == "WHT_VAT_INVALID"
+
+
+def test_r2_settlement_crud_and_expense_row_propagate_and_enforce_wht(db):
+    from modules.financial_settlement.actual_settlement_service import settlement_expense_row
+    from modules.financial_settlement.landed_cost_engine_service import _validate_expense_wht_policy
+    from modules.financial_settlement.schemas import AggregatedInvoiceItemSchema
+
+    agg = AggregatedInvoiceItemSchema(
+        invoice_no="CL-9", party_type="BROKER", party_type_ar="مخلص", party_name="Broker 2",
+        category="Clearance", category_ar="تخليص", currency="EGP", exchange_rate=1.0,
+        amount_fc=1000, amount_egp=1000, net_payable_egp=1000,
+        provider_id=2, is_foreign=True, wht_subject=False,
+    )
+    row = settlement_expense_row(agg, "Equal")
+    assert row["provider_id"] == 2
+    assert row["is_foreign"] is True
+    assert row["wht_subject"] is False
+
+    for bad in [
+        [{"invoice_no": "X1", "provider_id": 2, "wht_amount_egp": 10}],
+        [{"invoice_no": "X2", "provider_name": "Broker 2", "wht_amount_egp": 10}],
+        [{"invoice_no": "X3", "provider_id": 3, "wht_amount_egp": 10}],
+    ]:
+        with pytest.raises(HTTPException) as exc:
+            _validate_expense_wht_policy(db, bad)
+        assert exc.value.detail["code"] in ("WHT_FOREIGN_FORBIDDEN", "WHT_VAT_INVALID")
+
+
+def test_r2_is_foreign_country_conflict_and_supplier_update(db):
+    from modules.common.withholding_tax import check_master, is_foreign_country
+    from modules.suppliers.model import Supplier
+
+    assert is_foreign_country("China", "EG") is True
+    assert is_foreign_country("Egypt", "GB") is True
+    assert is_foreign_country("Egypt", "EG") is False
+    assert is_foreign_country(None, "EG") is False
+    assert is_foreign_country(None, None) is True
+
+    sup = Supplier(
+        supplier_code="SUP-DOM", company_name="Local Co", supplier_type="Manufacturer",
+        registration_type="Local", foreign_exporter_id="LOC-1",
+        foreign_exporter_country="Egypt", foreign_exporter_country_code="EG",
+        address="Cairo", wht_subject=True,
+    )
+    changes = {"foreign_exporter_country": "China"}
+    check_master(changes, sup, supplier=True)
+    assert changes["wht_subject"] is False
+    with pytest.raises(HTTPException) as exc:
+        check_master({"foreign_exporter_country": "China", "wht_subject": True}, sup, supplier=True)
+    assert exc.value.detail["code"] == "WHT_FOREIGN_FORBIDDEN"
+
+
+def test_r2_validate_supplier_invoice_strict_parsing(db):
+    from modules.common.withholding_tax import validate_supplier_invoice
+    from modules.suppliers.model import Supplier
+
+    dom = Supplier(
+        supplier_code="SUP-DOM2", company_name="Local Co 2", supplier_type="Manufacturer",
+        registration_type="Local", foreign_exporter_id="LOC-2",
+        foreign_exporter_country="Egypt", foreign_exporter_country_code="EG",
+        address="Cairo", wht_subject=True,
+    )
+    db.add(dom)
+    db.flush()
+
+    with pytest.raises(HTTPException) as exc:
+        validate_supplier_invoice(dom, {"amount": 1000, "wht_amount": True})
+    assert exc.value.detail["code"] == "WHT_VAT_INVALID"
+
+    assert validate_supplier_invoice(dom, {"amount": 1000, "wht_subject": "false", "wht_deducted": "false"}) is False
+
+    with pytest.raises(HTTPException) as exc:
+        validate_supplier_invoice(dom, {"amount": 1000, "wht_subject": False, "vat_amount": -5})
+    assert exc.value.detail["code"] == "WHT_VAT_INVALID"
+
+    with pytest.raises(HTTPException) as exc:
+        validate_supplier_invoice(dom, {"amount_egp": 11400, "vat_included": "true", "vat_amount": 0})
+    assert exc.value.detail["code"] == "WHT_VAT_REQUIRED"
+
+
+def test_r2_form41_skips_legacy_unresolvable_rows_instead_of_crashing(db):
+    from modules.logistics_invoices.model import LogisticsServiceInvoice
+
+    valid = lsi(db, invoice_number="LS-VALID")
+    legacy_bad_vat = LogisticsServiceInvoice(
+        shipment_id=1, partner_id=1, partner_name="Broker 1", partner_type="clearance",
+        invoice_code="LSI-LEG-VAT", invoice_number="LS-LEG-1",
+        invoice_date=valid.invoice_date, currency="EGP", exchange_rate=1,
+        total_amount_egp=11400, vat_included=True, vat_amount=0,
+        wht_subject=None, wht_deducted=True, wht_amount=114, net_payable_egp=11286,
+        is_active=True,
+    )
+    db.add(legacy_bad_vat)
+    db.commit()
+
+    report = LogisticsInvoicesService(db).get_wht_form41_report(valid.invoice_date.year)
+    assert [r.invoice_number for r in report.records] == ["LS-VALID"]
+
+
+def test_r2_broker_custody_legacy_foreign_patch_and_model_checks(db):
+    from modules.broker_custody.model import (
+        BrokerCustodyAdvance, BrokerExpenseItem, BrokerSettlementReceipt,
+    )
+    from modules.broker_custody.schemas import BrokerExpenseItemUpdate
+    from modules.broker_custody.service import BrokerCustodyService
+
+    bsr_cks = {c.name for c in BrokerSettlementReceipt.__table__.constraints if getattr(c, "name", None)}
+    bei_cks = {c.name for c in BrokerExpenseItem.__table__.constraints if getattr(c, "name", None)}
+    assert any("ck_bsr_vat_amount_nonneg" in n for n in bsr_cks)
+    assert any("ck_bei_vat_amount_nonneg" in n for n in bei_cks)
+
+    adv = BrokerCustodyAdvance(
+        advance_code="ADV-LEG-F", import_file_id=1, broker_id=2, broker_name="Broker 2",
+        advance_amount=5000, disbursement_date=date.today(),
+    )
+    db.add(adv)
+    db.flush()
+    item = BrokerExpenseItem(
+        advance_id=adv.advance_id, expense_category="HANDLING_AND_PORTERAGE",
+        amount=1000, tax_withholding_rate=Decimal("0.01"), tax_withheld_amount=Decimal("10"),
+        net_settled_amount=Decimal("990"),
+    )
+    db.add(item)
+    db.commit()
+
+    svc = BrokerCustodyService(db)
+    with pytest.raises(HTTPException) as exc:
+        svc.update_expense_item(item.item_id, BrokerExpenseItemUpdate(amount=1200))
+    assert exc.value.detail["code"] == "WHT_FOREIGN_FORBIDDEN"
+
+    cleared = svc.update_expense_item(item.item_id, BrokerExpenseItemUpdate(wht_subject=False))
+    assert cleared.tax_withholding_rate == 0
+    assert cleared.tax_withheld_amount == 0
+    assert cleared.net_settled_amount == 1000
+
+
+def test_r2_unpriced_lsi_and_fx_repriced_clearance_warning(db):
+    from modules.customs_clearance.model import ClearanceExpenseInvoice
+    from modules.financial_settlement.settlement_invoice_aggregators import (
+        aggregate_clearance_invoices, aggregate_logistics_service_invoices,
+    )
+    from modules.logistics_invoices.model import LogisticsServiceInvoice
+
+    unpriced_lsi = LogisticsServiceInvoice(
+        shipment_id=1, partner_id=1, partner_name="Broker 1", partner_type="clearance",
+        invoice_code="LSI-UNP", invoice_number="LS-UNP",
+        invoice_date=date(2026, 1, 1), currency="USD", exchange_rate=0,
+        total_amount_fx=100, total_amount_egp=0, vat_included=False, vat_amount=0,
+        wht_subject=True, wht_deducted=True, wht_amount=50, net_payable_egp=0,
+        is_active=True,
+    )
+    db.add(unpriced_lsi)
+    fx_cl = ClearanceExpenseInvoice(
+        import_file_id=1, invoice_code="CL-FX-WARN", invoice_number="CL-FX-1",
+        invoice_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        provider_id=1, provider_name="Broker 1", expense_category="BROKER_FEES",
+        currency="USD", amount_fx=100, exchange_rate=1.0, amount_egp=100,
+        vat_included=False, vat_amount=14, wht_subject=True, wht_deducted=True,
+        wht_amount=1, net_payable_egp=113,
+    )
+    db.add(fx_cl)
+    db.commit()
+
+    lsi_rows = aggregate_logistics_service_invoices(db, 1, preview=True, messages=[])
+    assert lsi_rows[0].amount_egp is None
+    assert lsi_rows[0].withholding_tax_amount_egp == 0.0
+
+    from modules.currencies.model import Currency, ExchangeRate
+    usd = Currency(currency_code="USD", currency_name="US Dollar", currency_symbol="$")
+    db.add(usd)
+    db.flush()
+    db.add(ExchangeRate(currency_id=usd.currency_id, commercial_rate=Decimal("50"),
+                        customs_rate=Decimal("50"), effective_date=date(2026, 1, 1)))
+    db.commit()
+    from modules.financial_settlement.landed_cost_engine_service import SettlementFx
+    msgs = []
+    imp = db.get(ImportFile, 1)
+    aggregate_clearance_invoices(db, 1, SettlementFx(db, "commercial"), imp, msgs, [], preview=True)
+    assert any(m.code == "WHT_VAT_INVALID" for m in msgs)

@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import relationship
 
 from database.database import Base
@@ -51,6 +51,9 @@ class CustomsBrokerAdvance(Base):
 
 class BrokerSettlementReceipt(Base):
     __tablename__ = "broker_settlement_receipts"
+    __table_args__ = (
+        CheckConstraint("vat_amount IS NULL OR vat_amount >= 0", name="ck_bsr_vat_amount_nonneg"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True, index=True)
     advance_id = Column(Integer, ForeignKey("customs_broker_advances.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -143,6 +146,9 @@ class BrokerCustodyAdvance(Base):
 
 class BrokerExpenseItem(Base):
     __tablename__ = "broker_expense_items"
+    __table_args__ = (
+        CheckConstraint("vat_amount IS NULL OR vat_amount >= 0", name="ck_bei_vat_amount_nonneg"),
+    )
 
     # Primary Key
     item_id = Column(Integer, primary_key=True, autoincrement=True, index=True)

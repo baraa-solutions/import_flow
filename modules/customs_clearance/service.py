@@ -3221,7 +3221,7 @@ def record_clearance_invoice_service(
             currency=currency,
             amount_fx=payload.amount_fx or 0.0,
             exchange_rate=stored_rate,
-            amount_egp=amount_egp,
+            amount_egp=amount_egp_dec,
             vat_included=payload.vat_included,
             vat_amount=vat_dec,
             wht_subject=subject,

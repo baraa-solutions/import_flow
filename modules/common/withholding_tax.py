@@ -13,9 +13,16 @@ ZERO = Decimal("0")
 
 
 def is_foreign_country(country: str | None, code: str | None = None) -> bool:
-    """Prefer the supplier ISO code. Unknown domicile cannot authorize a deduction."""
-    value = (code or "").strip() or (country or "").strip()
-    return value.casefold() not in _EGYPT
+    """Fail closed: unknown domicile or conflicting country/ISO code is treated as foreign."""
+    iso = (code or "").strip()
+    name = (country or "").strip()
+    if not iso and not name:
+        return True
+    if iso and iso.casefold() not in _EGYPT:
+        return True
+    if name and name.casefold() not in _EGYPT:
+        return True
+    return False
 
 
 def check_master(changes: dict, current=None, *, supplier=False) -> None:
@@ -91,20 +98,51 @@ def clearance_rate(db, on_date: date, invoice_code: str) -> Decimal:
     return to_decimal(record.rate_percent)
 
 
+def _parse_bool(value: Any, *, field_name: str, allow_none: bool = False) -> bool | None:
+    if value is None:
+        return None if allow_none else False
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        norm = value.strip().casefold()
+        if norm in {"true", "1", "yes"}:
+            return True
+        if norm in {"false", "0", "no", ""}:
+            return False
+    raise CodedHTTPException(422, "WHT_PROVIDER_REQUIRED", f"حدد قيمة منطقية صحيحة للحقل {field_name}.")
+
+
+def _safe_decimal(value: Any) -> Decimal:
+    if isinstance(value, bool):
+        raise CodedHTTPException(422, "WHT_VAT_INVALID", "تحقق من بيانات الضريبة.")
+    try:
+        return to_decimal(value)
+    except (ValueError, TypeError, ArithmeticError) as exc:
+        raise CodedHTTPException(422, "WHT_VAT_INVALID", "تحقق من بيانات الضريبة.") from exc
+
+
 def validate_supplier_invoice(supplier, data: Any) -> bool:
     """Validate unstructured import-file invoice rows before writing their JSON."""
     row = data if isinstance(data, dict) else data.model_dump()
-    try:
-        claim = bool(row.get("wht_deducted")) or any(to_decimal(row.get(k)) for k in (
+    wht_deducted = _parse_bool(row.get("wht_deducted"), field_name="wht_deducted")
+    claim = bool(wht_deducted) or any(
+        _safe_decimal(row.get(k)) != ZERO
+        for k in (
             "wht_amount", "wht_rate", "tax_withholding_rate", "tax_withheld_amount",
             "withholding_tax_amount_egp", "wht_amount_egp", "withholding_tax_rate",
-        ))
-    except ValueError as exc:
-        raise CodedHTTPException(422, "WHT_VAT_INVALID", "تحقق من بيانات الضريبة.") from exc
-    flag = row.get("wht_subject")
-    if flag is not None and not isinstance(flag, bool):
-        raise CodedHTTPException(422, "WHT_PROVIDER_REQUIRED", "حدد خضوع المورد للخصم من المنبع بنعم أو لا.")
+        )
+    )
+    flag = _parse_bool(row.get("wht_subject"), field_name="wht_subject", allow_none=True)
+    vat_included = bool(_parse_bool(row.get("vat_included"), field_name="vat_included"))
+    vat_val = _safe_decimal(row.get("vat_amount"))
+    if vat_val < ZERO:
+        raise CodedHTTPException(422, "WHT_VAT_INVALID", "تحقق من قيمة الضريبة ومبلغ الفاتورة.")
     subject = resolve_subject(supplier, flag, claimed=claim)
-    if subject and row.get("vat_included"):
-        taxable_base(row.get("amount"), True, row.get("vat_amount"))
+    if subject and vat_included:
+        raw_amount = row.get("amount")
+        if raw_amount is None:
+            raw_amount = row.get("amount_egp")
+        if raw_amount is None:
+            raw_amount = row.get("total_amount")
+        taxable_base(_safe_decimal(raw_amount), True, vat_val)
     return subject

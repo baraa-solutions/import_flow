@@ -1023,6 +1023,50 @@ def _derive_expense_egp(expenses: List[Dict[str, Any]]) -> None:
             e["amount_fx"] = round(amount_fx, 2)
 
 
+def _validate_expense_wht_policy(db: Session, expenses: List[Dict[str, Any]]) -> None:
+    """Enforce Decision #1 WHT policy on manual settlement create/update rows."""
+    from modules.common.errors import CodedHTTPException
+    from modules.common.withholding_tax import foreign_error
+    from modules.external_service_providers.model import ExternalServiceProvider
+
+    for e in expenses:
+        wht_egp = to_decimal(e.get("wht_amount_egp"))
+        wht_raw = to_decimal(e.get("wht_amount"))
+        has_wht = wht_egp > Decimal("0") or wht_raw > Decimal("0")
+        pid = e.get("provider_id")
+        master = db.get(ExternalServiceProvider, pid) if pid else None
+        if master is None and e.get("provider_name"):
+            name = str(e.get("provider_name") or "").strip()
+            if name:
+                matches = (
+                    db.query(ExternalServiceProvider)
+                    .filter(
+                        ExternalServiceProvider.partner_name == name,
+                        ExternalServiceProvider.is_active.is_(True),
+                    )
+                    .limit(2)
+                    .all()
+                )
+                if len(matches) == 1:
+                    master = matches[0]
+        if master is not None:
+            e["provider_id"] = master.provider_id
+            e["is_foreign"] = master.is_foreign
+            if e.get("wht_subject") is None and master.wht_subject is not None:
+                e["wht_subject"] = bool(master.wht_subject)
+            if master.is_foreign:
+                e["wht_subject"] = False
+        if has_wht:
+            if e.get("is_foreign") is True or (master is not None and master.is_foreign):
+                raise foreign_error()
+            if e.get("wht_subject") is False or (master is not None and master.wht_subject is False):
+                raise CodedHTTPException(
+                    422,
+                    "WHT_VAT_INVALID",
+                    f"لا يجوز تطبيق خصم من المنبع لمورد غير خاضع ({e.get('invoice_no') or 'N/A'}).",
+                )
+
+
 def _validate_client_expenses(expenses: List[Dict[str, Any]]) -> None:
     """Run after ``_resolve_client_expense_rates``: every row then has a positive rate."""
     for e in expenses:
@@ -1181,6 +1225,7 @@ def build_initial_settlement(
     _resolve_client_expense_rates(expenses, SettlementFx(db, "commercial"))
     _derive_expense_egp(expenses)
     _validate_client_expenses(expenses)
+    _validate_expense_wht_policy(db, expenses)
 
     # ── Auto-fetch: Customs Duty totals → expense_invoices pre-fill ──────────
     has_duty_expense = any(

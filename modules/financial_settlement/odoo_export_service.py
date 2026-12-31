@@ -306,10 +306,20 @@ def generate_odoo_journal_entry_service(
         if wht_amt_dec > 0:
             from modules.common.errors import CodedHTTPException
             from modules.common.withholding_tax import foreign_error
+            from modules.external_service_providers.model import ExternalServiceProvider
 
-            if exp.get("is_foreign"):
+            is_foreign = exp.get("is_foreign")
+            wht_subject = exp.get("wht_subject")
+            if (is_foreign is None or wht_subject is None) and exp.get("provider_id"):
+                master = db.get(ExternalServiceProvider, exp["provider_id"])
+                if master is not None:
+                    if is_foreign is None:
+                        is_foreign = master.is_foreign
+                    if wht_subject is None:
+                        wht_subject = master.wht_subject
+            if is_foreign:
                 raise foreign_error()
-            if exp.get("wht_subject") is False:
+            if wht_subject is False:
                 raise CodedHTTPException(
                     422,
                     "WHT_VAT_INVALID",

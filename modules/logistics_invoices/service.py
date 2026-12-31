@@ -1090,16 +1090,31 @@ class LogisticsInvoicesService:
         records: List[WhtForm41RecordSchema] = []
 
         for inv in invoices:
+            from modules.common.errors import CodedHTTPException
             from modules.common.withholding_tax import taxable_base
 
-            if inv.wht_subject is False or (inv.partner and inv.partner.is_foreign):
+            if inv.wht_subject is False or (inv.partner is not None and inv.partner.is_foreign):
                 continue
-            inv_gross = taxable_base(inv.total_amount_egp, inv.vat_included, inv.vat_amount)
-            if inv.lines:
-                inv_gross = sum((
-                    taxable_base(line.amount_egp, inv.vat_included, line.vat_amount)
-                    for line in inv.lines if line.wht_rate and line.tax_type != "government_fee"
-                ), ZERO)
+            if inv.partner is None and inv.wht_subject is None:
+                continue
+            try:
+                if inv.lines:
+                    inv_gross = sum((
+                        taxable_base(line.amount_egp, inv.vat_included, line.vat_amount)
+                        for line in inv.lines if line.wht_rate and line.tax_type != "government_fee"
+                    ), ZERO)
+                else:
+                    inv_gross = taxable_base(inv.total_amount_egp, inv.vat_included, inv.vat_amount)
+            except CodedHTTPException as exc:
+                if isinstance(exc.detail, dict) and exc.detail.get("code") in ("WHT_VAT_REQUIRED", "WHT_VAT_INVALID"):
+                    import logging
+                    logging.getLogger(__name__).warning(
+                        "Skipping legacy invoice %s from Form 41 report due to %s",
+                        inv.invoice_code,
+                        exc.detail.get("code"),
+                    )
+                    continue
+                raise
             inv_wht = to_decimal(inv.wht_amount)
             inv_net = to_decimal(inv.net_payable_egp)
             total_gross += inv_gross
