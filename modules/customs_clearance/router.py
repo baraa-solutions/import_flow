@@ -12,6 +12,7 @@ from modules.auth.permissions import (
     require_permission,
 )
 from modules.auth.router import get_current_user
+from modules.record_locks.service import require_record_edit_lock
 from modules.import_documentation.material_exception_authority import (
     MANAGER_OVERRIDE_ROLE_CODES as _BANK_LINK_MANAGER_ROLES,
 )
@@ -418,7 +419,12 @@ def get_clearance_invoices_by_file(
     return get_clearance_invoices_by_file_service(db, import_file_id)
 
 
-@router.delete("/invoices/{invoice_id}", status_code=status.HTTP_200_OK, summary="حذف فاتورة تخليص وإعادة احتساب الإجماليات وتكلفة الوصول")
+@router.delete(
+    "/invoices/{invoice_id}",
+    status_code=status.HTTP_200_OK,
+    summary="حذف فاتورة تخليص وإعادة احتساب الإجماليات وتكلفة الوصول",
+    dependencies=[Depends(require_record_edit_lock("clearance_expense_invoices", id_param="invoice_id"))],
+)
 def delete_clearance_invoice(
     invoice_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -508,6 +514,7 @@ def create_declaration_adjustment(
     "/adjustments/{adjustment_id}/approve-finance",
     response_model=CustomsDeclarationAdjustmentResponse,
     summary="Step-1 approval (FINANCE_MANAGER / ADMIN / OPERATIONS_MANAGER) of a post-lock declaration adjustment",
+    dependencies=[Depends(require_record_edit_lock("customs_declaration_adjustments", id_param="adjustment_id"))],
 )
 def approve_declaration_adjustment_finance(
     adjustment_id: int,
@@ -524,6 +531,7 @@ def approve_declaration_adjustment_finance(
     "/adjustments/{adjustment_id}/approve-gm",
     response_model=CustomsDeclarationAdjustmentResponse,
     summary="Step-2 final approval (GENERAL_MANAGER only) of a post-lock declaration adjustment",
+    dependencies=[Depends(require_record_edit_lock("customs_declaration_adjustments", id_param="adjustment_id"))],
 )
 def approve_declaration_adjustment_gm(
     adjustment_id: int,
@@ -540,6 +548,7 @@ def approve_declaration_adjustment_gm(
     "/adjustments/{adjustment_id}/reject",
     response_model=CustomsDeclarationAdjustmentResponse,
     summary="Reject a pending or finance-approved post-lock declaration adjustment",
+    dependencies=[Depends(require_record_edit_lock("customs_declaration_adjustments", id_param="adjustment_id"))],
 )
 def reject_declaration_adjustment(
     adjustment_id: int,
@@ -558,6 +567,7 @@ def reject_declaration_adjustment(
     "/lock-declaration/{customs_clearance_id}",
     response_model=CustomsClearanceResponse,
     summary="Explicitly lock a customs declaration against direct edits",
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="customs_clearance_id"))],
 )
 def lock_customs_declaration(
     customs_clearance_id: int,
@@ -572,6 +582,7 @@ def lock_customs_declaration(
     "/exemption-resolution/{customs_clearance_id}",
     response_model=CustomsClearanceResponse,
     summary="Record final Nafeza claim exemption resolution (APPLIED / NOT_APPLIED / PARTIAL)",
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="customs_clearance_id"))],
 )
 def record_exemption_resolution(
     customs_clearance_id: int,
@@ -593,7 +604,11 @@ def get_customs_clearance(
     return get_customs_clearance_service(db, record_id)
 
 
-@router.put("/{record_id}", response_model=CustomsClearanceResponse)
+@router.put(
+    "/{record_id}",
+    response_model=CustomsClearanceResponse,
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def update_customs_clearance(
     record_id: int,
     schema: CustomsClearanceUpdate,
@@ -603,7 +618,11 @@ def update_customs_clearance(
     return update_customs_clearance_service(db, record_id, schema, user=current_user.username)
 
 
-@router.post("/{record_id}/pay-duty", response_model=CustomsClearanceResponse)
+@router.post(
+    "/{record_id}/pay-duty",
+    response_model=CustomsClearanceResponse,
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def submit_duty_payment(
     record_id: int,
     payload: DutyPaymentSubmit,
@@ -617,6 +636,7 @@ def submit_duty_payment(
     "/{record_id}/reconcile-duty-components",
     response_model=DutyComponentsReconcileResponse,
     summary="تسوية وتفصيل مكونات الرسوم الجمركية السبعة بعد السداد/الإفراج دون تغيير الإجمالي المعتمد",
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
 )
 def reconcile_duty_components(
     record_id: int,
@@ -627,7 +647,11 @@ def reconcile_duty_components(
     return reconcile_duty_components_service(db, record_id, payload, user=current_user.username)
 
 
-@router.post("/{record_id}/complete-release", response_model=CustomsClearanceResponse)
+@router.post(
+    "/{record_id}/complete-release",
+    response_model=CustomsClearanceResponse,
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def complete_customs_release(
     record_id: int,
     payload: CompleteReleaseSubmit,
@@ -637,7 +661,12 @@ def complete_customs_release(
     return complete_customs_release_service(db, record_id, payload, user=current_user.username)
 
 
-@router.post("/{record_id}/under-bond-release", response_model=CustomsClearanceResponse, summary="إصدار إفراج مشروط تحت التحفظ الجمركي والسحب على عهدة")
+@router.post(
+    "/{record_id}/under-bond-release",
+    response_model=CustomsClearanceResponse,
+    summary="إصدار إفراج مشروط تحت التحفظ الجمركي والسحب على عهدة",
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def issue_under_bond_release(
     record_id: int,
     payload: UnderBondReleaseSubmit,
@@ -647,7 +676,12 @@ def issue_under_bond_release(
     return issue_under_bond_release_service(db, record_id, payload, user=current_user.username)
 
 
-@router.post("/{record_id}/lab-test-result", response_model=CustomsClearanceResponse, summary="تسجيل نتيجة الفحص المعملي وفك التحفظ الجمركي")
+@router.post(
+    "/{record_id}/lab-test-result",
+    response_model=CustomsClearanceResponse,
+    summary="تسجيل نتيجة الفحص المعملي وفك التحفظ الجمركي",
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def record_lab_test_result(
     record_id: int,
     payload: LabTestResultSubmit,
@@ -660,7 +694,11 @@ def record_lab_test_result(
     )
 
 
-@router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{record_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def soft_delete_customs_clearance(
     record_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -671,7 +709,11 @@ def soft_delete_customs_clearance(
     return None
 
 
-@router.patch("/{record_id}/restore", response_model=CustomsClearanceResponse)
+@router.patch(
+    "/{record_id}/restore",
+    response_model=CustomsClearanceResponse,
+    dependencies=[Depends(require_record_edit_lock("customs_clearance_records", id_param="record_id"))],
+)
 def restore_customs_clearance(
     record_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),

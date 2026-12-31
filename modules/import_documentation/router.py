@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from database.database import get_db
 from modules.auth.permissions import get_user_effective_permissions, require_permission
 from modules.auth.router import get_current_user
+from modules.record_locks.service import require_record_edit_lock
 from modules.import_documentation import validators
 from modules.import_documentation.schemas import (
     AcidComparisonRequest,
@@ -219,7 +220,11 @@ def get_acid_session(acid_id: int, db: Session = Depends(get_db), current_user: 
     return service.get_acid_session_service(db, acid_id)
 
 
-@router.put("/acid-sessions/{acid_id}", response_model=AcidRegistrationResponse)
+@router.put(
+    "/acid-sessions/{acid_id}",
+    response_model=AcidRegistrationResponse,
+    dependencies=[Depends(require_record_edit_lock("acid_registration_sessions", id_param="acid_id"))],
+)
 def update_acid_session(
     acid_id: int,
     payload: AcidRegistrationUpdate,
@@ -229,7 +234,11 @@ def update_acid_session(
     return service.update_acid_session_service(db, acid_id, payload, user=current_user.username)
 
 
-@router.delete("/acid-sessions/{acid_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/acid-sessions/{acid_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_record_edit_lock("acid_registration_sessions", id_param="acid_id"))],
+)
 def soft_delete_acid_session(
     acid_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -239,7 +248,11 @@ def soft_delete_acid_session(
     service.soft_delete_acid_session_service(db, acid_id, user=current_user.username, expected_version=version)
 
 
-@router.patch("/acid-sessions/{acid_id}/restore", response_model=AcidRegistrationResponse)
+@router.patch(
+    "/acid-sessions/{acid_id}/restore",
+    response_model=AcidRegistrationResponse,
+    dependencies=[Depends(require_record_edit_lock("acid_registration_sessions", id_param="acid_id"))],
+)
 def restore_acid_session(
     acid_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -288,7 +301,11 @@ def get_banking_document(bank_doc_id: int, db: Session = Depends(get_db), curren
     return service.get_banking_document_service(db, bank_doc_id)
 
 
-@router.put("/banking-documents/{bank_doc_id}", response_model=BankingDocumentResponse)
+@router.put(
+    "/banking-documents/{bank_doc_id}",
+    response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
+)
 def update_banking_document(
     bank_doc_id: int,
     payload: BankingDocumentUpdate,
@@ -307,6 +324,7 @@ def update_banking_document(
 @router.post(
     "/banking-documents/{bank_doc_id}/receive",
     response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
 )
 def receive_banking_document(
     bank_doc_id: int,
@@ -331,6 +349,7 @@ def receive_banking_document(
 @router.post(
     "/banking-documents/{bank_doc_id}/tax-coding-sheet/pull",
     response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
 )
 def record_tax_coding_sheet_pull(
     bank_doc_id: int,
@@ -346,6 +365,7 @@ def record_tax_coding_sheet_pull(
 @router.post(
     "/banking-documents/{bank_doc_id}/tax-coding-sheet/upload",
     response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
 )
 def record_tax_coding_sheet_upload(
     bank_doc_id: int,
@@ -361,6 +381,7 @@ def record_tax_coding_sheet_upload(
 @router.post(
     "/banking-documents/{bank_doc_id}/items/verify",
     response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
 )
 def record_items_verification(
     bank_doc_id: int,
@@ -376,6 +397,7 @@ def record_items_verification(
 @router.post(
     "/banking-documents/{bank_doc_id}/nafeza-bank-link",
     response_model=BankingDocumentResponse,
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
 )
 def record_nafeza_bank_link(
     bank_doc_id: int,
@@ -388,7 +410,10 @@ def record_nafeza_bank_link(
     )
 
 
-@router.delete("/banking-documents/{bank_doc_id}")
+@router.delete(
+    "/banking-documents/{bank_doc_id}",
+    dependencies=[Depends(require_record_edit_lock("banking_document_sessions", id_param="bank_doc_id"))],
+)
 def delete_banking_document(
     bank_doc_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),

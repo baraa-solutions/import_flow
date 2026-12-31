@@ -30,6 +30,7 @@ from modules.import_files.schemas import (
 )
 import modules.import_files.service as service
 from modules.auth.permissions import require_permission
+from modules.record_locks.service import require_record_edit_lock
 from modules.users.model import User
 
 router = APIRouter(prefix="/api/v1/import-files", tags=["Import Files Tracking"], dependencies=[Depends(get_current_user)])
@@ -379,6 +380,7 @@ def get_import_file(
     "/{import_file_id}",
     response_model=ImportFileResponse,
     summary="Update import file record",
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
 )
 def update_import_file(
     import_file_id: int,
@@ -393,6 +395,7 @@ def update_import_file(
     "/{import_file_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Soft delete an import file",
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
 )
 def soft_delete_import_file(
     import_file_id: int,
@@ -411,6 +414,7 @@ def soft_delete_import_file(
     "/{import_file_id}/close-shipment",
     response_model=ImportFileResponse,
     summary="Early close and terminate shipment at current phase with reason notes",
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
 )
 def close_shipment(
     import_file_id: int,
@@ -425,6 +429,7 @@ def close_shipment(
     "/{import_file_id}/reopen-shipment",
     response_model=ImportFileResponse,
     summary="Reopen closed shipment and restore to its original phase with reason notes",
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
 )
 def reopen_shipment(
     import_file_id: int,
@@ -439,6 +444,7 @@ def reopen_shipment(
     "/{import_file_id}/hold",
     response_model=ImportFileResponse,
     summary="Place import file / shipment on hold at current stage",
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
 )
 def hold_shipment(
     import_file_id: int,
@@ -462,6 +468,7 @@ def hold_shipment(
     "/{import_file_id}/resume",
     response_model=ImportFileResponse,
     summary="Resume import file / shipment from on hold state",
+    dependencies=[Depends(require_record_edit_lock("import_files", id_param="import_file_id"))],
 )
 def resume_shipment(
     import_file_id: int,

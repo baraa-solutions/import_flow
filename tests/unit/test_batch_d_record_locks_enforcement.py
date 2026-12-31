@@ -1,0 +1,554 @@
+"""Batch D (Backend) — P0 Record Edit Lock Enforcement Tests.
+
+Covers all 2-user pessimistic edit lock scenarios across P0 routers:
+- Acquire / conflict (423) with holder display name, username, locked_at & Arabic/English messages
+- Valid X-Edit-Lock-Token succeeds on real DB records (import_files, customs_clearance_records, financial_settlement_records)
+- Invalid / expired / released / force-unlocked / wrong-user tokens are ALWAYS rejected (423), never bypassed
+- Strict mode config flag `settings.REQUIRE_EDIT_LOCK_TOKEN`
+- Heartbeat extends lock; idle timeout & heartbeat expiry auto-clear and allow User B to acquire & edit
+- Admin force-unlock clears lock, writes AuditLog (without leaking token), rejects non-admin with 403, unblocks User B
+- Canonical entity_type parity for all 7 P0 routers (PUT/PATCH/DELETE + state-changing POST endpoints)
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+import main
+import settings
+from database.database import Base, get_db
+from modules.audit_logs.model import AuditLog
+from modules.auth.security import create_access_token
+from modules.auth.seed_rbac import seed_rbac
+from modules.customs_clearance.model import CustomsClearanceRecord
+from modules.financial_settlement.model import LandedCostSettlementRecord
+from modules.import_files.model import ImportFile
+from modules.record_locks.model import RecordLock
+from modules.record_locks.route_guard import derive_lock_target
+from modules.record_locks.service import EDIT_LOCK_HEADER
+from modules.users.model import Role, User
+from utils.cache_manager import memory_cache
+
+
+def _auth(token: str, lock_token: str | None = None) -> dict[str, str]:
+    headers = {"Authorization": f"Bearer {token}"}
+    if lock_token is not None:
+        headers[EDIT_LOCK_HEADER] = lock_token
+    return headers
+
+
+@pytest.fixture
+def lock_app_env(tmp_path: Path):
+    memory_cache.clear_all()
+    db_file = tmp_path / "batch_d_locks.db"
+    engine = create_engine(
+        f"sqlite:///{db_file.as_posix()}",
+        connect_args={"check_same_thread": False},
+    )
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    Base.metadata.create_all(bind=engine)
+
+    db = TestingSessionLocal()
+    seed_rbac(db)
+    roles = {r.role_code: r for r in db.query(Role).all()}
+
+    admin = User(
+        username="d_admin",
+        email="d_admin@example.com",
+        hashed_password="x",
+        full_name="Admin User",
+        role="ADMIN",
+        role_id=roles["ADMIN"].role_id,
+        is_active=True,
+    )
+    user_a = User(
+        username="d_alice",
+        email="d_alice@example.com",
+        hashed_password="x",
+        full_name="Alice Operator",
+        role="ADMIN",
+        role_id=roles["ADMIN"].role_id,
+        is_active=True,
+    )
+    user_b = User(
+        username="d_bob",
+        email="d_bob@example.com",
+        hashed_password="x",
+        full_name="Bob Manager",
+        role="GENERAL_MANAGER",
+        role_id=roles["GENERAL_MANAGER"].role_id,
+        is_active=True,
+    )
+    user_b_edit = User(
+        username="d_carol",
+        email="d_carol@example.com",
+        hashed_password="x",
+        full_name="Carol Ops",
+        role="ADMIN",
+        role_id=roles["ADMIN"].role_id,
+        is_active=True,
+    )
+    db.add_all([admin, user_a, user_b, user_b_edit])
+    db.commit()
+    for u in (admin, user_a, user_b, user_b_edit):
+        db.refresh(u)
+
+    # Seed real P0 records for end-to-end 200 OK mutation tests
+    imp = ImportFile(
+        import_file_code="IMP-D-001",
+        company_name="Sorour Co",
+        supplier_name="Acme Supplier",
+        shipment_mode="SEA_FCL",
+        incoterm_code="FOB",
+        priority="High",
+        shipment_category="New Purchase",
+        estimated_cost=Decimal("10000"),
+        estimated_cost_currency="USD",
+    )
+    db.add(imp)
+    db.flush()
+
+    cc = CustomsClearanceRecord(
+        clearance_code="CLR-D-001",
+        import_file_id=imp.import_file_id,
+        delegation_status="Authorized",
+        owner="d_alice",
+    )
+    fs = LandedCostSettlementRecord(
+        settlement_code="LCS-D-001",
+        import_file_id=imp.import_file_id,
+        incoterm_code="FOB",
+        accountant_name="d_alice",
+    )
+    db.add_all([cc, fs])
+    db.commit()
+    db.refresh(imp)
+    db.refresh(cc)
+    db.refresh(fs)
+
+    ids = {
+        "import_file_id": imp.import_file_id,
+        "customs_clearance_id": cc.customs_clearance_id,
+        "settlement_id": fs.settlement_id,
+    }
+    tokens = {
+        "admin": create_access_token({"sub": str(admin.user_id), "tv": admin.token_version or 0}),
+        "alice": create_access_token({"sub": str(user_a.user_id), "tv": user_a.token_version or 0}),
+        "gm_bob": create_access_token({"sub": str(user_b.user_id), "tv": user_b.token_version or 0}),
+        "carol": create_access_token({"sub": str(user_b_edit.user_id), "tv": user_b_edit.token_version or 0}),
+    }
+    db.close()
+
+    def override_get_db():
+        session = TestingSessionLocal()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    previous_overrides = dict(main.app.dependency_overrides)
+    main.app.dependency_overrides[get_db] = override_get_db
+    client = TestClient(main.app)
+    try:
+        yield {
+            "client": client,
+            "SessionLocal": TestingSessionLocal,
+            "tokens": tokens,
+            "ids": ids,
+        }
+    finally:
+        main.app.dependency_overrides.clear()
+        main.app.dependency_overrides.update(previous_overrides)
+        memory_cache.clear_all()
+        engine.dispose()
+
+
+def _assert_locked_payload(resp, expected_entity_type: str, expected_entity_id: int | str) -> dict:
+    assert resp.status_code == 423, resp.text
+    detail = resp.json()["detail"]
+    assert detail["code"] == "RECORD_LOCKED_BY_ANOTHER_USER"
+    assert detail["entity_type"] == expected_entity_type
+    assert detail["entity_id"] == str(expected_entity_id)
+    assert detail["locked_by"] == "d_alice"
+    assert detail["locked_by_name"] == "Alice Operator"
+    assert detail["locked_at"]
+    assert detail["expires_at"]
+    # Message must include holder name/username AND timestamp (Arabic & English)
+    assert "Alice Operator" in detail["message"]
+    assert "d_alice" in detail["message"]
+    assert "UTC" in detail["message"]
+    assert "Alice Operator" in detail["message_en"]
+    assert "d_alice" in detail["message_en"]
+    assert "UTC" in detail["message_en"]
+    assert "lock_token" not in detail
+    return detail
+
+
+def _acquire(client: TestClient, auth_token: str, entity_type: str, entity_id: int | str) -> dict:
+    res = client.post(
+        "/api/v1/record-locks/acquire",
+        json={"entity_type": entity_type, "entity_id": str(entity_id)},
+        headers=_auth(auth_token),
+    )
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def test_p0_canonical_route_guard_overrides():
+    assert derive_lock_target("PUT", "/api/v1/import-files/{import_file_id}", {"import_file_id": 1}) == ("import_files", "1")
+    assert derive_lock_target("PUT", "/api/v1/customs-clearance/{record_id}", {"record_id": 2}) == ("customs_clearance_records", "2")
+    assert derive_lock_target("DELETE", "/api/v1/customs-clearance/invoices/{invoice_id}", {"invoice_id": 3}) == ("clearance_expense_invoices", "3")
+    assert derive_lock_target("PUT", "/api/v1/import-documentation/acid-sessions/{acid_id}", {"acid_id": 4}) == ("acid_registration_sessions", "4")
+    assert derive_lock_target("PUT", "/api/v1/import-documentation/banking-documents/{bank_doc_id}", {"bank_doc_id": 5}) == ("banking_document_sessions", "5")
+    assert derive_lock_target("PUT", "/api/v1/bank-form4/{form4_id}", {"form4_id": 6}) == ("bank_form4_records", "6")
+    assert derive_lock_target("PATCH", "/api/v1/logistics-invoices/{id}", {"id": 7}) == ("logistics_service_invoices", "7")
+    assert derive_lock_target("PUT", "/api/v1/file-closure/{closure_id}", {"closure_id": 8}) == ("file_closure_records", "8")
+    assert derive_lock_target("PUT", "/api/v1/financial-settlement/{settlement_id}", {"settlement_id": 9}) == ("financial_settlement_records", "9")
+
+
+def test_user_b_blocked_across_all_p0_routers_put_delete_status(lock_app_env):
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    ids = lock_app_env["ids"]
+
+    imp_id = ids["import_file_id"]
+    cc_id = ids["customs_clearance_id"]
+    fs_id = ids["settlement_id"]
+
+    # 1. import_files (PUT, DELETE, status POSTs)
+    _acquire(client, tokens["alice"], "import_files", imp_id)
+    for method, url, body in [
+        ("PUT", f"/api/v1/import-files/{imp_id}", {"priority": "Low"}),
+        ("DELETE", f"/api/v1/import-files/{imp_id}", None),
+        ("POST", f"/api/v1/import-files/{imp_id}/hold", {"hold_reason": "Wait"}),
+        ("POST", f"/api/v1/import-files/{imp_id}/resume", {"resume_notes": "Go"}),
+        ("POST", f"/api/v1/import-files/{imp_id}/close-shipment", {"close_reason": "Done"}),
+        ("POST", f"/api/v1/import-files/{imp_id}/reopen-shipment", {"reopen_reason": "Fix"}),
+    ]:
+        res = client.request(method, url, json=body, headers=_auth(tokens["carol"]))
+        _assert_locked_payload(res, "import_files", imp_id)
+
+    # 2. customs_clearance_records (PUT, DELETE, PATCH restore, status POSTs)
+    _acquire(client, tokens["alice"], "customs_clearance_records", cc_id)
+    for method, url, body in [
+        ("PUT", f"/api/v1/customs-clearance/{cc_id}", {"owner": "d_carol"}),
+        ("DELETE", f"/api/v1/customs-clearance/{cc_id}", None),
+        ("PATCH", f"/api/v1/customs-clearance/{cc_id}/restore", None),
+        ("POST", f"/api/v1/customs-clearance/{cc_id}/pay-duty", {}),
+        ("POST", f"/api/v1/customs-clearance/{cc_id}/complete-release", {}),
+        ("POST", f"/api/v1/customs-clearance/{cc_id}/under-bond-release", {}),
+        ("POST", f"/api/v1/customs-clearance/{cc_id}/lab-test-result", {}),
+        ("POST", f"/api/v1/customs-clearance/{cc_id}/reconcile-duty-components", {}),
+        ("POST", f"/api/v1/customs-clearance/lock-declaration/{cc_id}", None),
+        ("POST", f"/api/v1/customs-clearance/exemption-resolution/{cc_id}", {}),
+    ]:
+        res = client.request(method, url, json=body, headers=_auth(tokens["carol"]))
+        _assert_locked_payload(res, "customs_clearance_records", cc_id)
+
+    # 3. financial_settlement_records (PUT, DELETE, PATCH restore, POST recalculate)
+    _acquire(client, tokens["alice"], "financial_settlement_records", fs_id)
+    for method, url, body in [
+        ("PUT", f"/api/v1/financial-settlement/{fs_id}", {"notes": "hi"}),
+        ("DELETE", f"/api/v1/financial-settlement/{fs_id}", None),
+        ("PATCH", f"/api/v1/financial-settlement/{fs_id}/restore", None),
+        ("POST", f"/api/v1/financial-settlement/{fs_id}/recalculate", None),
+    ]:
+        res = client.request(method, url, json=body, headers=_auth(tokens["carol"]))
+        _assert_locked_payload(res, "financial_settlement_records", fs_id)
+
+    # 4. Remaining P0 entity types (middleware + dependency enforcement)
+    other_cases = [
+        ("clearance_expense_invoices", 101, [("DELETE", "/api/v1/customs-clearance/invoices/101", None)]),
+        ("customs_declaration_adjustments", 102, [
+            ("POST", "/api/v1/customs-clearance/adjustments/102/approve-finance", {}),
+            ("POST", "/api/v1/customs-clearance/adjustments/102/approve-gm", {}),
+            ("POST", "/api/v1/customs-clearance/adjustments/102/reject", {"rejection_reason": "No"}),
+        ]),
+        ("acid_registration_sessions", 103, [
+            ("PUT", "/api/v1/import-documentation/acid-sessions/103", {}),
+            ("DELETE", "/api/v1/import-documentation/acid-sessions/103", None),
+            ("PATCH", "/api/v1/import-documentation/acid-sessions/103/restore", None),
+        ]),
+        ("banking_document_sessions", 104, [
+            ("PUT", "/api/v1/import-documentation/banking-documents/104", {}),
+            ("DELETE", "/api/v1/import-documentation/banking-documents/104", None),
+            ("POST", "/api/v1/import-documentation/banking-documents/104/receive", {}),
+            ("POST", "/api/v1/import-documentation/banking-documents/104/nafeza-bank-link", {}),
+        ]),
+        ("bank_form4_records", 105, [
+            ("PUT", "/api/v1/bank-form4/105", {}),
+            ("DELETE", "/api/v1/bank-form4/105", None),
+            ("POST", "/api/v1/bank-form4/105/calculate-delay-cost", {}),
+            ("POST", "/api/v1/bank-form4/105/nafeza-transmission", {}),
+            ("POST", "/api/v1/bank-form4/105/advance", {}),
+        ]),
+        ("logistics_service_invoices", 106, [
+            ("PATCH", "/api/v1/logistics-invoices/106", {}),
+            ("POST", "/api/v1/logistics-invoices/106/submit", None),
+            ("POST", "/api/v1/logistics-invoices/106/approve", None),
+            ("POST", "/api/v1/logistics-invoices/106/cancel", None),
+        ]),
+        ("clearance_advance_payments", 107, [
+            ("POST", "/api/v1/logistics-invoices/advances/107/settle", {}),
+        ]),
+        ("file_closure_records", 108, [
+            ("PUT", "/api/v1/file-closure/108", {}),
+            ("DELETE", "/api/v1/file-closure/108", None),
+            ("PATCH", "/api/v1/file-closure/108/restore", None),
+        ]),
+    ]
+    for entity_type, eid, calls in other_cases:
+        _acquire(client, tokens["alice"], entity_type, eid)
+        for method, url, body in calls:
+            res = client.request(method, url, json=body, headers=_auth(tokens["carol"]))
+            _assert_locked_payload(res, entity_type, eid)
+
+
+def test_owner_valid_token_succeeds_and_bad_or_expired_tokens_rejected(lock_app_env, monkeypatch):
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    SessionLocal = lock_app_env["SessionLocal"]
+    imp_id = lock_app_env["ids"]["import_file_id"]
+    cc_id = lock_app_env["ids"]["customs_clearance_id"]
+    fs_id = lock_app_env["ids"]["settlement_id"]
+
+    # Acquire locks as Alice
+    imp_tok = _acquire(client, tokens["alice"], "import_files", imp_id)["lock_token"]
+    cc_tok = _acquire(client, tokens["alice"], "customs_clearance_records", cc_id)["lock_token"]
+    fs_tok = _acquire(client, tokens["alice"], "financial_settlement_records", fs_id)["lock_token"]
+
+    # 1. Valid owner token -> succeeds with 200 OK on all three P0 records
+    r_imp = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Medium", "version": 1},
+        headers=_auth(tokens["alice"], lock_token=imp_tok),
+    )
+    assert r_imp.status_code == 200, r_imp.text
+    assert r_imp.json()["priority"] == "Medium"
+
+    r_cc = client.put(
+        f"/api/v1/customs-clearance/{cc_id}",
+        json={"owner": "d_alice", "version": 1},
+        headers=_auth(tokens["alice"], lock_token=cc_tok),
+    )
+    assert r_cc.status_code == 200, r_cc.text
+
+    r_fs = client.put(
+        f"/api/v1/financial-settlement/{fs_id}",
+        json={"notes": "updated with lock", "version": 1},
+        headers=_auth(tokens["alice"], lock_token=fs_tok),
+    )
+    assert r_fs.status_code == 200, r_fs.text
+    assert r_fs.json()["notes"] == "updated with lock"
+
+    # 2. Invalid/wrong token while lock is active -> 423 RECORD_LOCK_EXPIRED
+    r_bad = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Low", "version": 2},
+        headers=_auth(tokens["alice"], lock_token="wrong-token"),
+    )
+    assert r_bad.status_code == 423
+    assert r_bad.json()["detail"]["code"] == "RECORD_LOCK_EXPIRED"
+
+    # 3. Other user sending Alice's valid token -> 423 RECORD_LOCKED_BY_ANOTHER_USER
+    r_stolen = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Low", "version": 2},
+        headers=_auth(tokens["carol"], lock_token=imp_tok),
+    )
+    _assert_locked_payload(r_stolen, "import_files", imp_id)
+
+    # 4. Expire Alice's lock -> Alice sending the now-EXPIRED token MUST be rejected (423), not bypassed!
+    db = SessionLocal()
+    try:
+        row = db.query(RecordLock).filter_by(entity_type="import_files", entity_id=str(imp_id)).first()
+        row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=10)
+        db.commit()
+    finally:
+        db.close()
+
+    r_expired = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Low", "version": 2},
+        headers=_auth(tokens["alice"], lock_token=imp_tok),
+    )
+    assert r_expired.status_code == 423
+    assert r_expired.json()["detail"]["code"] == "RECORD_LOCK_EXPIRED"
+
+    # 5. Bogus token on an unlocked record -> 423 RECORD_LOCK_EXPIRED (never silent pass)
+    r_bogus_unlocked = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Low", "version": 2},
+        headers=_auth(tokens["carol"], lock_token="never-existed-token"),
+    )
+    assert r_bogus_unlocked.status_code == 423
+    assert r_bogus_unlocked.json()["detail"]["code"] == "RECORD_LOCK_EXPIRED"
+
+    # 6. Strict mode flag REQUIRE_EDIT_LOCK_TOKEN=True requires header even when unlocked
+    monkeypatch.setattr(settings, "REQUIRE_EDIT_LOCK_TOKEN", True)
+    r_strict_missing = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Low", "version": 2},
+        headers=_auth(tokens["carol"]),
+    )
+    assert r_strict_missing.status_code == 423
+    assert r_strict_missing.json()["detail"]["code"] == "RECORD_LOCK_REQUIRED"
+
+    carol_tok = _acquire(client, tokens["carol"], "import_files", imp_id)["lock_token"]
+    r_strict_ok = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Low", "version": 2},
+        headers=_auth(tokens["carol"], lock_token=carol_tok),
+    )
+    assert r_strict_ok.status_code == 200, r_strict_ok.text
+    assert r_strict_ok.json()["priority"] == "Low"
+
+
+def test_heartbeat_extends_and_idle_expiry_allows_user_b(lock_app_env):
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    SessionLocal = lock_app_env["SessionLocal"]
+    imp_id = lock_app_env["ids"]["import_file_id"]
+
+    acq = _acquire(client, tokens["alice"], "import_files", imp_id)
+    alice_tok = acq["lock_token"]
+    old_expires = datetime.fromisoformat(acq["expires_at"])
+
+    # Backdate expires_at close to expiry, then heartbeat extends it forward
+    db = SessionLocal()
+    try:
+        row = db.query(RecordLock).filter_by(entity_type="import_files", entity_id=str(imp_id)).first()
+        row.expires_at = datetime.now(timezone.utc) + timedelta(seconds=15)
+        db.commit()
+    finally:
+        db.close()
+
+    hb = client.post(
+        "/api/v1/record-locks/heartbeat",
+        json={
+            "entity_type": "import_files",
+            "entity_id": str(imp_id),
+            "lock_token": alice_tok,
+            "is_user_active": True,
+        },
+        headers=_auth(tokens["alice"]),
+    )
+    assert hb.status_code == 200, hb.text
+    new_expires = datetime.fromisoformat(hb.json()["expires_at"])
+    assert new_expires >= old_expires
+
+    # Carol is still blocked while heartbeat keeps lock alive
+    blocked = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Low", "version": 1},
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(blocked, "import_files", imp_id)
+
+    # Simulate crash/idle timeout: backdate idle_timeout_at into the past
+    db = SessionLocal()
+    try:
+        row = db.query(RecordLock).filter_by(entity_type="import_files", entity_id=str(imp_id)).first()
+        row.idle_timeout_at = datetime.now(timezone.utc) - timedelta(seconds=5)
+        db.commit()
+    finally:
+        db.close()
+
+    # Carol can now acquire a brand new lock AND edit successfully
+    carol_acq = _acquire(client, tokens["carol"], "import_files", imp_id)
+    assert carol_acq["locked_by"] == "d_carol"
+    assert carol_acq["lock_token"] != alice_tok
+
+    ok = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Critical", "version": 1},
+        headers=_auth(tokens["carol"], lock_token=carol_acq["lock_token"]),
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["priority"] == "Critical"
+
+
+def test_admin_force_unlock_audit_log_and_unblocks_user_b(lock_app_env):
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    SessionLocal = lock_app_env["SessionLocal"]
+    cc_id = lock_app_env["ids"]["customs_clearance_id"]
+
+    alice_tok = _acquire(client, tokens["alice"], "customs_clearance_records", cc_id)["lock_token"]
+
+    # Non-admin (GENERAL_MANAGER) must get 403
+    denied = client.post(
+        "/api/v1/record-locks/force-unlock",
+        json={
+            "entity_type": "customs_clearance_records",
+            "entity_id": str(cc_id),
+            "reason": "Need urgent edit",
+        },
+        headers=_auth(tokens["gm_bob"]),
+    )
+    assert denied.status_code == 403, denied.text
+
+    # Admin force-unlocks -> 200, clears lock, writes AuditLog without token leak
+    unlocked = client.post(
+        "/api/v1/record-locks/force-unlock",
+        json={
+            "entity_type": "customs_clearance_records",
+            "entity_id": str(cc_id),
+            "reason": "Alice disconnected",
+        },
+        headers=_auth(tokens["admin"]),
+    )
+    assert unlocked.status_code == 200, unlocked.text
+    assert unlocked.json() == {"unlocked": True, "previous_locked_by": "d_alice"}
+
+    db = SessionLocal()
+    try:
+        assert (
+            db.query(RecordLock)
+            .filter_by(entity_type="customs_clearance_records", entity_id=str(cc_id))
+            .first()
+            is None
+        )
+        log = (
+            db.query(AuditLog)
+            .filter_by(
+                entity_type="customs_clearance_records",
+                entity_id=cc_id,
+                action="FORCE_UNLOCK",
+            )
+            .first()
+        )
+        assert log is not None
+        assert log.performed_by == "d_admin"
+        assert log.entity_code == f"customs_clearance_records:{cc_id}"
+        assert alice_tok not in (log.old_values or "")
+        assert json.loads(log.old_values)["locked_by"] == "d_alice"
+        assert json.loads(log.new_values)["reason"] == "Alice disconnected"
+    finally:
+        db.close()
+
+    # Alice's revoked token is rejected
+    stale = client.put(
+        f"/api/v1/customs-clearance/{cc_id}",
+        json={"owner": "d_alice", "version": 1},
+        headers=_auth(tokens["alice"], lock_token=alice_tok),
+    )
+    assert stale.status_code == 423
+    assert stale.json()["detail"]["code"] == "RECORD_LOCK_EXPIRED"
+
+    # Carol can now edit cleanly
+    carol_ok = client.put(
+        f"/api/v1/customs-clearance/{cc_id}",
+        json={"owner": "d_carol", "version": 1},
+        headers=_auth(tokens["carol"]),
+    )
+    assert carol_ok.status_code == 200, carol_ok.text
+    assert carol_ok.json()["owner"] == "d_carol"

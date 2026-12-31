@@ -2,6 +2,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Response, status
 from modules.auth.router import get_current_user
 from modules.auth.permissions import require_permission
+from modules.record_locks.service import require_record_edit_lock
 from modules.users.model import User
 from sqlalchemy.orm import Session
 
@@ -92,7 +93,11 @@ def get_settlement(
 ):
     return get_settlement_service(db, settlement_id)
 
-@router.put("/{settlement_id}", response_model=FinancialSettlementResponse)
+@router.put(
+    "/{settlement_id}",
+    response_model=FinancialSettlementResponse,
+    dependencies=[Depends(require_record_edit_lock("financial_settlement_records", id_param="settlement_id"))],
+)
 def update_settlement(
     settlement_id: int,
     schema: FinancialSettlementUpdate,
@@ -101,7 +106,11 @@ def update_settlement(
 ):
     return update_settlement_service(db, settlement_id, schema, actor=current_user.username)
 
-@router.post("/{settlement_id}/recalculate", response_model=FinancialSettlementResponse)
+@router.post(
+    "/{settlement_id}/recalculate",
+    response_model=FinancialSettlementResponse,
+    dependencies=[Depends(require_record_edit_lock("financial_settlement_records", id_param="settlement_id"))],
+)
 def recalculate_settlement(
     settlement_id: int,
     db: Session = Depends(get_db),
@@ -109,7 +118,11 @@ def recalculate_settlement(
 ):
     return recalculate_settlement_service(db, settlement_id, actor=current_user.username)
 
-@router.delete("/{settlement_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{settlement_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_record_edit_lock("financial_settlement_records", id_param="settlement_id"))],
+)
 def soft_delete_settlement(
     settlement_id: int,
     db: Session = Depends(get_db),
@@ -118,7 +131,11 @@ def soft_delete_settlement(
     soft_delete_settlement_service(db, settlement_id, actor=current_user.username)
     return None
 
-@router.patch("/{settlement_id}/restore", response_model=FinancialSettlementResponse)
+@router.patch(
+    "/{settlement_id}/restore",
+    response_model=FinancialSettlementResponse,
+    dependencies=[Depends(require_record_edit_lock("financial_settlement_records", id_param="settlement_id"))],
+)
 def restore_settlement(
     settlement_id: int,
     db: Session = Depends(get_db),

@@ -80,17 +80,23 @@ def _serialize_lock(lock: RecordLock, *, is_owner: bool, include_token: bool) ->
 
 
 def _raise_locked_by_another_user(lock: RecordLock) -> None:
-    holder = lock.locked_by_name or lock.locked_by
+    if lock.locked_by_name and lock.locked_by_name != lock.locked_by:
+        holder = f"{lock.locked_by_name} ({lock.locked_by})"
+    else:
+        holder = lock.locked_by_name or lock.locked_by
+    locked_at_iso = _iso_utc(lock.locked_at)
+    since_display = _ensure_utc(lock.locked_at).strftime("%Y-%m-%d %H:%M:%S UTC")
     raise HTTPException(
         status_code=status.HTTP_423_LOCKED,
         detail={
             "code": "RECORD_LOCKED_BY_ANOTHER_USER",
-            "message": f"السجل مقفول حالياً للتعديل بواسطة {holder}. يرجى المحاولة لاحقاً بعد انتهاء التعديل.",
+            "message": f"مفتوح للتعديل حالياً بواسطة {holder} منذ {since_display}. يرجى المحاولة لاحقاً بعد انتهاء التعديل.",
+            "message_en": f"Currently locked for editing by {holder} since {since_display}. Please try again after editing finishes.",
             "entity_type": lock.entity_type,
             "entity_id": lock.entity_id,
             "locked_by": lock.locked_by,
             "locked_by_name": lock.locked_by_name,
-            "locked_at": _iso_utc(lock.locked_at),
+            "locked_at": locked_at_iso,
             "expires_at": _iso_utc(lock.expires_at),
         },
     )
@@ -350,9 +356,16 @@ def assert_edit_lock_valid(
     entity_id: Any,
     user: User,
     lock_token: Optional[str],
-    require_lock: bool = False,
+    require_lock: Optional[bool] = None,
 ) -> Optional[RecordLock]:
-    """Validate pessimistic edit lock state before executing a mutation."""
+    """Validate pessimistic edit lock state before executing a mutation.
+
+    Mode semantics:
+    - Active lock held by another user -> ALWAYS 423 RECORD_LOCKED_BY_ANOTHER_USER.
+    - Non-empty X-Edit-Lock-Token that is expired, released, invalid, or wrong -> ALWAYS 423 RECORD_LOCK_EXPIRED.
+    - When `require_lock` is None, defaults to `settings.REQUIRE_EDIT_LOCK_TOKEN` (strict mode flag).
+    """
+    effective_require_lock = settings.REQUIRE_EDIT_LOCK_TOKEN if require_lock is None else require_lock
     norm_type = normalize_entity_type(entity_type)
     norm_id = normalize_entity_id(str(entity_id))
     norm_token = normalize_lock_token(lock_token)
@@ -366,11 +379,15 @@ def assert_edit_lock_valid(
             _raise_locked_by_another_user(existing)
         if norm_token is not None and not secrets.compare_digest(existing.lock_token, norm_token):
             _raise_lock_expired(norm_type, norm_id, status_code=status.HTTP_423_LOCKED)
-        if require_lock and norm_token is None:
+        if effective_require_lock and norm_token is None:
             _raise_lock_required(norm_type, norm_id)
         return existing
 
-    if require_lock:
+    # No active lock exists, yet caller presented a token (expired/released/force-unlocked/bogus) -> reject!
+    if norm_token is not None:
+        _raise_lock_expired(norm_type, norm_id, status_code=status.HTTP_423_LOCKED)
+
+    if effective_require_lock:
         _raise_lock_required(norm_type, norm_id)
     return None
 
@@ -378,7 +395,7 @@ def assert_edit_lock_valid(
 def require_record_edit_lock(
     entity_type: str,
     id_param: Optional[str] = None,
-    require_lock: bool = False,
+    require_lock: Optional[bool] = None,
 ):
     """FastAPI dependency factory validating X-Edit-Lock-Token against record_locks."""
 
@@ -394,8 +411,9 @@ def require_record_edit_lock(
         elif len(request.path_params) == 1:
             raw_id = next(iter(request.path_params.values()))
 
+        effective_require_lock = settings.REQUIRE_EDIT_LOCK_TOKEN if require_lock is None else require_lock
         if raw_id is None or str(raw_id).strip() == "":
-            if require_lock:
+            if effective_require_lock:
                 _raise_lock_required(normalize_entity_type(entity_type), None)
             return None
 

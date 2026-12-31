@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from database.database import get_db
 from modules.auth.permissions import require_any_permission, require_permission
+from modules.record_locks.service import require_record_edit_lock
 from modules.users.model import User
 from .schemas import (
     FileClosureCreate,
@@ -68,7 +69,11 @@ def get_closure(
 ):
     return get_closure_service(db, closure_id)
 
-@router.put("/{closure_id}", response_model=FileClosureResponse)
+@router.put(
+    "/{closure_id}",
+    response_model=FileClosureResponse,
+    dependencies=[Depends(require_record_edit_lock("file_closure_records", id_param="closure_id"))],
+)
 def update_closure(
     closure_id: int,
     schema: FileClosureUpdate,
@@ -77,7 +82,11 @@ def update_closure(
 ):
     return update_closure_service(db, closure_id, schema, user=current_user.username)
 
-@router.delete("/{closure_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{closure_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_record_edit_lock("file_closure_records", id_param="closure_id"))],
+)
 def soft_delete_closure(
     closure_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
@@ -87,7 +96,11 @@ def soft_delete_closure(
     soft_delete_closure_service(db, closure_id, user=current_user.username, expected_version=version)
     return None
 
-@router.patch("/{closure_id}/restore", response_model=FileClosureResponse)
+@router.patch(
+    "/{closure_id}/restore",
+    response_model=FileClosureResponse,
+    dependencies=[Depends(require_record_edit_lock("file_closure_records", id_param="closure_id"))],
+)
 def restore_closure(
     closure_id: int,
     version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
