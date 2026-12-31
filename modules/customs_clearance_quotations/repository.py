@@ -119,7 +119,7 @@ def update_rfq(db: Session, rfq_id: int, update_data: dict, user: str = "System"
     if not rfq:
         return None
     for k, v in update_data.items():
-        if v is not None and hasattr(rfq, k):
+        if v is not None and k != "version" and hasattr(rfq, k):
             setattr(rfq, k, v)
     rfq.updated_by = user
     db.flush()
@@ -160,7 +160,7 @@ def update_quotation(db: Session, quotation_id: int, update_data: dict, user: st
     if not quotation:
         return None
     for k, v in update_data.items():
-        if v is not None and hasattr(quotation, k):
+        if v is not None and k != "version" and hasattr(quotation, k):
             setattr(quotation, k, v)
     quotation.updated_by = user
     db.flush()

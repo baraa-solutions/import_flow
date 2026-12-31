@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from modules.auth.permissions import require_permission
@@ -158,15 +158,25 @@ def update_incoterm(incoterm_id: int, data: IncotermUpdate, db: Session = Depend
 
 
 @incoterms_router.delete("/incoterms/{incoterm_id}", response_model=IncotermResponse, dependencies=[Depends(require_permission("master_data.delete"))])
-def delete_incoterm(incoterm_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    res = delete_incoterm_service(db, incoterm_id, actor=current_user.username)
+def delete_incoterm(
+    incoterm_id: int,
+    row_version: Optional[int] = Query(None, ge=1, description="Expected record row_version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    res = delete_incoterm_service(db, incoterm_id, actor=current_user.username, expected_row_version=row_version)
     memory_cache.clear_prefix("incoterms:")
     return res
 
 
 @incoterms_router.patch("/incoterms/{incoterm_id}/restore", response_model=IncotermResponse, dependencies=[Depends(require_permission("master_data.delete"))])
-def restore_incoterm(incoterm_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    res = restore_incoterm_service(db, incoterm_id, actor=current_user.username)
+def restore_incoterm(
+    incoterm_id: int,
+    row_version: Optional[int] = Query(None, ge=1, description="Expected record row_version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    res = restore_incoterm_service(db, incoterm_id, actor=current_user.username, expected_row_version=row_version)
     memory_cache.clear_prefix("incoterms:")
     return res
 
@@ -212,15 +222,25 @@ def update_cost_item(cost_item_id: int, data: CostItemUpdate, db: Session = Depe
 
 
 @incoterms_router.delete("/cost-items/{cost_item_id}", response_model=CostItemResponse, dependencies=[Depends(require_permission("master_data.delete"))])
-def delete_cost_item(cost_item_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    res = delete_cost_item_service(db, cost_item_id, actor=current_user.username)
+def delete_cost_item(
+    cost_item_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    res = delete_cost_item_service(db, cost_item_id, actor=current_user.username, expected_version=version)
     memory_cache.clear_prefix("incoterms:")
     return res
 
 
 @incoterms_router.patch("/cost-items/{cost_item_id}/restore", response_model=CostItemResponse, dependencies=[Depends(require_permission("master_data.delete"))])
-def restore_cost_item(cost_item_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    res = restore_cost_item_service(db, cost_item_id, actor=current_user.username)
+def restore_cost_item(
+    cost_item_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    res = restore_cost_item_service(db, cost_item_id, actor=current_user.username, expected_version=version)
     memory_cache.clear_prefix("incoterms:")
     return res
 
@@ -312,9 +332,10 @@ def update_responsibility(
 )
 def delete_responsibility(
     responsibility_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    res = delete_responsibility_service(db, responsibility_id, actor=current_user.username)
+    res = delete_responsibility_service(db, responsibility_id, actor=current_user.username, expected_version=version)
     memory_cache.clear_prefix("incoterms:")
     return res

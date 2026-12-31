@@ -332,7 +332,7 @@ def test_rules_crud_audit_log_and_owner_approval(dv_env):
     # Promote with owner_approved=True -> 200
     promoted = client.put(
         f"/api/v1/document-validity/rules/{rule_id}",
-        json={"verification_status": "CONFIRMED", "owner_approved": True, "validity_days": 120},
+        json={"verification_status": "CONFIRMED", "owner_approved": True, "validity_days": 120, "version": rule["version"]},
         headers=_auth(tokens["admin"]),
     )
     assert promoted.status_code == 200
@@ -358,7 +358,7 @@ def test_rules_crud_audit_log_and_owner_approval(dv_env):
 
     # Soft delete WITH owner_approved=true -> 200
     deleted = client.delete(
-        f"/api/v1/document-validity/rules/{rule_id}?owner_approved=true",
+        f"/api/v1/document-validity/rules/{rule_id}?owner_approved=true&version={promoted.json()['version']}",
         headers=_auth(tokens["admin"]),
     )
     assert deleted.status_code == 200
@@ -434,7 +434,7 @@ def test_gafta_update_guard_and_evaluator_rules(dv_env):
     # Approved promotion succeeds + writes AuditLog with int entity_id
     ok = client.put(
         "/api/v1/document-validity/gafta-members/EG",
-        json={"rule_status": "CONFIRMED", "owner_approved": True, "source": "Official Gazette"},
+        json={"rule_status": "CONFIRMED", "owner_approved": True, "source": "Official Gazette", "version": 1},
         headers=_auth(tokens["admin"]),
     )
     assert ok.status_code == 200
@@ -861,7 +861,11 @@ def test_non_admin_with_master_data_edit_cannot_bypass_owner_approval(dv_env):
     assert (
         client.put(
             f"/api/v1/document-validity/rules/{temp_rule_id}",
-            json={"verification_status": "CONFIRMED", "owner_approved": True},
+            json={
+                "verification_status": "CONFIRMED",
+                "owner_approved": True,
+                "version": created_temp.json()["version"],
+            },
             headers=_auth(tokens["admin"]),
         ).status_code
         == 200

@@ -35,17 +35,20 @@ class DiscrepancyTicketUpdate(BaseModel):
     supplier_action_required: Optional[str] = None
     supplier_response: Optional[str] = None
     status: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class DiscrepancyTicketResolve(BaseModel):
     supplier_response: str
     resolved_by: Optional[str] = Field(None, description="Ignored: the server records the logged-in user (DCA-03)")
     new_status: str = "Resolved"  # Resolved, Waived, Closed
+    version: Optional[int] = Field(None, ge=1)
 
 
 class DiscrepancyTicketResponse(BaseModel):
     ticket_id: int
     ticket_code: str
+    version: int = 1
     approval_id: Optional[int] = None
     import_file_id: int
     import_file_code: Optional[str] = None

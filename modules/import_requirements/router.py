@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -87,17 +87,19 @@ def update_assessment(
     summary="Restore a soft-deleted Import Requirements Assessment")
 def restore_assessment(
     assessment_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(MANAGE)),
 ):
-    return service.restore_assessment_service(db, assessment_id, user=current_user.username)
+    return service.restore_assessment_service(db, assessment_id, user=current_user.username, expected_version=version)
 
 
 @router.delete("/{assessment_id}", status_code=status.HTTP_204_NO_CONTENT,
     summary="Soft-delete an Import Requirements Assessment")
 def delete_assessment(
     assessment_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(MANAGE)),
 ):
-    service.soft_delete_assessment_service(db, assessment_id, user=current_user.username)
+    service.soft_delete_assessment_service(db, assessment_id, user=current_user.username, expected_version=version)

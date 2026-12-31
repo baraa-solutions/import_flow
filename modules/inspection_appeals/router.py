@@ -166,10 +166,13 @@ def assign_triplicate_lab(
 )
 def delete_appeal(
     appeal_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(MANAGE)),
 ):
-    InspectionAppealService(db).soft_delete(appeal_id=appeal_id, current_user=current_user.username)
+    InspectionAppealService(db).soft_delete(
+        appeal_id=appeal_id, current_user=current_user.username, expected_version=version
+    )
     return None
 
 
@@ -180,7 +183,10 @@ def delete_appeal(
 )
 def restore_appeal(
     appeal_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(MANAGE)),
 ):
-    return InspectionAppealService(db).restore(appeal_id=appeal_id, current_user=current_user.username)
+    return InspectionAppealService(db).restore(
+        appeal_id=appeal_id, current_user=current_user.username, expected_version=version
+    )

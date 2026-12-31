@@ -176,6 +176,7 @@ def test_same_day_bulk_save_closes_agreements_instead_of_hard_deleting(db_sessio
             tariff=tariff_payload,
             agreements=[ag2],
             update_date=eff_date,
+            version=1,
         ),
     )
 

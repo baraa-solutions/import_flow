@@ -21,6 +21,7 @@ class Incoterm(Base):
     incoterm_code = Column(String(10), nullable=False, unique=True, index=True)
     incoterm_name = Column(String(100), nullable=False)
     version = Column(String(20), nullable=False, default="Incoterms 2020")
+    row_version = Column(Integer, nullable=False, default=1, server_default="1")
     description = Column(String(500), nullable=True)
 
     # Soft Delete
@@ -62,6 +63,7 @@ class CostItem(Base):
 
     # Soft Delete
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Audit Trail
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
@@ -107,6 +109,7 @@ class IncotermResponsibility(Base):
 
     # Soft Delete
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("1"))
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Audit Trail
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

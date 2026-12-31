@@ -22,6 +22,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from modules.common import enum_codes
+from modules.common.record_version import bump_version_only, verify_and_bump_version_or_409
 from . import repository
 from .model import CustomsTariff
 from .nafeza_text_parser import import_duty_rates, parse_nafeza_tariff_text
@@ -184,13 +185,18 @@ def _validate_validity_window(
 
 
 def update_tariff_service(
-    db: Session, tariff_id: int, data: CustomsTariffUpdate
+    db: Session,
+    tariff_id: int,
+    data: CustomsTariffUpdate,
+    expected_version: Optional[int] = None,
 ) -> CustomsTariff:
     tariff = repository.get_tariff_by_id(db, tariff_id)
     if not tariff:
         raise HTTPException(status_code=404, detail="سجل التعريفة الجمركية غير موجود")
 
+    effective_version = data.version if data.version is not None else expected_version
     update_dict = data.model_dump(exclude_unset=True, exclude_none=True)
+    update_dict.pop("version", None)
     # An explicit null effective_to reopens the version (clears its end date).
     if "effective_to" in data.model_fields_set and data.effective_to is None:
         update_dict["effective_to"] = None
@@ -206,6 +212,7 @@ def update_tariff_service(
             if "effective_to" not in update_dict:
                 update_dict["effective_to"] = repository.carried_over_effective_to(tariff, eff_date)
             _validate_validity_window(db, tariff, eff_date, update_dict["effective_to"])
+            verify_and_bump_version_or_409(tariff, expected_version=effective_version, db=db)
             result = repository.archive_and_create_new_tariff_version(
                 db, tariff, update_dict, effective_date=eff_date
             )
@@ -218,6 +225,7 @@ def update_tariff_service(
                 update_dict["effective_from"],
                 update_dict.get("effective_to", tariff.effective_to),
             )
+            verify_and_bump_version_or_409(tariff, expected_version=effective_version, db=db)
             result = repository.update_tariff(db, tariff_id, update_dict)
     else:
         # Metadata / validity-window only: in-place update.
@@ -228,6 +236,7 @@ def update_tariff_service(
                 update_dict.get("effective_from", tariff.effective_from),
                 update_dict.get("effective_to", tariff.effective_to),
             )
+        verify_and_bump_version_or_409(tariff, expected_version=effective_version, db=db)
         result = repository.update_tariff(db, tariff_id, update_dict)
 
     db.commit()
@@ -237,20 +246,30 @@ def update_tariff_service(
     return result
 
 
-def delete_tariff_service(db: Session, tariff_id: int) -> CustomsTariff:
+def delete_tariff_service(
+    db: Session,
+    tariff_id: int,
+    expected_version: Optional[int] = None,
+) -> CustomsTariff:
     tariff = repository.get_tariff_by_id(db, tariff_id)
     if not tariff:
         raise HTTPException(status_code=404, detail="سجل التعريفة الجمركية غير موجود")
+    verify_and_bump_version_or_409(tariff, expected_version=expected_version, db=db)
     toggled = repository.toggle_tariff_active(db, tariff_id, is_active=False)
     db.commit()
     db.refresh(toggled)
     return toggled
 
 
-def restore_tariff_service(db: Session, tariff_id: int) -> CustomsTariff:
+def restore_tariff_service(
+    db: Session,
+    tariff_id: int,
+    expected_version: Optional[int] = None,
+) -> CustomsTariff:
     tariff = repository.get_tariff_by_id(db, tariff_id)
     if not tariff:
         raise HTTPException(status_code=404, detail="سجل التعريفة الجمركية غير موجود")
+    verify_and_bump_version_or_409(tariff, expected_version=expected_version, db=db)
     toggled = repository.toggle_tariff_active(db, tariff_id, is_active=True)
     db.commit()
     db.refresh(toggled)
@@ -272,7 +291,9 @@ def verify_and_update_tariff_service(
     if not tariff:
         raise HTTPException(status_code=404, detail=f"التعريفة الجمركية للبند الجمركي '{hs_code}' غير موجودة")
 
+    verify_and_bump_version_or_409(tariff, expected_version=request.version, db=db)
     update_data = request.model_dump(exclude_unset=True, exclude_none=True)
+    update_data.pop("version", None)
     today = date.today()
 
     if _has_rate_change(tariff, update_data):
@@ -434,6 +455,7 @@ def bulk_import_tariffs_service(db: Session, file_contents: bytes, filename: str
             with db.begin_nested():
                 existing = repository.get_tariff_by_hs_code(db, hs_code_val)
                 if existing:
+                    bump_version_only(existing, db=db)
                     if _has_rate_change(existing, data_dict):
                         repository.archive_and_create_new_tariff_version(
                             db, existing, data_dict, effective_date=date.today()

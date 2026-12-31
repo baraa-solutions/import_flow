@@ -370,7 +370,7 @@ def test_d04_reschedule_and_actual_date_rules(db_session):
 
     # Valid reschedule increments count & writes AuditLog
     r1 = d04_service.reschedule_agreed_inspection_date(
-        db_session, req.request_id, TODAY + timedelta(days=5), "Factory delay", actor="ops"
+        db_session, req.request_id, TODAY + timedelta(days=5), "Factory delay", actor="ops", expected_version=req.version
     )
     assert r1.agreed_inspection_date == TODAY + timedelta(days=5)
     assert r1.reschedule_count == 1
@@ -430,7 +430,7 @@ def test_d04_daily_single_slot_dedup_alert_state_machine(db_session):
     assert all(n.msg_code == "NOTIF_PSI_CONFIRM_INSPECTION" for n in unread2)
 
     # State 3 + 4: record actual date -> closes PSI_DAILY_FOLLOWUP, emits PSI_ETD_OVER_45D (60d gap > 45d)
-    d04_service.record_actual_inspection_date(db_session, req.request_id, TODAY, actor="ops", today=TODAY)
+    d04_service.record_actual_inspection_date(db_session, req.request_id, TODAY, actor="ops", today=TODAY, expected_version=req.version)
     assert db_session.query(SystemNotification).filter_by(
         entity_type="InspectionRequest", entity_id=req.request_id, category="PSI_DAILY_FOLLOWUP", is_read=False
     ).count() == 0
@@ -647,6 +647,7 @@ def test_d04_update_service_audit_and_atomic_validation(db_session):
             actual_inspection_date=TODAY,
             agreed_inspection_date=TODAY + timedelta(days=3),
             reschedule_reason="Confirmed with factory",
+            version=req.version,
         ),
         user="ops",
     )

@@ -95,9 +95,10 @@ def verify_original(
 @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Soft delete origin verification")
 def delete_verification(
     item_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = TradeAgreementsService(db)
-    service.delete_verification(item_id, user_id=current_user.user_id)
+    service.delete_verification(item_id, user_id=current_user.user_id, expected_version=version)
     return None

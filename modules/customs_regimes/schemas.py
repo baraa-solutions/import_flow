@@ -89,6 +89,7 @@ class CustomsRegimeUpdate(BaseModel):
     is_settled: Optional[bool] = None
 
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class CustomsRegimeSettle(BaseModel):
@@ -98,6 +99,7 @@ class CustomsRegimeSettle(BaseModel):
     drawback_refund_amount: float = Field(0.0, ge=0.0)
     reconciled_date: date = Field(default_factory=date.today)
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class CustomsRegimeOut(CustomsRegimeBase):
@@ -106,6 +108,7 @@ class CustomsRegimeOut(CustomsRegimeBase):
     id: int
     regime_code: str
     is_deleted: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by_user_id: Optional[int] = None

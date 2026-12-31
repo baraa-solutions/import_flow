@@ -59,9 +59,11 @@ def test_update_coo_status():
     response = client.post("/api/v1/import-requirements", json=payload)
     assert response.status_code == 201
     assessment_id = response.json()["assessment_id"]
+    version = response.json()["version"]
 
     update_payload = {
-        "coo_status": "Obtained"
+        "coo_status": "Obtained",
+        "version": version,
     }
     update_res = client.put(f"/api/v1/import-requirements/{assessment_id}", json=update_payload)
     assert update_res.status_code == 200
@@ -86,8 +88,9 @@ def test_soft_delete_assessment():
     response = client.post("/api/v1/import-requirements", json=payload)
     assert response.status_code == 201
     assessment_id = response.json()["assessment_id"]
+    version = response.json()["version"]
 
-    delete_res = client.delete(f"/api/v1/import-requirements/{assessment_id}")
+    delete_res = client.delete(f"/api/v1/import-requirements/{assessment_id}?version={version}")
     assert delete_res.status_code == 204
 
     get_res = client.get(f"/api/v1/import-requirements/{assessment_id}")
@@ -270,13 +273,14 @@ def test_restore_soft_deleted_assessment():
     res = client.post("/api/v1/import-requirements", json=payload)
     assert res.status_code == 201
     assessment_id = res.json()["assessment_id"]
+    version = res.json()["version"]
 
     # Delete
-    del_res = client.delete(f"/api/v1/import-requirements/{assessment_id}")
+    del_res = client.delete(f"/api/v1/import-requirements/{assessment_id}?version={version}")
     assert del_res.status_code == 204
 
     # Restore via restore endpoint
-    restore_res = client.post(f"/api/v1/import-requirements/{assessment_id}/restore")
+    restore_res = client.post(f"/api/v1/import-requirements/{assessment_id}/restore?version={version + 1}")
     assert restore_res.status_code == 200
     assert restore_res.json()["is_active"] is True
 
@@ -378,7 +382,7 @@ def test_update_explicit_null_clears_optional_field():
     created = client.post("/api/v1/import-requirements", json={
         "shipment_value_usd": 10.0, "coo_notes": "to clear", "overall_status": "Draft", "risk_level": "Low",
     }).json()
-    res = client.put(f"/api/v1/import-requirements/{created['assessment_id']}", json={"coo_notes": None})
+    res = client.put(f"/api/v1/import-requirements/{created['assessment_id']}", json={"coo_notes": None, "version": created["version"]})
     assert res.status_code == 200
     assert res.json()["coo_notes"] is None
     # Fields that were not sent are untouched.
@@ -413,7 +417,7 @@ def test_assessment_codes_continue_from_highest_suffix():
 def test_audit_user_is_recorded_on_create_and_update():
     created = client.post("/api/v1/import-requirements", json={"shipment_value_usd": 1.0}).json()
     assert created["created_by"] == created["updated_by"] != "System"
-    updated = client.put(f"/api/v1/import-requirements/{created['assessment_id']}", json={"coo_status": "Pending"})
+    updated = client.put(f"/api/v1/import-requirements/{created['assessment_id']}", json={"coo_status": "Pending", "version": created["version"]})
     assert updated.json()["updated_by"] == created["created_by"]
 
 
@@ -520,12 +524,12 @@ def test_prefill_uses_consultation_hs_when_nothing_else():
 
 def test_restore_or_reactivating_update_respects_one_assessment_per_file():
     a = client.post("/api/v1/import-requirements", json={"import_file_id": 601, "shipment_value_usd": 1.0}).json()
-    client.delete(f"/api/v1/import-requirements/{a['assessment_id']}")
+    client.delete(f"/api/v1/import-requirements/{a['assessment_id']}?version={a['version']}")
     client.post("/api/v1/import-requirements", json={"import_file_id": 601, "shipment_value_usd": 2.0})
-    restore = client.post(f"/api/v1/import-requirements/{a['assessment_id']}/restore")
+    restore = client.post(f"/api/v1/import-requirements/{a['assessment_id']}/restore?version={a['version'] + 1}")
     assert restore.status_code == 409
     assert restore.json()["detail"]["code"] == "IR_ASSESSMENT_EXISTS"
-    update = client.put(f"/api/v1/import-requirements/{a['assessment_id']}", json={"coo_status": "Pending"})
+    update = client.put(f"/api/v1/import-requirements/{a['assessment_id']}", json={"coo_status": "Pending", "version": a['version'] + 1})
     assert update.status_code == 409
 
 

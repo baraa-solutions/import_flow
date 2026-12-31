@@ -13,6 +13,7 @@ from modules.import_files.model import ImportFile
 from modules.import_requirements.model import ImportRequirementAssessment
 from modules.purchase_orders.model import PurchaseOrder
 from modules.suppliers.model import Supplier
+from modules.common.record_version import bump_version_only, verify_and_bump_version_or_409
 from modules.common.validators import not_found
 
 from .model import InspectionRequest
@@ -168,6 +169,7 @@ def create_inspection_request_service(
 
     # Sync status to assessment: 'Pending'
     if assessment and assessment.inspection_status in ("Not Required", "Draft"):
+        bump_version_only(assessment, db=db)
         assessment.inspection_status = "Pending"
         assessment.inspection_body = provider.partner_name
         assessment.updated_by = user
@@ -194,6 +196,7 @@ def update_inspection_request_service(
         )
 
     update_dict = schema.model_dump(exclude_unset=True)
+    expected_version = update_dict.pop("version", None)
 
     # D04: validate all fields BEFORE closing alerts or mutating DB state
     should_close_daily_alerts = False
@@ -232,6 +235,7 @@ def update_inspection_request_service(
             update_dict["inspection_scope"] = provider.inspection_scope
             update_dict["accreditation_number"] = provider.inspection_accreditation_number
 
+    verify_and_bump_version_or_409(req, expected_version=expected_version, db=db)
     if should_close_daily_alerts:
         from .d04_service import close_psi_alerts, PSI_DAILY_CATEGORY
         close_psi_alerts(db, request_id, (PSI_DAILY_CATEGORY,))
@@ -275,6 +279,7 @@ def update_status_service(
         payload,
         current_actual_date=req.actual_inspection_date,
     )
+    verify_and_bump_version_or_409(req, expected_version=payload.version, db=db)
 
     update_data: Dict[str, Any] = {"status": payload.status}
 
@@ -311,6 +316,7 @@ def update_status_service(
             ImportRequirementAssessment.is_active == True,
         ).first()
         if assessment:
+            bump_version_only(assessment, db=db)
             if payload.status in (validators.STATUS_SUBMITTED, validators.STATUS_ACCEPTED):
                 assessment.inspection_status = "Pending"
             elif payload.status == validators.STATUS_SCHEDULED:
@@ -341,6 +347,7 @@ def mark_as_sent_service(
             detail=f"طلب الفحص حالته الحالية [{req.status}]، ولا يمكن تعليمه كمرسل إلا إذا كان في حالة مسودة (Draft).",
         )
 
+    verify_and_bump_version_or_409(req, expected_version=payload.version, db=db)
     update_data = {
         "status": validators.STATUS_SUBMITTED,
         "sent_date": payload.sent_date or datetime.now(timezone.utc),
@@ -357,6 +364,7 @@ def mark_as_sent_service(
             ImportRequirementAssessment.is_active == True,
         ).first()
         if assessment:
+            bump_version_only(assessment, db=db)
             assessment.inspection_status = "Pending"
             assessment.updated_by = user
             assessment.updated_at = datetime.now(timezone.utc)
@@ -527,6 +535,7 @@ def sync_certificate_from_review_session_service(
     if req.status not in (validators.STATUS_CERTIFICATE_ISSUED, validators.STATUS_CANCELLED):
         update_dict["status"] = validators.STATUS_CERTIFICATE_ISSUED
 
+    bump_version_only(req, db=db)
     updated = repository.update_inspection_request(db, request_id, update_dict, user=user)
 
     # Sync to assessment
@@ -536,6 +545,7 @@ def sync_certificate_from_review_session_service(
             ImportRequirementAssessment.is_active == True,
         ).first()
         if assessment:
+            bump_version_only(assessment, db=db)
             assessment.inspection_status = "Completed"
             assessment.inspection_report_no = certificate_number
             assessment.updated_by = user

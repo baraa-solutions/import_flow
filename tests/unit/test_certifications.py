@@ -338,7 +338,8 @@ class TestCertificationsService:
 
         # Second call: Update WIPO to inactive, making ISO the primary expiry
         update_payload = CompanyCertificationsUpdate(
-            wipo_is_active=False
+            wipo_is_active=False,
+            version=resp1.version,
         )
         resp2 = upsert_certifications_service(
             db_session,
@@ -420,6 +421,7 @@ class TestCertificationsAPI:
             "euipo_is_active": True,
             "euipo_reg_no": "EUIPO-EARLY-01",
             "euipo_expiry_date": "2025-10-30",
+            "version": data["version"],
         }
         update_res = api_client.put(
             f"/api/v1/import-companies/{sample_company.company_id}/certifications",

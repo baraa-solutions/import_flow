@@ -69,11 +69,13 @@ class CustomsAbandonmentRadarUpdate(BaseModel):
     action_plan: Optional[str] = None
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class CustomsAbandonmentRadarResponse(CustomsAbandonmentRadarBase):
     radar_id: int
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: str
     updated_at: datetime
@@ -85,6 +87,7 @@ class CustomsAbandonmentRadarResponse(CustomsAbandonmentRadarBase):
 class WarehouseTransferRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     document_number: str = Field(..., min_length=1, max_length=100)
+    version: Optional[int] = Field(None, ge=1)
 
 
 class ExtensionRequestCreate(BaseModel):
@@ -92,12 +95,14 @@ class ExtensionRequestCreate(BaseModel):
     requested_days: int = Field(default=30, ge=1, le=90, description="Additional days requested from Customs Authority")
     extension_request_ref: Optional[str] = Field(default=None, description="Internal or formal registry reference")
     action_plan: Optional[str] = Field(default=None, description="Clearance acceleration plan")
+    version: Optional[int] = Field(None, ge=1)
 
 
 class ExtensionGrantCreate(BaseModel):
     extension_granted_until: date = Field(..., description="New statutory expiry date granted by Customs Authority")
     official_approval_ref: Optional[str] = Field(default=None, description="Customs Authority decree or approval letter number")
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class ExtensionLetterDraftResponse(BaseModel):

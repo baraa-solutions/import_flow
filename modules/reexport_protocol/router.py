@@ -115,10 +115,13 @@ def update_reexport_dossier_endpoint(
 )
 def delete_reexport_dossier_endpoint(
     reexport_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("customs_clearance.update")),
 ):
-    return ReexportProtocolService.soft_delete_dossier(db, reexport_id, user=current_user.username)
+    return ReexportProtocolService.soft_delete_dossier(
+        db, reexport_id, user=current_user.username, expected_version=version
+    )
 
 
 @router.post(
@@ -189,5 +192,5 @@ def transition_status_endpoint(
     current_user: User = Depends(require_permission("customs_clearance.update")),
 ):
     return ReexportProtocolService.transition_status(
-        db, reexport_id, payload.status.value, user=current_user.username
+        db, reexport_id, payload.status.value, user=current_user.username, expected_version=payload.version
     )

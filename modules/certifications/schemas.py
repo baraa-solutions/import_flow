@@ -64,11 +64,13 @@ class CompanyCertificationsUpdate(BaseModel):
     global_brand_ref: Optional[str] = None
     brand_expiry_date: Optional[date] = None
     brand_document_url: Optional[str] = None
+    version: Optional[int] = Field(default=None, ge=1)
 
 
 class CompanyCertificationsResponse(CompanyCertificationsBase):
     id: int
     company_id: int
+    version: int = 1
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     created_by: Optional[str] = None
@@ -158,6 +160,7 @@ class CertificateRecordUpdate(BaseModel):
     expiry_date: Optional[date] = None
     document_url: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(default=None, ge=1)
 
     @field_validator("certificate_type")
     @classmethod
@@ -184,6 +187,7 @@ class CertificateRecordResponse(CertificateRecordBase):
     id: int
     certificate_code: str
     is_active: bool
+    version: int = 1
     days_remaining: Optional[int] = None
     expiry_status: str = "NO_EXPIRY"
     created_at: datetime

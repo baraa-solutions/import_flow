@@ -179,10 +179,13 @@ def report_breach(
 )
 def delete_dossier(
     custody_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(UPDATE)),
 ):
-    CustodyReleaseService(db).soft_delete(custody_id=custody_id, current_user=current_user.username)
+    CustodyReleaseService(db).soft_delete(
+        custody_id=custody_id, current_user=current_user.username, expected_version=version
+    )
     return None
 
 
@@ -193,7 +196,10 @@ def delete_dossier(
 )
 def restore_dossier(
     custody_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(UPDATE)),
 ):
-    return CustodyReleaseService(db).restore(custody_id=custody_id, current_user=current_user.username)
+    return CustodyReleaseService(db).restore(
+        custody_id=custody_id, current_user=current_user.username, expected_version=version
+    )

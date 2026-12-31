@@ -95,9 +95,10 @@ def settle_regime(
 @router.delete("/{regime_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Soft delete customs regime")
 def delete_regime(
     regime_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = CustomsRegimesService(db)
-    service.delete_regime(regime_id, user_id=current_user.user_id)
+    service.delete_regime(regime_id, user_id=current_user.user_id, expected_version=version)
     return None

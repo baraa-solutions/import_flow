@@ -122,6 +122,7 @@ def test_warehouse_freeze_and_dispense_lock_enforcement(db_session):
         CustodyWarehouseFreezeSubmit(
             warehouse_address="6th of October Industrial Zone 3 - Bay 2",
             notes="Cargo received, all 2 lead seals verified intact by warehouse supervisor",
+            version=dossier.version,
         ),
         current_user="warehouse_mgr",
     )
@@ -168,6 +169,7 @@ def test_final_clearance_lifts_warehouse_lock(db_session):
             final_clearance_letter_number="GOEIC-RELEASE-2026-9901",
             release_approved_at=datetime(2026, 10, 10, 14, 0, tzinfo=timezone.utc),
             notes="All chemical and microbial tests passed. GOEIC issued unconditional release.",
+            version=dossier.version,
         ),
         current_user="customs_officer",
     )
@@ -210,6 +212,7 @@ def test_custody_breach_reporting_and_lock_retention(db_session):
             breach_reason="Customs lead seal SEAL-B1 found tampered and severed during routine judicial audit",
             reported_at=datetime(2026, 10, 12, 16, 30, tzinfo=timezone.utc),
             notes="Formal report filed with Alexandria Customs Police and Public Prosecution",
+            version=dossier.version,
         ),
         current_user="judicial_officer",
     )
@@ -269,14 +272,14 @@ def test_list_and_soft_delete_custody_dossier(db_session):
     # Update d1
     service.update_dossier(
         d1.custody_id,
-        CustodyReleaseDossierUpdate(notes="Updated notes"),
+        CustodyReleaseDossierUpdate(notes="Updated notes", version=d1.version),
         current_user="user1",
     )
     db_session.refresh(d1)
     assert d1.notes == "Updated notes"
 
     # Soft delete d1
-    service.soft_delete(d1.custody_id, current_user="admin")
+    service.soft_delete(d1.custody_id, current_user="admin", expected_version=d1.version)
     items, total = service.list_dossiers(warehouse_id=1)
     assert total == 0
 
@@ -285,7 +288,8 @@ def test_list_and_soft_delete_custody_dossier(db_session):
     assert total == 1
 
     # Restore d1
-    restored = service.restore(d1.custody_id, current_user="admin")
+    db_session.refresh(d1)
+    restored = service.restore(d1.custody_id, current_user="admin", expected_version=d1.version)
     assert restored.is_active is True
     items, total = service.list_dossiers(warehouse_id=1)
     assert total == 1

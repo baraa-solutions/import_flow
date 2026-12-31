@@ -239,6 +239,7 @@ def test_discrepancy_rectification_ticket_lifecycle(db_session, setup_import_dat
         supplier_response="Amended draft invoice uploaded to CargoX with HS Code 8415.10.",
         resolved_by="Customs Compliance Manager",
         new_status="Resolved",
+        version=ticket.version,
     )
     resolved = service.resolve_rectification_ticket_service(db_session, ticket.ticket_id, resolve_payload)
     assert resolved.status == "Resolved"
@@ -521,7 +522,7 @@ def test_be03_t10_put_ticket_status_closed_raises_422(db_session, setup_import_d
             service.update_rectification_ticket_service(
                 db_session,
                 ticket.ticket_id,
-                DiscrepancyTicketUpdate(status=disallowed),
+                DiscrepancyTicketUpdate(status=disallowed, version=ticket.version),
             )
         assert exc_info.value.status_code == 422
         db_session.refresh(ticket)
@@ -530,7 +531,7 @@ def test_be03_t10_put_ticket_status_closed_raises_422(db_session, setup_import_d
     updated = service.update_rectification_ticket_service(
         db_session,
         ticket.ticket_id,
-        DiscrepancyTicketUpdate(status="Sent to Supplier"),
+        DiscrepancyTicketUpdate(status="Sent to Supplier", version=ticket.version),
     )
     assert updated.status == "Sent to Supplier"
 
@@ -552,14 +553,14 @@ def test_be03_t10_put_ticket_endpoint_restricts_status_to_open_or_sent_to_suppli
         bad_resp = client.put(
             f"/api/v1/docs-customs-approval/tickets/{ticket.ticket_id}",
             headers=_auth_header(user),
-            json={"status": "Closed"},
+            json={"status": "Closed", "version": ticket.version},
         )
         assert bad_resp.status_code == 422
 
         ok_resp = client.put(
             f"/api/v1/docs-customs-approval/tickets/{ticket.ticket_id}",
             headers=_auth_header(user),
-            json={"status": "Sent to Supplier"},
+            json={"status": "Sent to Supplier", "version": ticket.version},
         )
         assert ok_resp.status_code == 200
         assert ok_resp.json()["status"] == "Sent to Supplier"
@@ -583,7 +584,7 @@ def test_be03_t10_resolve_then_put_raises_409_dca_ticket_closed(db_session, setu
     service.resolve_rectification_ticket_service(
         db_session,
         ticket.ticket_id,
-        DiscrepancyTicketResolve(supplier_response="Fixed by supplier", new_status="Resolved"),
+        DiscrepancyTicketResolve(supplier_response="Fixed by supplier", new_status="Resolved", version=ticket.version),
         current_user_name="admin",
     )
     db_session.refresh(ticket)
@@ -593,7 +594,7 @@ def test_be03_t10_resolve_then_put_raises_409_dca_ticket_closed(db_session, setu
         service.update_rectification_ticket_service(
             db_session,
             ticket.ticket_id,
-            DiscrepancyTicketUpdate(description="Attempted update after resolved"),
+            DiscrepancyTicketUpdate(description="Attempted update after resolved", version=ticket.version),
         )
     assert exc_info.value.status_code == 409
     assert exc_info.value.detail["code"] == "DCA_TICKET_CLOSED"
@@ -615,14 +616,14 @@ def test_be03_t10_put_closed_ticket_endpoint_returns_409_dca_ticket_closed():
         service.resolve_rectification_ticket_service(
             db,
             ticket.ticket_id,
-            DiscrepancyTicketResolve(supplier_response="Closed out", new_status="Closed"),
+            DiscrepancyTicketResolve(supplier_response="Closed out", new_status="Closed", version=ticket.version),
             current_user_name=user.username,
         )
 
         resp = client.put(
             f"/api/v1/docs-customs-approval/tickets/{ticket.ticket_id}",
             headers=_auth_header(user),
-            json={"description": "Should be rejected"},
+            json={"description": "Should be rejected", "version": ticket.version},
         )
         assert resp.status_code == 409
         assert resp.json()["detail"]["code"] == "DCA_TICKET_CLOSED"

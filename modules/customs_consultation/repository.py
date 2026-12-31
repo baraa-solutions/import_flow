@@ -89,7 +89,7 @@ class ClearanceExpenseTypeRepository:
     def update(
         db: Session, db_obj: ClearanceExpenseType, schema: ClearanceExpenseTypeUpdate, user: Optional[str] = None
     ) -> ClearanceExpenseType:
-        update_data = schema.model_dump(exclude_unset=True)
+        update_data = schema.model_dump(exclude_unset=True, exclude={"version"})
         for k, v in update_data.items():
             setattr(db_obj, k, v)
         db_obj.updated_at = datetime.now(timezone.utc)
@@ -404,7 +404,7 @@ class CustomsConsultationRepository:
         db: Session, db_session: CustomsConsultationSession, update_in: CustomsConsultationUpdate
     ) -> CustomsConsultationSession:
         update_data = update_in.model_dump(
-            exclude_unset=True, exclude={"checklist_items", "broker_quote_items", "estimated_duties_egp"}
+            exclude_unset=True, exclude={"checklist_items", "broker_quote_items", "estimated_duties_egp", "version"}
         )
 
         for field, value in update_data.items():

@@ -53,6 +53,7 @@ class DocumentValidityRule(Base):
         server_default=text("1"),
         index=True,
     )
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(
         DateTime,
         default=lambda: datetime.now(timezone.utc),
@@ -118,6 +119,7 @@ class GaftaMemberCountry(Base):
         server_default=text("1"),
         index=True,
     )
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(
         DateTime,
         default=lambda: datetime.now(timezone.utc),

@@ -247,13 +247,13 @@ def test_update_and_soft_delete_reexport_dossier(db_session):
     updated = ReexportProtocolService.update_dossier(
         db_session,
         dossier.reexport_id,
-        ReexportDossierUpdate(notes="Samples reviewed by central lab"),
+        ReexportDossierUpdate(notes="Samples reviewed by central lab", version=dossier.version),
         user="Tester",
     )
     assert updated.notes == "Samples reviewed by central lab"
 
     # Soft delete
-    deleted = ReexportProtocolService.soft_delete_dossier(db_session, dossier.reexport_id, user="Tester")
+    deleted = ReexportProtocolService.soft_delete_dossier(db_session, dossier.reexport_id, user="Tester", expected_version=updated.version)
     assert deleted.is_active is False
 
     with pytest.raises(HTTPException) as exc:
@@ -283,6 +283,7 @@ def test_outbound_booking_and_supervision_committee_workflow(db_session):
     b_req = OutboundBookingRequest(
         return_booking_number="BK-MSC-EG-2026",
         return_port_of_discharge="Hamburg Port, Germany",
+        version=dossier.version,
     )
     dossier_booked = ReexportProtocolService.record_outbound_booking(
         db_session, dossier.reexport_id, b_req, user="LogisticsOfficer"
@@ -295,6 +296,7 @@ def test_outbound_booking_and_supervision_committee_workflow(db_session):
         supervision_committee_formed=True,
         customs_officer_in_charge="Director Mahmoud Ibrahim",
         customs_outbound_declaration_no="EXP-DECL-4601-2026",
+        version=dossier_booked.version,
     )
     dossier_inspected = ReexportProtocolService.form_supervision_committee(
         db_session, dossier.reexport_id, c_req, user="CustomsOfficer"
@@ -305,23 +307,23 @@ def test_outbound_booking_and_supervision_committee_workflow(db_session):
 
     # 3. Transition to LADEN_ON_BOARD requires outbound B/L
     with pytest.raises(HTTPException) as exc:
-        ReexportProtocolService.transition_status(db_session, dossier.reexport_id, "LADEN_ON_BOARD")
+        ReexportProtocolService.transition_status(db_session, dossier.reexport_id, "LADEN_ON_BOARD", expected_version=dossier_inspected.version)
     assert exc.value.status_code == 400
 
     # Provide outbound BL
-    ReexportProtocolService.update_dossier(
+    dossier_bl = ReexportProtocolService.update_dossier(
         db_session,
         dossier.reexport_id,
-        ReexportDossierUpdate(outbound_bl_number="MEDUEG99887766"),
+        ReexportDossierUpdate(outbound_bl_number="MEDUEG99887766", version=dossier_inspected.version),
     )
     dossier_laden = ReexportProtocolService.transition_status(
-        db_session, dossier.reexport_id, "LADEN_ON_BOARD"
+        db_session, dossier.reexport_id, "LADEN_ON_BOARD", expected_version=dossier_bl.version
     )
     assert dossier_laden.status == "LADEN_ON_BOARD"
 
     # 4. Final closure
     dossier_closed = ReexportProtocolService.transition_status(
-        db_session, dossier.reexport_id, "COMPLETED_CLOSED"
+        db_session, dossier.reexport_id, "COMPLETED_CLOSED", expected_version=dossier_laden.version
     )
     assert dossier_closed.status == "COMPLETED_CLOSED"
 
@@ -344,6 +346,7 @@ def test_credit_note_and_duty_drawback_settlements(db_session):
     cn_req = CreditNoteRequest(
         supplier_credit_note_status=SupplierCreditNoteStatus.RECEIVED,
         credit_note_amount_usd=14500.0,
+        version=dossier.version,
     )
     res_cn = ReexportProtocolService.record_credit_note(db_session, dossier.reexport_id, cn_req)
     assert res_cn.supplier_credit_note_status == "RECEIVED"
@@ -353,6 +356,7 @@ def test_credit_note_and_duty_drawback_settlements(db_session):
     dd_req = DutyDrawbackRequest(
         duty_drawback_status=DutyDrawbackStatus.APPROVED_REFUNDED,
         duty_amount_refundable_egp=72300.0,
+        version=res_cn.version,
     )
     res_dd = ReexportProtocolService.record_duty_drawback(db_session, dossier.reexport_id, dd_req)
     assert res_dd.duty_drawback_status == "APPROVED_REFUNDED"
@@ -450,6 +454,7 @@ def test_reexport_protocol_rest_api_full_journey(client):
         json={
             "return_booking_number": "BOOK-RET-9988",
             "return_port_of_discharge": "Rotterdam, Netherlands",
+            "version": created_data["version"],
         },
     )
     assert book_res.status_code == 200
@@ -462,6 +467,7 @@ def test_reexport_protocol_rest_api_full_journey(client):
             "supervision_committee_formed": True,
             "customs_officer_in_charge": "المستشار الجمركي كمال رضوان",
             "customs_outbound_declaration_no": "EXP-DEC-887766",
+            "version": book_res.json()["version"],
         },
     )
     assert comm_res.status_code == 200
@@ -473,6 +479,7 @@ def test_reexport_protocol_rest_api_full_journey(client):
         json={
             "supplier_credit_note_status": "RECEIVED",
             "credit_note_amount_usd": 15000.0,
+            "version": comm_res.json()["version"],
         },
     )
     assert cn_res.status_code == 200
@@ -484,6 +491,7 @@ def test_reexport_protocol_rest_api_full_journey(client):
         json={
             "duty_drawback_status": "APPROVED_REFUNDED",
             "duty_amount_refundable_egp": 95000.0,
+            "version": cn_res.json()["version"],
         },
     )
     assert dd_res.status_code == 200
@@ -495,6 +503,6 @@ def test_reexport_protocol_rest_api_full_journey(client):
     assert "alerts" in alerts_res.json()
 
     # 9. DELETE soft-delete
-    del_res = client.delete(f"/api/v1/reexport-protocol/{dossier_id}")
+    del_res = client.delete(f"/api/v1/reexport-protocol/{dossier_id}?version={dd_res.json()['version']}")
     assert del_res.status_code == 200
     assert del_res.json()["is_active"] is False

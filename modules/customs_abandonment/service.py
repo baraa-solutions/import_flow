@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
 from modules.audit_logs.model import AuditLog
+from modules.common.record_version import bump_version_only, verify_and_bump_version_or_409
 from modules.common.safe_paths import resolve_inside
 from utils.db_safety import app_base_dir
 from .model import CustomsAbandonmentRadar
@@ -163,13 +164,14 @@ def update_radar_service(
     user: str = "System",
 ) -> CustomsAbandonmentRadar:
     updates = payload.model_dump(exclude_unset=True)
+    expected_version = updates.pop("version", None)
     if "port_type" in updates and updates["port_type"]:
         updates["port_type"] = normalize_port_type(updates["port_type"])
     if "risk_level" in updates and updates["risk_level"]:
         updates["risk_level"] = validate_risk_level(updates["risk_level"])
+    current = get_radar_by_id_service(db, radar_id)
     if "abandonment_status" in updates:
         requested = validate_abandonment_status(updates.pop("abandonment_status") or "")
-        current = get_radar_by_id_service(db, radar_id)
         if requested != current.abandonment_status:
             if requested == TRANSFERRED:
                 raise HTTPException(409, "يتطلب النقل مستند نقل مؤرشفًا عبر إجراء تسجيل النقل.")
@@ -178,9 +180,10 @@ def update_radar_service(
             updates["abandonment_status"] = requested
     if "official_letter_issued" in updates:
         issued = updates.pop("official_letter_issued")
-        if issued is not None and issued != get_radar_by_id_service(db, radar_id).official_letter_issued:
+        if issued is not None and issued != current.official_letter_issued:
             raise HTTPException(409, "السند القانوني قيد المراجعة")
-        
+
+    verify_and_bump_version_or_409(current, expected_version=expected_version, db=db)
     updates["updated_by"] = user
     radar = CustomsAbandonmentRepository.update_radar(db, radar_id, updates)
     if not radar:
@@ -188,7 +191,16 @@ def update_radar_service(
     return radar
 
 
-def delete_radar_service(db: Session, radar_id: int, user: str = "System") -> bool:
+def delete_radar_service(
+    db: Session,
+    radar_id: int,
+    user: str = "System",
+    expected_version: Optional[int] = None,
+) -> bool:
+    radar = CustomsAbandonmentRepository.get_radar(db, radar_id)
+    if not radar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customs abandonment radar record not found.")
+    verify_and_bump_version_or_409(radar, expected_version=expected_version, db=db)
     success = CustomsAbandonmentRepository.delete_radar(db, radar_id, user)
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customs abandonment radar record not found.")
@@ -215,6 +227,7 @@ def recalculate_open_files_service(db: Session, current_date: Optional[date] = N
             current_date=calc_date,
             extension_granted_until=radar.extension_granted_until,
         )
+        bump_version_only(radar, db=db)
         radar.max_legal_days = max_days
         radar.days_in_port = days_in
         radar.days_remaining = days_rem
@@ -302,7 +315,11 @@ def _require_open(radar: CustomsAbandonmentRadar) -> None:
 
 
 def record_warehouse_transfer(
-    db: Session, radar_id: int, document_number: str, user: str,
+    db: Session,
+    radar_id: int,
+    document_number: str,
+    user: str,
+    expected_version: Optional[int] = None,
 ) -> CustomsAbandonmentRadar:
     radar = get_radar_by_id_service(db, radar_id)
     _require_open(radar)
@@ -321,6 +338,7 @@ def record_warehouse_transfer(
     if digest != expected_digest:
         raise HTTPException(409, "تعذر التحقق من سلامة مرفق مستند النقل.")
 
+    verify_and_bump_version_or_409(radar, expected_version=expected_version, db=db)
     old_status = radar.abandonment_status
     changed = CustomsAbandonmentRepository.mark_transferred(db, radar, user)
     if not changed:
@@ -349,6 +367,7 @@ def request_extension_service(
 ) -> CustomsAbandonmentRadar:
     radar = get_radar_by_id_service(db, radar_id)
     _require_open(radar)
+    verify_and_bump_version_or_409(radar, expected_version=payload.version, db=db)
     radar.extension_requested = True
     radar.extension_request_date = date.today()
     radar.extension_reason = payload.reason
@@ -377,6 +396,7 @@ def grant_extension_service(
             detail="Granted extension date must be after arrival date.",
         )
 
+    verify_and_bump_version_or_409(radar, expected_version=payload.version, db=db)
     radar.extension_granted_until = payload.extension_granted_until
     if payload.notes:
         radar.notes = f"{radar.notes}\n[Extension Approval]: {payload.notes}".strip() if radar.notes else payload.notes
@@ -404,8 +424,10 @@ def resolve_radar_service(
     db: Session,
     radar_id: int,
     user: str = "System",
+    expected_version: Optional[int] = None,
 ) -> CustomsAbandonmentRadar:
     radar = get_radar_by_id_service(db, radar_id)
+    verify_and_bump_version_or_409(radar, expected_version=expected_version, db=db)
     radar.abandonment_status = "RESOLVED_RELEASED"
     radar.risk_level = "NORMAL"
     radar.updated_by = user

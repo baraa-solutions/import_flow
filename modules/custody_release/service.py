@@ -3,6 +3,7 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.record_version import verify_and_bump_version_or_409
 from modules.common.validators import validate_foreign_key
 from modules.custody_release.model import CustodyReleaseDossier
 from modules.custody_release.repository import CustodyReleaseRepository
@@ -111,6 +112,8 @@ class CustodyReleaseService:
     ) -> CustodyReleaseDossier:
         dossier = self.get_dossier(custody_id)
         update_data = payload.model_dump(exclude_unset=True)
+        expected_version = update_data.pop("version", None)
+        verify_and_bump_version_or_409(dossier, expected_version=expected_version, db=self.db)
 
         for key, value in update_data.items():
             setattr(dossier, key, value)
@@ -134,6 +137,7 @@ class CustodyReleaseService:
         enforcing active warehouse lock.
         """
         dossier = self.get_dossier(custody_id)
+        verify_and_bump_version_or_409(dossier, expected_version=payload.version, db=self.db)
 
         dossier.status = "FROZEN_IN_WAREHOUSE"
         dossier.lock_active = True
@@ -170,6 +174,7 @@ class CustodyReleaseService:
                 detail="لا يمكن فك التحفظ والإفراج النهائي: تم تسجيل مخالفة سابقة على الملف وتتطلب تسوية قضائية وقانونية مسبقة.",
             )
 
+        verify_and_bump_version_or_409(dossier, expected_version=payload.version, db=self.db)
         dossier.status = "SAMPLE_CLEAR_FINAL_RELEASE"
         dossier.lock_active = False  # Lock released!
         dossier.final_clearance_letter_number = payload.final_clearance_letter_number.strip()
@@ -199,6 +204,7 @@ class CustodyReleaseService:
         """
         dossier = self.get_dossier(custody_id)
         validate_breach_report(payload)
+        verify_and_bump_version_or_409(dossier, expected_version=payload.version, db=self.db)
 
         dossier.status = "BREACH_REPORTED"
         dossier.lock_active = True
@@ -260,13 +266,28 @@ class CustodyReleaseService:
         if locked_dossier:
             validate_dispense_attempt(locked_dossier)
 
-    def soft_delete(self, custody_id: int, current_user: str = "system") -> None:
-        dossier = self.get_dossier(custody_id)
+    def soft_delete(
+        self,
+        dossier_id: int = None,
+        current_user: str = "system",
+        *,
+        custody_id: Optional[int] = None,
+        expected_version: Optional[int] = None,
+    ) -> None:
+        target_id = custody_id if custody_id is not None else dossier_id
+        dossier = self.get_dossier(target_id)
+        verify_and_bump_version_or_409(dossier, expected_version=expected_version, db=self.db)
         self.repo.soft_delete(dossier, current_user=current_user)
         self.db.commit()
 
-    def restore(self, custody_id: int, current_user: str = "system") -> CustodyReleaseDossier:
+    def restore(
+        self,
+        custody_id: int,
+        current_user: str = "system",
+        expected_version: Optional[int] = None,
+    ) -> CustodyReleaseDossier:
         dossier = self.get_dossier(custody_id, include_inactive=True)
+        verify_and_bump_version_or_409(dossier, expected_version=expected_version, db=self.db)
         self.repo.restore(dossier, current_user=current_user)
         self.db.commit()
         self.db.refresh(dossier)

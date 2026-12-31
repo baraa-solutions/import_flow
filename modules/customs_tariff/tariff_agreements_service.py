@@ -18,6 +18,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from modules.common.errors import CodedHTTPException
+from modules.common.record_version import verify_and_bump_version_or_409
 
 from modules.audit_logs.model import AuditLog
 from modules.audit_logs.service import AuditLogService
@@ -331,6 +332,9 @@ def save_tariff_with_agreements_service(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="تاريخ السريان الجديد يسبق بداية الإصدار الحالي للبند.",
         )
+
+    if existing_before is not None:
+        verify_and_bump_version_or_409(existing_before, expected_version=req.version, db=db)
 
     tariff, created_agreements = repository.bulk_create_or_update_tariff_with_agreements(
         db=db, tariff_data=tariff_dict, agreements_data=agreements_dicts, update_date=eff_date

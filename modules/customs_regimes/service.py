@@ -7,6 +7,7 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.record_version import verify_and_bump_version_or_409
 from modules.customs_regimes.model import CustomsSpecialRegime
 from modules.customs_regimes.repository import CustomsRegimesRepository
 from modules.customs_regimes.schemas import (
@@ -132,7 +133,8 @@ class CustomsRegimesService:
         deadline = payload.re_export_deadline if payload.re_export_deadline is not None else item.re_export_deadline
         self.validator.validate_re_export_dates(rel_date, deadline)
 
-        for field, value in payload.model_dump(exclude_unset=True).items():
+        verify_and_bump_version_or_409(item, expected_version=payload.version, db=self.db)
+        for field, value in payload.model_dump(exclude_unset=True, exclude={"version"}).items():
             if hasattr(item, field):
                 setattr(item, field, value.value if hasattr(value, "value") else value)
 
@@ -156,6 +158,7 @@ class CustomsRegimesService:
             )
 
         self.validator.validate_settlement(payload, item.regime_type)
+        verify_and_bump_version_or_409(item, expected_version=payload.version, db=self.db)
 
         if payload.actual_re_export_date:
             item.actual_re_export_date = payload.actual_re_export_date
@@ -177,13 +180,19 @@ class CustomsRegimesService:
         self.db.refresh(updated)
         return self._enrich(updated)
 
-    def delete_regime(self, regime_id: int, user_id: Optional[int] = None) -> bool:
+    def delete_regime(
+        self,
+        regime_id: int,
+        user_id: Optional[int] = None,
+        expected_version: Optional[int] = None,
+    ) -> bool:
         item = self.repo.get_by_id(regime_id)
         if not item:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Customs regime record #{regime_id} not found.",
             )
+        verify_and_bump_version_or_409(item, expected_version=expected_version, db=self.db)
         self.repo.soft_delete(item, user_id=user_id)
         self.db.commit()
         return True

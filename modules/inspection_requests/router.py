@@ -119,6 +119,7 @@ def reschedule_inspection_agreed_date(
         payload.agreed_inspection_date,
         payload.reschedule_reason,
         actor=current_user.username if hasattr(current_user, "username") else "System",
+        expected_version=payload.version,
     )
 
 
@@ -140,6 +141,7 @@ def record_inspection_actual_date(
         payload.actual_inspection_date,
         notes=payload.notes,
         actor=current_user.username if hasattr(current_user, "username") else "System",
+        expected_version=payload.version,
     )
 
 
@@ -249,14 +251,18 @@ def generate_inspection_request_formal_letter(
 )
 def delete_inspection_request(
     request_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(PERM_MANAGE)),
 ):
     """Soft-deletes an inspection request."""
-    success = repository.soft_delete_inspection_request(
-        db, request_id, user=current_user.username if hasattr(current_user, "username") else "System"
-    )
-    if not success:
+    req = repository.get_inspection_request_by_id(db, request_id, active_only=True)
+    if not req:
         from modules.common.validators import not_found
         raise not_found("طلب الفحص والمعاينة", request_id)
+    from modules.common.record_version import verify_and_bump_version_or_409
+    verify_and_bump_version_or_409(req, expected_version=version, db=db)
+    repository.soft_delete_inspection_request(
+        db, request_id, user=current_user.username if hasattr(current_user, "username") else "System"
+    )
     return {"message": "تم حذف طلب الفحص بنجاح.", "request_id": request_id}

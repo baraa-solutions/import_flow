@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from modules.common import enum_codes
 from modules.common.errors import CodedHTTPException, best_effort
+from modules.common.record_version import bump_version_only, verify_and_bump_version_or_409
 from modules.common.system_messages import to_item
 from modules.common.validators import get_or_404, require_active
 from modules.purchase_orders.display import display_description
@@ -168,6 +169,7 @@ class ClearanceExpenseTypeService:
             validate_expense_code_unique(db, schema.expense_code, current_id=expense_id)
         if schema.default_currency:
             schema.default_currency = validate_expense_type_currency(db, schema.default_currency)
+        verify_and_bump_version_or_409(obj, expected_version=schema.version, db=db)
         updated = ClearanceExpenseTypeRepository.update(db, obj, _normalize_expense_type(schema), user=user)
         db.commit()
         db.refresh(updated)
@@ -175,9 +177,13 @@ class ClearanceExpenseTypeService:
 
     @staticmethod
     def delete_expense_type(
-        db: Session, expense_id: int, user: Optional[str] = None
+        db: Session,
+        expense_id: int,
+        user: Optional[str] = None,
+        expected_version: Optional[int] = None,
     ) -> ClearanceExpenseTypeResponse:
         obj = get_or_404(db, ClearanceExpenseType, expense_id, "نوع المصروف")
+        verify_and_bump_version_or_409(obj, expected_version=expected_version, db=db)
         deleted = ClearanceExpenseTypeRepository.delete(db, obj, user=user)
         db.commit()
         db.refresh(deleted)
@@ -600,6 +606,7 @@ class CustomsConsultationService:
         if update_in.import_file_id and update_in.import_file_id != db_session.import_file_id and db_session.is_active:
             _check_one_per_file(db, update_in.import_file_id, consultation_id)
 
+        verify_and_bump_version_or_409(db_session, expected_version=update_in.version, db=db)
         try:
             updated_session = CustomsConsultationRepository.update(db, db_session, update_in)
             updated_session.updated_by = modified_by
@@ -614,20 +621,28 @@ class CustomsConsultationService:
 
     @staticmethod
     def soft_delete_consultation(
-        db: Session, consultation_id: int, modified_by: Optional[str] = None
+        db: Session,
+        consultation_id: int,
+        modified_by: Optional[str] = None,
+        expected_version: Optional[int] = None,
     ) -> CustomsConsultationResponse:
         db_session = get_or_404(db, CustomsConsultationSession, consultation_id, "دراسة الاستشارة الجمركية")
+        verify_and_bump_version_or_409(db_session, expected_version=expected_version, db=db)
         db_session.updated_by = modified_by
         CustomsConsultationRepository.soft_delete(db, db_session)
         return CustomsConsultationService._commit_and_respond(db, db_session)
 
     @staticmethod
     def restore_consultation(
-        db: Session, consultation_id: int, modified_by: Optional[str] = None
+        db: Session,
+        consultation_id: int,
+        modified_by: Optional[str] = None,
+        expected_version: Optional[int] = None,
     ) -> CustomsConsultationResponse:
         db_session = get_or_404(db, CustomsConsultationSession, consultation_id, "دراسة الاستشارة الجمركية")
         if db_session.import_file_id and not db_session.is_active:
             _check_one_per_file(db, db_session.import_file_id, consultation_id)
+        verify_and_bump_version_or_409(db_session, expected_version=expected_version, db=db)
         db_session.updated_by = modified_by
         CustomsConsultationRepository.restore(db, db_session)
         return CustomsConsultationService._commit_and_respond(db, db_session)
@@ -731,6 +746,7 @@ class CustomsConsultationService:
         db: Session,
         consultation_id: int,
         approved_by: str,
+        expected_version: Optional[int] = None,
     ) -> CustomsConsultationResponse:
         """Explicitly approve a customs consultation session (sets approved_at/approved_by; keeps overall_status intact)."""
         from datetime import datetime, timezone
@@ -740,6 +756,7 @@ class CustomsConsultationService:
         db_session = get_or_404(
             db, CustomsConsultationSession, consultation_id, "دراسة الاستشارة الجمركية", active_only=True
         )
+        verify_and_bump_version_or_409(db_session, expected_version=expected_version, db=db)
         actor = (approved_by or "").strip() or "System"
         now = datetime.now(timezone.utc)
         old_data = {
@@ -798,6 +815,7 @@ class CustomsConsultationService:
             db, db_session.import_file_id, sim_req
         )
 
+        bump_version_only(db_session, db=db)
         db_session.estimated_duties_egp = Decimal(str(sim_res.breakdown.grand_total_payable_egp)).quantize(
             Decimal("0.000001"), rounding=ROUND_HALF_UP
         )

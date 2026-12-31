@@ -101,6 +101,7 @@ class CustomsTariffUpdate(BaseModel):
     verified_by: Optional[str] = None
     confidence: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
     @field_validator("customs_category")
     @classmethod
@@ -147,6 +148,7 @@ class CustomsTariffResponse(BaseModel):
 
     notes: Optional[str]
     is_active: bool
+    version: int = 1
     total_versions: int = Field(default=1, description="إجمالي عدد المراحل والإصدارات التاريخية والسارية لهذا البند")
     created_at: datetime
     updated_at: datetime
@@ -202,6 +204,7 @@ class FeeCodeResponse(BaseModel):
     source_url: Optional[str]
     notes: Optional[str]
     is_active: bool
+    version: int = 1
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -254,6 +257,7 @@ class PreferentialAgreementResponse(BaseModel):
     effective_from: date
     effective_to: Optional[date]
     source_url: Optional[str]
+    version: int = 1
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -303,6 +307,7 @@ class TariffAgreementBulkSaveRequest(BaseModel):
     tariff: CustomsTariffCreate
     agreements: List[PreferentialAgreementCreate]
     update_date: Optional[date] = Field(None, description="تاريخ بداية سريان التحديث — الافتراضي تاريخ اليوم")
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class OriginDutyCheckRequest(BaseModel):
@@ -344,6 +349,7 @@ class TariffVerificationRequest(BaseModel):
     source_url: Optional[str] = Field(None, max_length=500, description="رابط المرجعية الرسمية على منصة نافذة")
     verified_by: str = Field(..., min_length=2, max_length=100, description="اسم المراجع المسؤول")
     confidence: str = Field("verified_manual", description="مستوى الثقة: verified_manual, verified_official_gazette")
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 # ==================================================
@@ -710,6 +716,7 @@ class TradeRemedyMeasureUpdate(BaseModel):
     effective_from: Optional[date] = None
     effective_to: Optional[date] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class TradeRemedyMeasureResponse(TradeRemedyMeasureBase):
@@ -718,6 +725,7 @@ class TradeRemedyMeasureResponse(TradeRemedyMeasureBase):
     measure_id: int
     measure_code: str
     is_active: bool
+    version: int = 1
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     created_by: Optional[str] = None

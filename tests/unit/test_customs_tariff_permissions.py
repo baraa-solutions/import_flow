@@ -421,7 +421,10 @@ def test_authorized_static_and_crud_smoke(client, viewer_headers, customs_office
     assert client.delete(f"{PREFIX}/{tariff_id}", headers=viewer_headers).status_code == 403
 
     # Officer can update, delete, and restore it
-    assert client.put(f"{PREFIX}/{tariff_id}", json={"vat_rate": "14.00"}, headers=customs_officer_headers).status_code == 200
-    assert client.delete(f"{PREFIX}/{tariff_id}", headers=customs_officer_headers).status_code == 200
-    assert client.patch(f"{PREFIX}/{tariff_id}/restore", headers=customs_officer_headers).status_code == 200
+    v = created.json()["version"]
+    upd = client.put(f"{PREFIX}/{tariff_id}", json={"vat_rate": "14.00", "version": v}, headers=customs_officer_headers)
+    assert upd.status_code == 200
+    dlt = client.delete(f"{PREFIX}/{tariff_id}", params={"version": upd.json()["version"]}, headers=customs_officer_headers)
+    assert dlt.status_code == 200
+    assert client.patch(f"{PREFIX}/{tariff_id}/restore", params={"version": dlt.json()["version"]}, headers=customs_officer_headers).status_code == 200
 

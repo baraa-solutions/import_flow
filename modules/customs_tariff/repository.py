@@ -4,6 +4,7 @@ from typing import List, Optional, Tuple
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from modules.common.record_version import bump_version_only
 from .model import CustomsTariff, PreferentialAgreement, TradeRemedyMeasure
 
 
@@ -196,6 +197,7 @@ def archive_and_create_new_tariff_version(
         .all()
     )
     for old_ag in old_agreements:
+        bump_version_only(old_ag, db=db)
         old_ag.effective_to = current_tariff.effective_to
         new_ag = PreferentialAgreement(
             hs_code=old_ag.hs_code,
@@ -361,7 +363,7 @@ def bulk_create_or_update_tariff_with_agreements(
         if existing.effective_from == eff_date:
             # Same day update: update fields of existing record in place
             for key, val in tariff_data.items():
-                if val is not None and key != "hs_code":
+                if val is not None and key not in ("hs_code", "version"):
                     setattr(existing, key, val)
             tariff = existing
 
@@ -375,6 +377,7 @@ def bulk_create_or_update_tariff_with_agreements(
                 ),
             ).all()
             for ag in same_day_agreements:
+                bump_version_only(ag, db=db)
                 ag.effective_to = eff_date - timedelta(days=1)
         else:
             # 1. Close out previous active version as a historical snapshot
@@ -387,6 +390,7 @@ def bulk_create_or_update_tariff_with_agreements(
                 PreferentialAgreement.effective_to == None
             ).all()
             for old_ag in old_agreements:
+                bump_version_only(old_ag, db=db)
                 old_ag.effective_to = eff_date
 
             # 2. Create new active version starting from effective_date

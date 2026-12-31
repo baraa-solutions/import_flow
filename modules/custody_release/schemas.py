@@ -39,23 +39,27 @@ class CustodyReleaseDossierUpdate(BaseModel):
     lead_seal_numbers: Optional[List[str]] = None
     transport_permit_number: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class CustodyWarehouseFreezeSubmit(BaseModel):
     warehouse_address: Optional[str] = Field(None, max_length=255, description="Confirmed storage location")
     notes: Optional[str] = Field(None, description="Physical warehouse receipt confirmation and seal check")
+    version: Optional[int] = Field(None, ge=1)
 
 
 class CustodyFinalClearanceSubmit(BaseModel):
     final_clearance_letter_number: str = Field(..., min_length=2, max_length=100, description="Official final release / laboratory conformity certificate number")
     release_approved_at: Optional[datetime] = Field(None, description="Date & time of lab clearance issuance")
     notes: Optional[str] = Field(None, description="Release remarks and authorization log")
+    version: Optional[int] = Field(None, ge=1)
 
 
 class CustodyBreachReportSubmit(BaseModel):
     breach_reason: str = Field(..., min_length=5, description="Detailed report of the seal breach, unauthorized movement, or tampering")
     reported_at: Optional[datetime] = Field(None, description="Date & time when breach was discovered")
     notes: Optional[str] = Field(None, description="Judicial / customs notification notes")
+    version: Optional[int] = Field(None, ge=1)
 
 
 class WarehouseDispenseValidationResult(BaseModel):
@@ -94,6 +98,7 @@ class CustodyReleaseDossierResponse(LegacyRowTolerantModel):
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
     is_active: bool = True
+    version: int = 1
 
     model_config = ConfigDict(from_attributes=True)
 

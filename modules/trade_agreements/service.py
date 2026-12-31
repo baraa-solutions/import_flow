@@ -7,6 +7,7 @@ from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.record_version import verify_and_bump_version_or_409
 from modules.trade_agreements.model import PreferentialOriginVerification
 from modules.trade_agreements.repository import TradeAgreementsRepository
 from modules.trade_agreements.schemas import (
@@ -163,7 +164,8 @@ class TradeAgreementsService:
         escrow_deadline = payload.provisional_escrow_deadline if payload.provisional_escrow_deadline is not None else item.provisional_escrow_deadline
         self.validator.validate_escrow(escrow_req, escrow_amt, escrow_deadline, issuing_date)
 
-        for field, value in payload.model_dump(exclude_unset=True).items():
+        verify_and_bump_version_or_409(item, expected_version=payload.version, db=self.db)
+        for field, value in payload.model_dump(exclude_unset=True, exclude={"version"}).items():
             if hasattr(item, field):
                 setattr(item, field, value.value if hasattr(value, "value") else value)
 
@@ -193,6 +195,7 @@ class TradeAgreementsService:
             payload.refund_date,
         )
 
+        verify_and_bump_version_or_409(item, expected_version=payload.version, db=self.db)
         item.has_original_received = True
         item.original_received_date = payload.original_received_date
         item.submission_status = SubmissionStatus.ORIGINAL_SUBMITTED.value
@@ -208,13 +211,19 @@ class TradeAgreementsService:
         self.db.refresh(updated)
         return self._enrich(updated)
 
-    def delete_verification(self, item_id: int, user_id: Optional[int] = None) -> bool:
+    def delete_verification(
+        self,
+        item_id: int,
+        user_id: Optional[int] = None,
+        expected_version: Optional[int] = None,
+    ) -> bool:
         item = self.repo.get_by_id(item_id)
         if not item:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Preferential origin verification #{item_id} not found.",
             )
+        verify_and_bump_version_or_409(item, expected_version=expected_version, db=self.db)
         self.repo.soft_delete(item, user_id=user_id)
         self.db.commit()
         return True

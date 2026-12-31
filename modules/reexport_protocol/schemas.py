@@ -72,6 +72,7 @@ class ReexportDossierUpdate(BaseModel):
     credit_note_amount_usd: Optional[float] = None
     status: Optional[ReexportStatus] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class OutboundBookingRequest(BaseModel):
@@ -79,26 +80,31 @@ class OutboundBookingRequest(BaseModel):
     return_booking_number: str
     return_port_of_discharge: str
     outbound_bl_number: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class SupervisionCommitteeRequest(BaseModel):
     supervision_committee_formed: bool = True
     customs_officer_in_charge: str
     customs_outbound_declaration_no: str
+    version: Optional[int] = Field(None, ge=1)
 
 
 class CreditNoteRequest(BaseModel):
     supplier_credit_note_status: SupplierCreditNoteStatus
     credit_note_amount_usd: float = Field(ge=0.0)
+    version: Optional[int] = Field(None, ge=1)
 
 
 class DutyDrawbackRequest(BaseModel):
     duty_drawback_status: DutyDrawbackStatus
     duty_amount_refundable_egp: float = Field(ge=0.0)
+    version: Optional[int] = Field(None, ge=1)
 
 
 class StatusTransitionRequest(BaseModel):
     status: ReexportStatus
+    version: Optional[int] = Field(None, ge=1)
 
 
 class DestructionAlertSummary(BaseModel):
@@ -150,6 +156,7 @@ class ReexportDossierResponse(BaseModel):
     status: str
     notes: Optional[str]
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: Optional[str]
     updated_at: datetime

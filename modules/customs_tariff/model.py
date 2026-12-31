@@ -108,6 +108,7 @@ class CustomsTariff(Base):
     # ==================================================
     notes = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False, index=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationships
     agreements = relationship(
@@ -185,6 +186,7 @@ class PreferentialAgreement(Base):
     source_url = Column(String(500), nullable=True)
     created_by = Column(String(100), nullable=True)
     updated_by = Column(String(100), nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationships
     tariff = relationship(
@@ -233,6 +235,7 @@ class FeeCode(Base):
     source_url = Column(String(500), nullable=True)
     notes = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_by = Column(String(100), nullable=True)
     updated_by = Column(String(100), nullable=True)
 
@@ -280,6 +283,7 @@ class TradeRemedyMeasure(Base):
     notes = Column(Text, nullable=True)
 
     is_active = Column(Boolean, default=True, nullable=False, index=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(
         DateTime(timezone=True),

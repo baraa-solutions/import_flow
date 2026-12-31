@@ -25,6 +25,7 @@ from modules.customs_consultation.model import CustomsConsultationSession
 from modules.customs_tariff.model import CustomsTariff
 from modules.common import enum_codes
 from modules.common.errors import best_effort
+from modules.common.record_version import bump_version_only, verify_and_bump_version_or_409
 from modules.common.system_messages import SystemMessageItem, SysMsg, msg, render_en, to_item
 from modules.common.validators import get_or_404
 from modules.import_requirements.model import ImportRequirementAssessment
@@ -72,6 +73,7 @@ def sync_regulatory_tasks_and_alerts(db: Session, assessment_id: int):
 
     # If import_file has an acid_number but assessment doesn't, sync it
     if import_file and import_file.acid_number and not assessment.acid_number:
+        bump_version_only(assessment, db=db)
         assessment.acid_number = import_file.acid_number
 
     # Identify uncompleted / pending items
@@ -362,6 +364,7 @@ def update_assessment_service(db: Session, assessment_id: int, payload: ImportRe
     obj = get_or_404(db, ImportRequirementAssessment, assessment_id, ASSESSMENT_LABEL)
     # Only the fields the client sent: an explicit null clears an optional field.
     update_data = payload.model_dump(exclude_unset=True)
+    expected_version = update_data.pop("version", None)
     validate_required_fields_not_null(update_data)
     if "risk_level" in update_data:
         validate_risk_level(update_data["risk_level"])
@@ -384,6 +387,7 @@ def update_assessment_service(db: Session, assessment_id: int, payload: ImportRe
     for dec_col in ("shipment_value", "shipment_value_usd", "estimated_lab_fees"):
         if dec_col in update_data and update_data[dec_col] is not None:
             update_data[dec_col] = to_decimal(update_data[dec_col])
+    verify_and_bump_version_or_409(obj, expected_version=expected_version, db=db)
     updated = repo.update_assessment(db, obj, update_data)
     db.commit()
     db.refresh(updated)
@@ -391,10 +395,11 @@ def update_assessment_service(db: Session, assessment_id: int, payload: ImportRe
     return updated
 
 
-def restore_assessment_service(db: Session, assessment_id: int, user: str = "System"):
+def restore_assessment_service(db: Session, assessment_id: int, user: str = "System", expected_version: Optional[int] = None):
     obj = get_or_404(db, ImportRequirementAssessment, assessment_id, ASSESSMENT_LABEL)
     if obj.import_file_id and not obj.is_active:
         _check_one_per_file(db, obj.import_file_id, obj.import_file_code, assessment_id)
+    verify_and_bump_version_or_409(obj, expected_version=expected_version, db=db)
     restored = repo.restore_assessment(db, obj, user)
     db.commit()
     db.refresh(restored)
@@ -420,8 +425,10 @@ def get_assessment_by_id_service(db: Session, assessment_id: int):
     return get_or_404(db, ImportRequirementAssessment, assessment_id, ASSESSMENT_LABEL, active_only=True)
 
 
-def soft_delete_assessment_service(db: Session, assessment_id: int, user: str = "System") -> None:
-    repo.soft_delete_assessment(db, get_or_404(db, ImportRequirementAssessment, assessment_id, ASSESSMENT_LABEL, active_only=True), user)
+def soft_delete_assessment_service(db: Session, assessment_id: int, user: str = "System", expected_version: Optional[int] = None) -> None:
+    obj = get_or_404(db, ImportRequirementAssessment, assessment_id, ASSESSMENT_LABEL, active_only=True)
+    verify_and_bump_version_or_409(obj, expected_version=expected_version, db=db)
+    repo.soft_delete_assessment(db, obj, user)
     db.commit()
 
 

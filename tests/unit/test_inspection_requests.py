@@ -291,6 +291,7 @@ def test_status_transitions_and_mark_sent(db_session):
     send_payload = InspectionRequestSendPayload(
         sending_method="Email",
         sent_notes="Sent directly to SGS Cairo desk",
+        version=req.version,
     )
     sent_req = service.mark_as_sent_service(db_session, req.request_id, send_payload, user="Auditor")
     assert sent_req.status == validators.STATUS_SUBMITTED
@@ -301,7 +302,7 @@ def test_status_transitions_and_mark_sent(db_session):
     acc_req = service.update_status_service(
         db_session,
         req.request_id,
-        InspectionRequestStatusUpdate(status=validators.STATUS_ACCEPTED, notes="SGS accepted the inspection job"),
+        InspectionRequestStatusUpdate(status=validators.STATUS_ACCEPTED, notes="SGS accepted the inspection job", version=sent_req.version),
         user="Auditor",
     )
     assert acc_req.status == validators.STATUS_ACCEPTED
@@ -316,6 +317,7 @@ def test_status_transitions_and_mark_sent(db_session):
             status=validators.STATUS_SCHEDULED,
             scheduled_inspection_date=sched_date,
             notes="Engineer assigned for site visit",
+            version=acc_req.version,
         ),
         user="Auditor",
     )
@@ -331,6 +333,7 @@ def test_status_transitions_and_mark_sent(db_session):
             status=validators.STATUS_COMPLETED,
             actual_inspection_date=act_date,
             notes="Physical inspection passed with zero defects",
+            version=sched_req.version,
         ),
         user="Auditor",
     )
@@ -348,6 +351,7 @@ def test_status_transitions_and_mark_sent(db_session):
             certificate_number="GOEIC-COC-2026-99120",
             certificate_issue_date=cert_issue,
             certificate_expiry_date=cert_exp,
+            version=comp_req.version,
         ),
         user="Auditor",
     )
@@ -493,37 +497,41 @@ def test_inspection_readiness_analysis(db_session):
     assert readiness.request_status == validators.STATUS_DRAFT
 
     # 3. Certificate issued with expired date -> BLOCKED
-    service.update_status_service(
+    r1 = service.update_status_service(
         db_session,
         req.request_id,
         InspectionRequestStatusUpdate(
             status=validators.STATUS_SUBMITTED,
+            version=req.version,
         ),
         user="Auditor",
     )
-    service.update_status_service(
+    r2 = service.update_status_service(
         db_session,
         req.request_id,
         InspectionRequestStatusUpdate(
             status=validators.STATUS_ACCEPTED,
+            version=r1.version,
         ),
         user="Auditor",
     )
-    service.update_status_service(
+    r3 = service.update_status_service(
         db_session,
         req.request_id,
         InspectionRequestStatusUpdate(
             status=validators.STATUS_SCHEDULED,
             scheduled_inspection_date=date.today() - timedelta(days=20),
+            version=r2.version,
         ),
         user="Auditor",
     )
-    service.update_status_service(
+    r4 = service.update_status_service(
         db_session,
         req.request_id,
         InspectionRequestStatusUpdate(
             status=validators.STATUS_COMPLETED,
             actual_inspection_date=date.today() - timedelta(days=15),
+            version=r3.version,
         ),
         user="Auditor",
     )
@@ -535,6 +543,7 @@ def test_inspection_readiness_analysis(db_session):
             certificate_number="EXPIRED-COC-111",
             certificate_issue_date=date.today() - timedelta(days=15),
             certificate_expiry_date=date.today() - timedelta(days=2),  # expired!
+            version=r4.version,
         ),
         user="Auditor",
     )

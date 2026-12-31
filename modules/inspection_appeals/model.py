@@ -47,6 +47,7 @@ class InspectionAppeal(Base):
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     updated_by = Column(String(50), default="system", nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationships
     import_file = relationship("ImportFile", backref="inspection_appeals", foreign_keys=[import_file_id])

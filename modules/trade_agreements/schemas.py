@@ -97,6 +97,7 @@ class TradeAgreementUpdate(BaseModel):
     direct_transport_compliant: Optional[bool] = None
     rules_of_origin_criterion: Optional[OriginCriterion] = None
     verification_notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class TradeAgreementVerifyOriginal(BaseModel):
@@ -104,6 +105,7 @@ class TradeAgreementVerifyOriginal(BaseModel):
     provisional_escrow_refunded: bool = False
     refund_date: Optional[date] = None
     verification_notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1)
 
 
 class TradeAgreementOut(TradeAgreementBase):
@@ -112,6 +114,7 @@ class TradeAgreementOut(TradeAgreementBase):
     id: int
     verification_code: str
     is_deleted: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by_user_id: Optional[int] = None

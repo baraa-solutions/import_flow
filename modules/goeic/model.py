@@ -113,6 +113,7 @@ class CompanyGoeicRegistration(Base):
         default=True,
         nullable=False,
     )
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     created_at = Column(
         DateTime,
@@ -498,6 +499,7 @@ class CompanyRegistrationStep(Base):
         String(500),
         nullable=True,
     )
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # ==================================================
     # System Fields

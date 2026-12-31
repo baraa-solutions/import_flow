@@ -59,7 +59,7 @@ def test_rate_change_with_unchanged_effective_from_creates_new_version(db):
     result = update_tariff_service(
         db,
         original.tariff_id,
-        CustomsTariffUpdate(customs_duty_rate=Decimal("15.00"), effective_from=SINCE),
+        CustomsTariffUpdate(customs_duty_rate=Decimal("15.00"), effective_from=SINCE, version=original.version),
     )
 
     assert result.tariff_id != original.tariff_id
@@ -81,7 +81,7 @@ def test_rate_change_without_effective_from_versions_from_today(db):
     original = _tariff(db)
 
     result = update_tariff_service(
-        db, original.tariff_id, CustomsTariffUpdate(vat_rate=Decimal("10.00"))
+        db, original.tariff_id, CustomsTariffUpdate(vat_rate=Decimal("10.00"), version=original.version)
     )
 
     assert result.tariff_id != original.tariff_id
@@ -97,7 +97,7 @@ def test_rate_change_with_later_effective_from_versions_from_that_date(db):
     result = update_tariff_service(
         db,
         original.tariff_id,
-        CustomsTariffUpdate(customs_duty_rate=Decimal("20.00"), effective_from=starts),
+        CustomsTariffUpdate(customs_duty_rate=Decimal("20.00"), effective_from=starts, version=original.version),
     )
 
     assert result.effective_from == starts
@@ -127,7 +127,7 @@ def test_rate_change_on_version_not_yet_in_force_edits_in_place(db):
     result = update_tariff_service(
         db,
         original.tariff_id,
-        CustomsTariffUpdate(customs_duty_rate=Decimal("12.00"), effective_from=upcoming),
+        CustomsTariffUpdate(customs_duty_rate=Decimal("12.00"), effective_from=upcoming, version=original.version),
     )
 
     assert result.tariff_id == original.tariff_id
@@ -142,7 +142,7 @@ def test_metadata_only_change_stays_in_place(db):
     result = update_tariff_service(
         db,
         original.tariff_id,
-        CustomsTariffUpdate(hs_description="Portable laptops", effective_from=SINCE),
+        CustomsTariffUpdate(hs_description="Portable laptops", effective_from=SINCE, version=original.version),
     )
 
     assert result.tariff_id == original.tariff_id
@@ -154,7 +154,7 @@ def test_explicit_null_effective_to_reopens_version(db):
     original = _tariff(db, effective_to=date(2030, 12, 31))
 
     result = update_tariff_service(
-        db, original.tariff_id, CustomsTariffUpdate(effective_to=None)
+        db, original.tariff_id, CustomsTariffUpdate(effective_to=None, version=original.version)
     )
 
     assert result.tariff_id == original.tariff_id
@@ -165,7 +165,7 @@ def test_omitted_effective_to_is_kept(db):
     original = _tariff(db, effective_to=date(2030, 12, 31))
 
     result = update_tariff_service(
-        db, original.tariff_id, CustomsTariffUpdate(hs_description="Portable laptops")
+        db, original.tariff_id, CustomsTariffUpdate(hs_description="Portable laptops", version=original.version)
     )
 
     assert result.effective_to == date(2030, 12, 31)
@@ -176,7 +176,7 @@ def test_rate_only_edit_inherits_planned_end_date(db):
     original = _tariff(db, effective_to=planned_end)
 
     result = update_tariff_service(
-        db, original.tariff_id, CustomsTariffUpdate(customs_duty_rate=Decimal("15.00"))
+        db, original.tariff_id, CustomsTariffUpdate(customs_duty_rate=Decimal("15.00"), version=original.version)
     )
 
     assert result.tariff_id != original.tariff_id
@@ -196,7 +196,7 @@ def test_rate_only_edit_with_successor_at_end_plus_one_succeeds(db):
     result = update_tariff_service(
         db,
         original.tariff_id,
-        CustomsTariffUpdate(customs_duty_rate=Decimal("15.00"), effective_from=SINCE),
+        CustomsTariffUpdate(customs_duty_rate=Decimal("15.00"), effective_from=SINCE, version=original.version),
     )
 
     assert result.effective_to == planned_end
@@ -211,7 +211,7 @@ def test_rate_edit_after_planned_end_passed_opens_without_end(db):
     original = _tariff(db, effective_to=date.today() - timedelta(days=10))
 
     result = update_tariff_service(
-        db, original.tariff_id, CustomsTariffUpdate(customs_duty_rate=Decimal("15.00"))
+        db, original.tariff_id, CustomsTariffUpdate(customs_duty_rate=Decimal("15.00"), version=original.version)
     )
 
     assert result.effective_to is None
@@ -224,12 +224,14 @@ def test_two_rate_edits_on_the_same_day(db):
     original = _tariff(db)
 
     first = update_tariff_service(
-        db, original.tariff_id, CustomsTariffUpdate(customs_duty_rate=Decimal("15.00"))
+        db, original.tariff_id, CustomsTariffUpdate(customs_duty_rate=Decimal("15.00"), version=original.version)
     )
     second = update_tariff_service(
         db,
         first.tariff_id,
-        CustomsTariffUpdate(customs_duty_rate=Decimal("12.00"), effective_from=first.effective_from),
+        CustomsTariffUpdate(
+            customs_duty_rate=Decimal("12.00"), effective_from=first.effective_from, version=first.version
+        ),
     )
 
     assert second.tariff_id == first.tariff_id
