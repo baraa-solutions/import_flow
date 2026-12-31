@@ -279,7 +279,7 @@ def test_empty_password_update_moves_legacy_value_to_current_key(full_db, monkey
     legacy_tok = _legacy_token("mailbox-secret")
     row = _email_row(full_db, legacy_tok)
 
-    saved = save_or_update_email_settings(full_db, {"password": "", "sender_display_name": "Ops"})
+    saved = save_or_update_email_settings(full_db, {"password": "", "sender_display_name": "Ops", "version": row.version})
 
     # Undecryptable legacy token is safely preserved without destruction
     assert saved._password == legacy_tok
@@ -297,8 +297,8 @@ def test_empty_password_update_encrypts_legacy_plaintext(full_db, monkeypatch):
     from modules.smart_email_listener.repository import save_or_update_email_settings
 
     monkeypatch.setenv("SECRET_KEY", NEW_SECRET)
-    _email_row(full_db, "plain-old-password")
-    saved = save_or_update_email_settings(full_db, {"password": ""})
+    row = _email_row(full_db, "plain-old-password")
+    saved = save_or_update_email_settings(full_db, {"password": "", "version": row.version})
     assert saved._password.startswith("enc:")
     assert saved.password == "plain-old-password"
 
@@ -309,12 +309,13 @@ def test_empty_password_update_leaves_current_and_unknown_values_alone(full_db, 
     monkeypatch.setenv("SECRET_KEY", NEW_SECRET)
     current = email_crypto.encrypt_email_password("already-current")
     row = _email_row(full_db, current)
-    assert save_or_update_email_settings(full_db, {"password": ""})._password == current
+    assert save_or_update_email_settings(full_db, {"password": "", "version": row.version})._password == current
 
     foreign = "enc:" + Fernet(Fernet.generate_key()).encrypt(b"x").decode()
     row._password = foreign
     full_db.commit()
-    assert save_or_update_email_settings(full_db, {"password": ""})._password == foreign
+    full_db.refresh(row)
+    assert save_or_update_email_settings(full_db, {"password": "", "version": row.version})._password == foreign
 
 
 @pytest.fixture
@@ -341,7 +342,7 @@ def _change_password(session, target, actor, new_password):
     from modules.auth.schemas import UserUpdate
     from modules.auth.service import AuthService
 
-    return AuthService(session).update_user(target.user_id, UserUpdate(password=new_password), actor=actor)
+    return AuthService(session).update_user(target.user_id, UserUpdate(password=new_password, version=target.version), actor=actor)
 
 
 def test_frozen_admin_password_change_removes_initial_password_immediately(admin_env, monkeypatch):
@@ -374,7 +375,7 @@ def test_frozen_admin_update_without_password_keeps_initial_password(admin_env, 
 
     session, env_file, admin, _ = admin_env
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    AuthService(session).update_user(admin.user_id, UserUpdate(full_name="Renamed"), actor=admin)
+    AuthService(session).update_user(admin.user_id, UserUpdate(full_name="Renamed", version=admin.version), actor=admin)
     assert "ADMIN_INITIAL_PASSWORD=" in env_file.read_text(encoding="utf-8")
 
 

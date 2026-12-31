@@ -188,13 +188,14 @@ def test_smart_tasks_permissions_matrix(client, db_session):
     res_post_editor = client.post("/api/v1/smart-tasks", json=payload, headers=editor_headers)
     assert res_post_editor.status_code == 201
     created_id = res_post_editor.json()["task_id"]
+    created_version = res_post_editor.json()["version"]
 
     # 5. Viewer gets 403 on PUT
-    res_put_viewer = client.put(f"/api/v1/smart-tasks/{created_id}", json={"title": "معدل"}, headers=viewer_headers)
+    res_put_viewer = client.put(f"/api/v1/smart-tasks/{created_id}", json={"title": "معدل", "version": created_version}, headers=viewer_headers)
     assert res_put_viewer.status_code == 403
 
     # 6. Editor can PUT
-    res_put_editor = client.put(f"/api/v1/smart-tasks/{created_id}", json={"title": "معدل"}, headers=editor_headers)
+    res_put_editor = client.put(f"/api/v1/smart-tasks/{created_id}", json={"title": "معدل", "version": created_version}, headers=editor_headers)
     assert res_put_editor.status_code == 200
 
     # 7. Editor gets 403 on sync-all-active-files (requires admin)
