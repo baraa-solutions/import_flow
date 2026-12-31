@@ -185,7 +185,7 @@ def test_demurrage_detention_tracking_delete_and_restore(db):
     db.commit()
 
     with pytest.raises(HTTPException) as exc_info:
-        delete_demurrage_tracking_service(db, tracking_id, user="manager")
+        delete_demurrage_tracking_service(db, tracking_id, user="manager", expected_version=tracking.version)
     assert exc_info.value.status_code == 409
     assert "ترحيلها للتسوية المالية" in exc_info.value.detail
 
@@ -193,22 +193,23 @@ def test_demurrage_detention_tracking_delete_and_restore(db):
     tracking.is_pushed_to_settlement = False
     db.commit()
 
-    delete_demurrage_tracking_service(db, tracking_id, user="manager")
+    delete_demurrage_tracking_service(db, tracking_id, user="manager", expected_version=tracking.version)
     db.refresh(tracking)
     assert not tracking.is_active
 
     # Restore tracking
-    restored = restore_demurrage_tracking_service(db, tracking_id, user="manager")
+    restored = restore_demurrage_tracking_service(db, tracking_id, user="manager", expected_version=tracking.version)
     assert restored.is_active
 
     # Soft-delete again and test uniqueness conflict on restore
-    delete_demurrage_tracking_service(db, tracking_id, user="manager")
+    delete_demurrage_tracking_service(db, tracking_id, user="manager", expected_version=restored.version)
+    db.refresh(tracking)
 
     # Create new active tracking for same file
     tracking2 = create_demurrage_tracking_service(db, req, user="manager")
     assert tracking2.is_active
 
     with pytest.raises(HTTPException) as exc_info:
-        restore_demurrage_tracking_service(db, tracking_id, user="manager")
+        restore_demurrage_tracking_service(db, tracking_id, user="manager", expected_version=tracking.version)
     assert exc_info.value.status_code == 409
     assert "نشطة لهذا الملف" in exc_info.value.detail

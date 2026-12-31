@@ -197,6 +197,7 @@ class InsurancePolicyUpdate(BaseModel):
     beneficiary: Optional[str] = None
     status: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class InsurancePolicyClaimCreate(BaseModel):
@@ -204,6 +205,7 @@ class InsurancePolicyClaimCreate(BaseModel):
     claim_amount_egp: float
     claim_status: str = "filed"
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class InsurancePolicyResponse(BaseModel):
@@ -235,6 +237,7 @@ class InsurancePolicyResponse(BaseModel):
     invoice_generated: bool
     notes: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: str
 
@@ -374,6 +377,7 @@ class LogisticsPaymentVoucherResponse(BaseModel):
     status: str
     notes: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: str
     knockoffs: List[InvoiceKnockoffResponse] = []
@@ -515,4 +519,5 @@ class InsurancePolicyClaimStatusUpdate(BaseModel):
     claim_status: str  # filed, under_inspection, accepted, reimbursed, rejected
     claim_amount_egp: Optional[float] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 

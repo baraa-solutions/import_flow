@@ -5,6 +5,10 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from modules.common.decimal_money import MONEY_QUANTUM, ZERO, q_money, to_decimal
+from modules.common.record_version import (
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 from .model import ContainerDepositLedger
 from .repository import ContainerDepositRepository
 from .schemas import (
@@ -92,14 +96,25 @@ class ContainerDepositService:
         db: Session, deposit_id: int, payload: ContainerDepositUpdate, user: str = "System"
     ) -> ContainerDepositLedger:
         entry = ContainerDepositService.get_deposit(db, deposit_id)
+        check_version_conflict(entry, expected_version=payload.version, table_name="container_deposit_ledgers")
         update_data = payload.model_dump(exclude_unset=True)
+        update_data.pop("version", None)
 
         if "deposit_amount_egp" in update_data and update_data["deposit_amount_egp"] is not None:
             validate_deposit_amount(update_data["deposit_amount_egp"])
+
+        if "container_number" in update_data and update_data["container_number"] is not None:
+            update_data["container_number"] = clean_container_number(update_data["container_number"])
+
+        verify_and_bump_version_or_409(
+            entry, expected_version=payload.version, table_name="container_deposit_ledgers", db=db
+        )
+
+        if "deposit_amount_egp" in update_data and update_data["deposit_amount_egp"] is not None:
             entry.deposit_amount_egp = update_data["deposit_amount_egp"]
 
         if "container_number" in update_data and update_data["container_number"] is not None:
-            entry.container_number = clean_container_number(update_data["container_number"])
+            entry.container_number = update_data["container_number"]
 
         for field in [
             "carrier_id",
@@ -131,8 +146,13 @@ class ContainerDepositService:
         return ContainerDepositRepository.update(db, entry)
 
     @staticmethod
-    def soft_delete_deposit(db: Session, deposit_id: int, user: str = "System") -> ContainerDepositLedger:
+    def soft_delete_deposit(
+        db: Session, deposit_id: int, user: str = "System", expected_version: Optional[int] = None
+    ) -> ContainerDepositLedger:
         entry = ContainerDepositService.get_deposit(db, deposit_id)
+        verify_and_bump_version_or_409(
+            entry, expected_version=expected_version, table_name="container_deposit_ledgers", db=db
+        )
         return ContainerDepositRepository.soft_delete(db, deposit_id, user)
 
     @staticmethod
@@ -140,6 +160,7 @@ class ContainerDepositService:
         db: Session, deposit_id: int, req: RecordEIRReturnRequest, user: str = "System"
     ) -> ContainerDepositLedger:
         entry = ContainerDepositService.get_deposit(db, deposit_id)
+        check_version_conflict(entry, expected_version=req.version, table_name="container_deposit_ledgers")
         
         condition_str = req.container_condition.value if hasattr(req.container_condition, "value") else str(req.container_condition)
         validate_eir_submission(
@@ -149,6 +170,10 @@ class ContainerDepositService:
             condition_str,
             req.deduction_amount_egp,
             entry.deposit_amount_egp,
+        )
+
+        verify_and_bump_version_or_409(
+            entry, expected_version=req.version, table_name="container_deposit_ledgers", db=db
         )
 
         entry.eir_return_number = req.eir_return_number.strip()
@@ -173,6 +198,7 @@ class ContainerDepositService:
         db: Session, deposit_id: int, req: RecordDepositRefundRequest, user: str = "System"
     ) -> ContainerDepositLedger:
         entry = ContainerDepositService.get_deposit(db, deposit_id)
+        check_version_conflict(entry, expected_version=req.version, table_name="container_deposit_ledgers")
         
         validate_refund_submission(
             req.refund_amount_egp,
@@ -180,6 +206,10 @@ class ContainerDepositService:
             entry.deduction_amount_egp,
             req.refund_received_date,
             entry.eir_return_date,
+        )
+
+        verify_and_bump_version_or_409(
+            entry, expected_version=req.version, table_name="container_deposit_ledgers", db=db
         )
 
         entry.refund_cheque_or_transfer_no = req.refund_cheque_or_transfer_no.strip()
@@ -202,6 +232,18 @@ class ContainerDepositService:
         db: Session, deposit_id: int, req: DisputeDeductionRequest, user: str = "System"
     ) -> ContainerDepositLedger:
         entry = ContainerDepositService.get_deposit(db, deposit_id)
+        check_version_conflict(entry, expected_version=req.version, table_name="container_deposit_ledgers")
+
+        if not req.waived and req.revised_deduction_amount_egp is not None:
+            if to_decimal(req.revised_deduction_amount_egp) > to_decimal(entry.deposit_amount_egp):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Revised deduction cannot exceed deposit amount.",
+                )
+
+        verify_and_bump_version_or_409(
+            entry, expected_version=req.version, table_name="container_deposit_ledgers", db=db
+        )
         
         dispute_log = {
             "timestamp": datetime.now(timezone.utc).isoformat(),

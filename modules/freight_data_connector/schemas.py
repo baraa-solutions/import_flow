@@ -53,6 +53,7 @@ class DemurrageRuleResponse(DemurrageRuleBase):
     source: str
     last_synced_at: datetime
     is_active: bool
+    version: int = 1
     created_at: datetime
 
 
@@ -77,6 +78,7 @@ class PortDemurrageTariffResponse(PortDemurrageTariffBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    version: int = 1
     created_at: datetime
 
 

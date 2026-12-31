@@ -88,10 +88,12 @@ class PortTerminalRateUpdate(BaseModel):
     effective_date: Optional[date] = None
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class PortTerminalRateResponse(PortTerminalRateBase):
     rate_id: int
+    version: int = 1
     created_at: datetime
     created_by: str
     updated_at: datetime
@@ -169,6 +171,7 @@ class PortStorageAccrualUpdate(BaseModel):
     payment_reference: Optional[str] = None
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class PortStorageAccrualStatusUpdate(BaseModel):
@@ -178,11 +181,13 @@ class PortStorageAccrualStatusUpdate(BaseModel):
     paid_amount_egp: Optional[float] = None
     payment_reference: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class PortStorageAccrualResponse(PortStorageAccrualBase):
     accrual_id: int
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: str
     updated_at: datetime

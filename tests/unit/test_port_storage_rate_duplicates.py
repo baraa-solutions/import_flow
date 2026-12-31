@@ -86,7 +86,7 @@ def test_different_date_reefer_or_size_is_allowed(db):
 
 def test_soft_deleted_rate_still_blocks_and_says_so(db):
     rate = create_terminal_rate_service(db, _rate())
-    delete_terminal_rate_service(db, rate.rate_id)
+    delete_terminal_rate_service(db, rate.rate_id, expected_version=rate.version)
     with pytest.raises(HTTPException) as exc_info:
         create_terminal_rate_service(db, _rate())
     _assert_conflict(exc_info)
@@ -97,7 +97,9 @@ def test_update_into_a_duplicate_effective_date_returns_409(db):
     create_terminal_rate_service(db, _rate())
     other = create_terminal_rate_service(db, _rate(effective_date=date(2026, 11, 1)))
     with pytest.raises(HTTPException) as exc_info:
-        update_terminal_rate_service(db, other.rate_id, PortTerminalRateUpdate(effective_date=EFFECTIVE))
+        update_terminal_rate_service(
+            db, other.rate_id, PortTerminalRateUpdate(effective_date=EFFECTIVE, version=other.version)
+        )
     _assert_conflict(exc_info)
     db.refresh(other)
     assert other.effective_date == date(2026, 11, 1)
@@ -106,7 +108,7 @@ def test_update_into_a_duplicate_effective_date_returns_409(db):
 def test_update_without_changing_the_key_is_allowed(db):
     rate = create_terminal_rate_service(db, _rate())
     updated = update_terminal_rate_service(
-        db, rate.rate_id, PortTerminalRateUpdate(effective_date=EFFECTIVE, tier1_rate_per_day=130.0)
+        db, rate.rate_id, PortTerminalRateUpdate(effective_date=EFFECTIVE, tier1_rate_per_day=130.0, version=rate.version)
     )
     assert updated.tier1_rate_per_day == 130.0
 

@@ -101,6 +101,7 @@ class FxHedgingAndVarianceUpdate(BaseModel):
     settlement_rate: Optional[float] = Field(None, gt=0.0)
     hedging_contract_ref: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 @read_model
@@ -120,6 +121,7 @@ class FxHedgingAndVarianceResponse(LegacyRowTolerantModel):
     variance_nature: str = "NEUTRAL"
     notes: Optional[str] = None
     is_active: bool = True
+    version: int = 1
     created_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
@@ -158,6 +160,7 @@ class ImportFinanceInstrumentUpdate(BaseModel):
     status: Optional[str] = None
     tolerance_percentage: Optional[float] = Field(None, ge=0.0, le=100.0)
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 @read_model
@@ -179,6 +182,7 @@ class ImportFinanceInstrumentResponse(LegacyRowTolerantModel):
     tolerance_percentage: float = 0.0
     notes: Optional[str] = None
     is_active: bool = True
+    version: int = 1
     created_by: Optional[str] = "system"
     updated_by: Optional[str] = "system"
     created_at: Optional[datetime] = None

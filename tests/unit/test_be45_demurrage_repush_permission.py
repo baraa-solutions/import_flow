@@ -130,12 +130,12 @@ def test_service_demurrage_repush_permission_guard(db):
 
     # 1. Non-pushed tracking: dem_user can update without settlement permission
     tracking = _setup_tracking(db, is_pushed=False)
-    upd_req = DemurrageTrackingUpdate(notes="Updated non-pushed")
+    upd_req = DemurrageTrackingUpdate(notes="Updated non-pushed", version=tracking.version)
     res = dd.recalculate_and_update_tracking_service(db, tracking.tracking_id, upd_req, actor=dem_user)
     assert res.notes == "Updated non-pushed"
 
     # Single container update on non-pushed
-    c_upd = ContainerIndividualUpdate(seal_no="SEAL-999")
+    c_upd = ContainerIndividualUpdate(seal_no="SEAL-999", version=res.version)
     res_c = dd.update_single_container_service(db, tracking.tracking_id, "MSCU1234567", c_upd, actor=dem_user)
     assert res_c.containers[0]["seal_no"] == "SEAL-999"
 
@@ -145,12 +145,16 @@ def test_service_demurrage_repush_permission_guard(db):
     db.refresh(tracking)
 
     with pytest.raises(HTTPException) as exc:
-        dd.recalculate_and_update_tracking_service(db, tracking.tracking_id, upd_req, actor=dem_user)
+        dd.recalculate_and_update_tracking_service(
+            db, tracking.tracking_id, DemurrageTrackingUpdate(notes="Blocked", version=tracking.version), actor=dem_user
+        )
     assert exc.value.status_code == 403
     assert "financial_settlement.calculate" in exc.value.detail
 
     with pytest.raises(HTTPException) as exc:
-        dd.update_single_container_service(db, tracking.tracking_id, "MSCU1234567", c_upd, actor=dem_user)
+        dd.update_single_container_service(
+            db, tracking.tracking_id, "MSCU1234567", ContainerIndividualUpdate(seal_no="SEAL-999", version=tracking.version), actor=dem_user
+        )
     assert exc.value.status_code == 403
     assert "financial_settlement.calculate" in exc.value.detail
 
@@ -177,7 +181,7 @@ def test_service_demurrage_repush_permission_guard(db):
     assert "financial_settlement.calculate" in exc.value.detail
 
     # 3. User with settlement permission can perform the updates on pushed tracking
-    upd_req2 = DemurrageTrackingUpdate(notes="Updated by settle_user")
+    upd_req2 = DemurrageTrackingUpdate(notes="Updated by settle_user", version=tracking.version)
     res2 = dd.recalculate_and_update_tracking_service(db, tracking.tracking_id, upd_req2, actor=settle_user)
     assert res2.notes == "Updated by settle_user"
 
@@ -216,17 +220,18 @@ def test_router_demurrage_repush_permission_endpoints(session_factory, db, monke
 
     r_put = client.put(
         f"/api/v1/demurrage-detention/trackings/{tracking.tracking_id}",
-        json={"notes": "Non-pushed edit"},
+        json={"notes": "Non-pushed edit", "version": tracking.version},
         headers=dem_headers,
     )
     assert r_put.status_code == 200
 
     r_patch = client.patch(
         f"/api/v1/demurrage-detention/trackings/{tracking.tracking_id}/containers/MSCU1234567",
-        json={"seal_no": "SEAL-111"},
+        json={"seal_no": "SEAL-111", "version": r_put.json()["version"]},
         headers=dem_headers,
     )
     assert r_patch.status_code == 200
+    cur_ver = r_patch.json()["version"]
 
     # Now mark pushed
     tracking.is_pushed_to_settlement = True
@@ -235,7 +240,7 @@ def test_router_demurrage_repush_permission_endpoints(session_factory, db, monke
     # Now dem_user gets 403 on PUT
     r_put_blocked = client.put(
         f"/api/v1/demurrage-detention/trackings/{tracking.tracking_id}",
-        json={"notes": "Blocked edit"},
+        json={"notes": "Blocked edit", "version": cur_ver},
         headers=dem_headers,
     )
     assert r_put_blocked.status_code == 403
@@ -244,7 +249,7 @@ def test_router_demurrage_repush_permission_endpoints(session_factory, db, monke
     # dem_user gets 403 on PATCH
     r_patch_blocked = client.patch(
         f"/api/v1/demurrage-detention/trackings/{tracking.tracking_id}/containers/MSCU1234567",
-        json={"seal_no": "SEAL-222"},
+        json={"seal_no": "SEAL-222", "version": cur_ver},
         headers=dem_headers,
     )
     assert r_patch_blocked.status_code == 403
@@ -281,7 +286,7 @@ def test_router_demurrage_repush_permission_endpoints(session_factory, db, monke
     # settle_user has financial_settlement.calculate -> succeeds with 200
     r_put_ok = client.put(
         f"/api/v1/demurrage-detention/trackings/{tracking.tracking_id}",
-        json={"notes": "Allowed edit by settlement user"},
+        json={"notes": "Allowed edit by settlement user", "version": cur_ver},
         headers=settle_headers,
     )
     assert r_put_ok.status_code == 200

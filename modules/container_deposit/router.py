@@ -115,10 +115,11 @@ def update_container_deposit_endpoint(
 )
 def delete_container_deposit_endpoint(
     deposit_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("cargo_shipping.update")),
 ):
-    return ContainerDepositService.soft_delete_deposit(db, deposit_id, user=current_user.username)
+    return ContainerDepositService.soft_delete_deposit(db, deposit_id, user=current_user.username, expected_version=version)
 
 
 @router.post(

@@ -229,6 +229,7 @@ def test_create_deposit_and_eir_linking(db_session):
             eir_number="EIR-CAI-2026-9921",
             eir_return_date=date(2026, 10, 12),
             notes="Container returned clean with no physical damage.",
+            version=created.version,
         ),
         current_user_id=1,
     )
@@ -256,6 +257,7 @@ def test_deposit_claim_submission_and_settlement(db_session):
             claim_submission_date=date(2026, 10, 15),
             submission_reference="CLM-HL-4421",
             notes="Handed over original EIR and deposit receipt to carrier cashier.",
+            version=created.version,
         ),
         current_user_id=1,
     )
@@ -270,6 +272,7 @@ def test_deposit_claim_submission_and_settlement(db_session):
             refund_reference="BANK-TRF-001928",
             deduction_amount=2000.0,
             deduction_reason="Chemical wash fee deducted by depot.",
+            version=submitted.version,
         ),
         current_user_id=1,
     )
@@ -284,6 +287,7 @@ def test_deposit_claim_submission_and_settlement(db_session):
             RefundSettlementRequest(
                 refunded_amount=35000.0,
                 refund_date=date(2026, 10, 29),
+                version=settled.version,
             ),
         )
 
@@ -323,6 +327,7 @@ def test_bank_letter_of_guarantee_flow(db_session):
             release_letter_reference="CUST-REL-8819",
             release_date=date(2026, 11, 2),
             notes="Customs formal discharge letter received and delivered to CIB bank branch.",
+            version=created.version,
         ),
         current_user_id=1,
     )

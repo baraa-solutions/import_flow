@@ -89,6 +89,7 @@ class ShipmentContainer(Base):
 
     # Soft Delete & Audit Trail
     is_active = Column(Boolean, nullable=False, default=True, index=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     created_by = Column(String(100), default="System", nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)

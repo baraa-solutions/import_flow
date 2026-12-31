@@ -17,6 +17,7 @@ class ContainerSpecModel(Base):
     door_height = Column(Float, nullable=False)
     max_payload = Column(Float, nullable=False)
     is_active = Column(Boolean, default=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -34,4 +35,5 @@ class ContainerLoaderSessionModel(Base):
     recommended_count = Column(Integer, default=1)
     floor_utilization_pct = Column(Float, default=0.0)
     evaluation_json = Column(Text, nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

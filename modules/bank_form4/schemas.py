@@ -377,6 +377,7 @@ class CairoBankHolidayUpdate(BaseModel):
     source_reference: Optional[str] = Field(None, max_length=255)
     verification_status: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     reason: Optional[str] = None
 
 
@@ -389,6 +390,7 @@ class CairoBankHolidayResponse(LegacyRowTolerantModel):
     source_reference: Optional[str] = None
     verification_status: str = "TEMPORARY"
     is_active: bool = True
+    version: int = 1
     created_at: Optional[datetime] = None
     created_by: Optional[str] = None
     updated_at: Optional[datetime] = None
@@ -412,6 +414,7 @@ class Form4SlaPauseCreate(BaseModel):
 
 class Form4SlaPauseResume(BaseModel):
     pause_end_date: Optional[date] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 @read_model
@@ -431,6 +434,7 @@ class Form4SlaPauseResponse(LegacyRowTolerantModel):
     updated_by: Optional[str] = None
     is_active: bool = True
     is_open: bool = False
+    version: int = 1
 
     model_config = ConfigDict(from_attributes=True)
 

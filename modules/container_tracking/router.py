@@ -130,11 +130,12 @@ def update_container(
 )
 def delete_container(
     container_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = ContainerTrackingService(db)
-    service.soft_delete_container(container_id, user_id=current_user.user_id)
+    service.soft_delete_container(container_id, user_id=current_user.user_id, expected_version=version)
     return None
 
 

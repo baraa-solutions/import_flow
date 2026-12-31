@@ -168,10 +168,11 @@ def get_container_ledger_endpoint(
 )
 def delete_container_endpoint(
     container_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("cargo_shipping.update")),
 ):
-    return delete_container_service(db, container_id, user=current_user.username)
+    return delete_container_service(db, container_id, user=current_user.username, expected_version=version)
 
 
 @router.post(

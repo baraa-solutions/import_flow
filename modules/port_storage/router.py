@@ -148,10 +148,11 @@ def update_terminal_rate_endpoint(
 )
 def delete_terminal_rate_endpoint(
     rate_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
-    delete_terminal_rate_service(db, rate_id, user=current_user.username)
+    delete_terminal_rate_service(db, rate_id, user=current_user.username, expected_version=version)
     return {"message": "Terminal rate card deleted successfully."}
 
 
@@ -249,10 +250,11 @@ def update_storage_accrual_endpoint(
 )
 def delete_storage_accrual_endpoint(
     accrual_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
-    delete_storage_accrual_service(db, accrual_id, user=current_user.username)
+    delete_storage_accrual_service(db, accrual_id, user=current_user.username, expected_version=version)
     return {"message": "Storage accrual record deleted successfully."}
 
 

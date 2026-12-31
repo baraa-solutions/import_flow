@@ -5,6 +5,11 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
 from modules.common.decimal_money import MONEY_QUANTUM, ZERO, q_money, to_decimal
+from modules.common.record_version import (
+    bump_version_only,
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 from .model import PortTerminalRate, PortStorageAccrual
 from .schemas import (
     PortStorageBreakdown,
@@ -364,18 +369,23 @@ def get_terminal_rate_by_id_service(db: Session, rate_id: int) -> PortTerminalRa
 
 
 def update_terminal_rate_service(db: Session, rate_id: int, payload: PortTerminalRateUpdate, user: str = "System") -> PortTerminalRate:
+    current = PortStorageRepository.find_rate_by_id_any_status(db, rate_id)
+    if not current:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Terminal rate not found.")
+    check_version_conflict(current, expected_version=payload.version, table_name="port_terminal_rates")
     updates = payload.model_dump(exclude_unset=True)
+    updates.pop("version", None)
     updates["updated_by"] = user
     new_effective_date = updates.get("effective_date")
     rate_key = None
     if new_effective_date is not None:
-        current = PortStorageRepository.find_rate_by_id_any_status(db, rate_id)
-        if not current:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Terminal rate not found.")
         rate_key = (current.terminal_code, current.container_size, current.is_reefer, new_effective_date)
         validate_unique_terminal_rate(
             PortStorageRepository.find_rate_by_unique_key(db, *rate_key, exclude_rate_id=rate_id), *rate_key
         )
+    verify_and_bump_version_or_409(
+        current, expected_version=payload.version, table_name="port_terminal_rates", db=db
+    )
     try:
         rate = PortStorageRepository.update_terminal_rate(db, rate_id, updates)
     except IntegrityError:
@@ -388,7 +398,15 @@ def update_terminal_rate_service(db: Session, rate_id: int, payload: PortTermina
     return rate
 
 
-def delete_terminal_rate_service(db: Session, rate_id: int, user: str = "System") -> bool:
+def delete_terminal_rate_service(
+    db: Session, rate_id: int, user: str = "System", expected_version: Optional[int] = None
+) -> bool:
+    current = PortStorageRepository.find_rate_by_id_any_status(db, rate_id)
+    if not current:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Terminal rate not found.")
+    verify_and_bump_version_or_409(
+        current, expected_version=expected_version, table_name="port_terminal_rates", db=db
+    )
     success = PortStorageRepository.delete_terminal_rate(db, rate_id, user)
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Terminal rate not found.")
@@ -476,6 +494,7 @@ def create_storage_accrual_service(db: Session, payload: PortStorageAccrualCreat
         for trk in active_trackings:
             for item in (trk.containers or []):
                 if isinstance(item, dict) and (item.get("container_no") or "").strip().upper() == target_cno:
+                    bump_version_only(trk, table_name="demurrage_trackings", db=db)
                     trk.port_storage_accrual_id = created.accrual_id
                     changed = True
                     break
@@ -524,7 +543,12 @@ def update_storage_accrual_service(
     payload: PortStorageAccrualUpdate,
     user: str = "System",
 ) -> PortStorageAccrual:
+    current = db.query(PortStorageAccrual).filter(PortStorageAccrual.accrual_id == accrual_id).first()
+    if not current:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage accrual record not found.")
+    check_version_conflict(current, expected_version=payload.version, table_name="port_storage_accruals")
     updates = payload.model_dump(exclude_unset=True)
+    updates.pop("version", None)
     if "status" in updates and updates["status"]:
         updates["status"] = validate_accrual_status(updates["status"])
     if "terminal_code" in updates and updates["terminal_code"]:
@@ -532,6 +556,9 @@ def update_storage_accrual_service(
     if "container_size_type" in updates and updates["container_size_type"]:
         updates["container_size_type"] = normalize_container_size(updates["container_size_type"])
         
+    verify_and_bump_version_or_409(
+        current, expected_version=payload.version, table_name="port_storage_accruals", db=db
+    )
     updates["updated_by"] = user
     accrual = PortStorageRepository.update_storage_accrual(db, accrual_id, updates)
     if not accrual:
@@ -545,7 +572,14 @@ def update_storage_accrual_status_service(
     payload: PortStorageAccrualStatusUpdate,
     user: str = "System",
 ) -> PortStorageAccrual:
+    current = db.query(PortStorageAccrual).filter(PortStorageAccrual.accrual_id == accrual_id).first()
+    if not current:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage accrual record not found.")
+    check_version_conflict(current, expected_version=payload.version, table_name="port_storage_accruals")
     validated_status = validate_accrual_status(payload.status)
+    verify_and_bump_version_or_409(
+        current, expected_version=payload.version, table_name="port_storage_accruals", db=db
+    )
     updates = {
         "status": validated_status,
         "invoice_number": payload.invoice_number,
@@ -561,7 +595,15 @@ def update_storage_accrual_status_service(
     return accrual
 
 
-def delete_storage_accrual_service(db: Session, accrual_id: int, user: str = "System") -> bool:
+def delete_storage_accrual_service(
+    db: Session, accrual_id: int, user: str = "System", expected_version: Optional[int] = None
+) -> bool:
+    current = db.query(PortStorageAccrual).filter(PortStorageAccrual.accrual_id == accrual_id).first()
+    if not current:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage accrual record not found.")
+    verify_and_bump_version_or_409(
+        current, expected_version=expected_version, table_name="port_storage_accruals", db=db
+    )
     success = PortStorageRepository.delete_storage_accrual(db, accrual_id, user)
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Storage accrual record not found.")

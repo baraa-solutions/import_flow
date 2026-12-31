@@ -160,12 +160,12 @@ def test_update_and_delete_advance(db):
 
     updated = service.update_advance(
         adv.advance_id,
-        BrokerCustodyAdvanceUpdate(advance_amount=25000.0, notes="Increased advance"),
+        BrokerCustodyAdvanceUpdate(advance_amount=25000.0, notes="Increased advance", version=adv.version),
     )
     assert updated.advance_amount == 25000.0
     assert updated.remaining_balance == 25000.0
 
-    service.delete_advance(adv.advance_id)
+    service.delete_advance(adv.advance_id, expected_version=updated.version)
     with pytest.raises(HTTPException) as exc:
         service.get_advance(adv.advance_id)
     assert exc.value.status_code == 404
@@ -433,6 +433,7 @@ def test_broker_custody_api_endpoints(client):
     assert settle_data["balance_remaining"] == 20200.0
     assert settle_data["approved_items_count"] == 1
 
-    # 5. Delete Advance
-    res = client.delete(f"/api/v1/broker-custody/advances/{advance_id}")
+    # 5. Delete Advance (version bumped by approve_expense_item recalculation)
+    adv_ver = client.get(f"/api/v1/broker-custody/advances/{advance_id}").json()["version"]
+    res = client.delete(f"/api/v1/broker-custody/advances/{advance_id}?version={adv_ver}")
     assert res.status_code == 204

@@ -11,6 +11,11 @@ from sqlalchemy.orm.attributes import flag_modified
 from fastapi import HTTPException, status
 
 from modules.common.errors import best_effort
+from modules.common.record_version import (
+    bump_version_only,
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 from modules.common.system_parameters import get_float_parameter, get_parameter
 from modules.common.validators import not_found, require_active
 from modules.import_files.model import ImportFile
@@ -314,27 +319,35 @@ def get_demurrage_tracking_by_id_service(db: Session, tracking_id: int) -> Demur
     return tracking
 
 
-def delete_demurrage_tracking_service(db: Session, tracking_id: int, user: str = "System") -> DemurrageTracking:
+def delete_demurrage_tracking_service(
+    db: Session, tracking_id: int, user: str = "System", expected_version: Optional[int] = None
+) -> DemurrageTracking:
     tracking = repository.get_tracking_by_id(db, tracking_id)
     if not tracking:
         raise not_found("جلسة تتبع الحاويات", tracking_id)
+    check_version_conflict(tracking, expected_version=expected_version, table_name="demurrage_trackings")
     if tracking.is_pushed_to_settlement:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="لا يمكن حذف جلسة تتبع الحاويات بعد ترحيلها للتسوية المالية.",
         )
+    verify_and_bump_version_or_409(tracking, expected_version=expected_version, table_name="demurrage_trackings", db=db)
     repository.delete_tracking(db, tracking, user=user)
     db.commit()
     db.refresh(tracking)
     return tracking
 
 
-def restore_demurrage_tracking_service(db: Session, tracking_id: int, user: str = "System") -> DemurrageTracking:
+def restore_demurrage_tracking_service(
+    db: Session, tracking_id: int, user: str = "System", expected_version: Optional[int] = None
+) -> DemurrageTracking:
     tracking = repository.get_tracking_by_id(db, tracking_id, include_inactive=True)
     if not tracking:
         raise not_found("جلسة تتبع الحاويات", tracking_id)
     if tracking.is_active:
         return tracking
+
+    check_version_conflict(tracking, expected_version=expected_version, table_name="demurrage_trackings")
 
     if tracking.import_file_id:
         existing_file = repository.get_active_tracking_for_file(db, tracking.import_file_id)
@@ -352,6 +365,7 @@ def restore_demurrage_tracking_service(db: Session, tracking_id: int, user: str 
                 detail=f"يوجد بالفعل جلسة تتبع حاويات نشطة لبوليصة الشحن رقم {tracking.bill_of_lading_no} ({existing_bl.tracking_code}).",
             )
 
+    verify_and_bump_version_or_409(tracking, expected_version=expected_version, table_name="demurrage_trackings", db=db)
     tracking.is_active = True
     tracking.updated_by = user
     tracking.updated_at = datetime.now(timezone.utc)
@@ -427,6 +441,7 @@ def _sync_containers_from_tracking(db: Session, tracking: DemurrageTracking, use
                 if c_data.get("status"):
                     sc.status = c_data["status"]
                 sc.updated_by = user
+                bump_version_only(sc, table_name="shipment_containers", db=db)
     except Exception as exc:
         logger.warning("Failed to sync containers from tracking: %s", exc)
 
@@ -437,6 +452,7 @@ def recalculate_and_update_tracking_service(
     tracking = get_demurrage_tracking_by_id_service(db, tracking_id)
     if actor is not None and tracking.is_pushed_to_settlement:
         _require_settlement_permission(db, actor)
+    check_version_conflict(tracking, expected_version=req.version, table_name="demurrage_trackings")
     sent = req.model_fields_set
 
     # explicit null clears a date; an omitted field keeps the stored value
@@ -448,6 +464,8 @@ def recalculate_and_update_tracking_service(
     else:
         rate = _tracking_rate(tracking)
     validate_demurrage_dates(tracking.discharge_date, gate_out, empty_return, today=cairo_today())
+
+    verify_and_bump_version_or_409(tracking, expected_version=req.version, table_name="demurrage_trackings", db=db)
 
     tariff = _tracking_tariff(db, tracking)
     containers, dem, det, stor = _recalculate_containers(tracking, tariff, rate, gate_out, empty_return)
@@ -538,6 +556,7 @@ def push_demurrage_to_financial_settlement_service(
     tracking.settlement_record_id = settlement.settlement_id
     tracking.status = PUSHED_STATUS
     tracking.updated_by = user
+    bump_version_only(tracking, table_name="demurrage_trackings", db=db)
 
     db.commit()
     settlement_id = settlement.settlement_id
@@ -727,6 +746,7 @@ def update_single_container_service(
     tracking = get_demurrage_tracking_by_id_service(db, tracking_id)
     if actor is not None and tracking.is_pushed_to_settlement:
         _require_settlement_permission(db, actor)
+    check_version_conflict(tracking, expected_version=req.version, table_name="demurrage_trackings")
     rate = _tracking_rate(tracking)
     tariff = _tracking_tariff(db, tracking)
 
@@ -758,6 +778,8 @@ def update_single_container_service(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"الحاوية رقم {container_no} غير موجودة في تتبع البوليصة #{tracking.tracking_code}.",
         )
+
+    verify_and_bump_version_or_409(tracking, expected_version=req.version, table_name="demurrage_trackings", db=db)
 
     tracking.containers = containers
     recalculated, dem, det, stor = _recalculate_containers(
@@ -1160,6 +1182,7 @@ def record_empty_container_return_service(
         repush_settlement_id, settlement_warning = _repush_recalculated(db, tracking, user)
         tracking_status = tracking.status
         tracking.updated_by = user
+        bump_version_only(tracking, table_name="demurrage_trackings", db=db)
     else:
         if not requested:
             raise HTTPException(
@@ -1202,6 +1225,7 @@ def record_empty_container_return_service(
                 dep_note = "PARTIAL_REFUND_AFTER_DAMAGE" if has_dmg_note else "ZEROED_REFUNDED"
                 sc.notes = f"{sc.notes or ''}\n[LOG-CONT-002] EIR #{payload.eir_number} returned. Container deposit zeroed ({dep_note}).".strip()
                 sc.updated_by = user
+                bump_version_only(sc, table_name="shipment_containers", db=db)
     except Exception as exc:
         logger.warning("Failed to sync return empty to ShipmentContainer: %s", exc)
 

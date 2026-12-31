@@ -50,6 +50,7 @@ class ContainerDepositUpdate(BaseModel):
     refund_cheque_or_transfer_no: Optional[str] = None
     refund_received_date: Optional[date] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class RecordEIRReturnRequest(BaseModel):
@@ -58,18 +59,21 @@ class RecordEIRReturnRequest(BaseModel):
     container_condition: ContainerCondition = ContainerCondition.SOUND_CLEAN
     deduction_amount_egp: float = Field(0.0, ge=0.0)
     deduction_reason: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class RecordDepositRefundRequest(BaseModel):
     refund_cheque_or_transfer_no: str
     refund_received_date: date
     refund_amount_egp: float = Field(gt=0.0)
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class DisputeDeductionRequest(BaseModel):
     dispute_reason: str
     revised_deduction_amount_egp: Optional[float] = Field(None, ge=0.0)
     waived: bool = False
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class OverdueDepositAlert(BaseModel):
@@ -123,6 +127,7 @@ class ContainerDepositResponse(BaseModel):
     notes: Optional[str]
     dispute_history: List[Dict[str, Any]]
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: Optional[str]
     updated_at: datetime

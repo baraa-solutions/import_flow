@@ -237,11 +237,11 @@ class TestDemurrageDetentionEngine:
         assert len(policies) == 1
 
         updated = update_demurrage_policy_service(
-            db_session, created.policy_id, DemurragePolicyUpdate(demurrage_free_days=25)
+            db_session, created.policy_id, DemurragePolicyUpdate(demurrage_free_days=25, version=created.version)
         )
         assert updated.demurrage_free_days == 25
 
-        delete_demurrage_policy_service(db_session, created.policy_id)
+        delete_demurrage_policy_service(db_session, created.policy_id, expected_version=updated.version)
         remaining, _ = get_demurrage_policies_service(db_session)
         assert len(remaining) == 0
 
@@ -290,7 +290,7 @@ class TestDemurrageDetentionEngine:
         # 3. Recalculate tracking with modified gate_out
         new_gate_out = date(2026, 8, 18)
         recalculated = recalculate_and_update_tracking_service(
-            db_session, tracking.tracking_id, DemurrageTrackingUpdate(gate_out_date=new_gate_out)
+            db_session, tracking.tracking_id, DemurrageTrackingUpdate(gate_out_date=new_gate_out, version=tracking.version)
         )
         assert recalculated.gate_out_date == new_gate_out
 
@@ -382,7 +382,7 @@ class TestDemurrageDetentionEngine:
                 db_session,
                 t.tracking_id,
                 "MSCU1234567",
-                ContainerIndividualUpdate(empty_return_date=date(2026, 9, 10)),
+                ContainerIndividualUpdate(empty_return_date=date(2026, 9, 10), version=t.version),
                 user="tester",
             )
         assert exc.value.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT

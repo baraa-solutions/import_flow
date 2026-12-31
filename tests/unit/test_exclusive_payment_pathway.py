@@ -157,12 +157,16 @@ def test_only_one_active_instrument_per_file(db):
         _instrument(db, imp.import_file_id, "LC", number="LC-002")
     assert _code(exc) == "PAYMENT_INSTRUMENT_ALREADY_OPEN"
 
-    TradeFinanceService(db).update_instrument(first.id, ImportFinanceInstrumentUpdate(status="CANCELLED"))
+    first = TradeFinanceService(db).update_instrument(
+        first.id, ImportFinanceInstrumentUpdate(status="CANCELLED", version=first.version)
+    )
     replacement = _instrument(db, imp.import_file_id, "LC", number="LC-002")
     assert replacement.id != first.id
 
     with pytest.raises(HTTPException) as exc:
-        TradeFinanceService(db).update_instrument(first.id, ImportFinanceInstrumentUpdate(status="ISSUED"))
+        TradeFinanceService(db).update_instrument(
+            first.id, ImportFinanceInstrumentUpdate(status="ISSUED", version=first.version)
+        )
     assert _code(exc) == "PAYMENT_INSTRUMENT_ALREADY_OPEN"
 
 

@@ -140,7 +140,7 @@ class TestCBMCalculatorBackend:
             db.refresh(po)
         assert po is not None
 
-        linked_calc = CBMService.link_to_po_service(db, calc.calc_id, po_id=po.po_id)
+        linked_calc = CBMService.link_to_po_service(db, calc.calc_id, po_id=po.po_id, expected_version=calc.version)
         assert linked_calc.po_id == po.po_id
         assert linked_calc.po_number == po.po_number
 
@@ -172,7 +172,7 @@ class TestCBMCalculatorBackend:
         )
 
         # Soft Delete
-        res = CBMService.soft_delete_service(db, calc.calc_id)
+        res = CBMService.soft_delete_service(db, calc.calc_id, expected_version=calc.version)
         assert "soft deleted" in res["message"]
 
         # Verify inactive
@@ -180,7 +180,7 @@ class TestCBMCalculatorBackend:
         assert inactive_calc.is_active is False
 
         # Restore
-        restored = CBMService.restore_service(db, calc.calc_id)
+        restored = CBMService.restore_service(db, calc.calc_id, expected_version=inactive_calc.version)
         assert restored.is_active is True
 
     def test_is_stackable_persistence_and_update(self, db: Session):
@@ -241,6 +241,7 @@ class TestCBMCalculatorBackend:
                 title="Updated Stacking Session",
                 is_stackable=False,
                 items=[updated_item],
+                version=fetched.version,
             ),
         )
         assert updated.title == "Updated Stacking Session"
@@ -353,7 +354,7 @@ def test_link_pushes_measurements_through_po_service_and_bumps_version(db):
     db.add(po)
     db.commit()
     calc = CBMService.create_calculation_service(db, CBMCalculationCreate(title="link", items=[_one_item(quantity=3)]))
-    CBMService.link_to_po_service(db, calc.calc_id, po_id=po.po_id, user="cbm.tester")
+    CBMService.link_to_po_service(db, calc.calc_id, po_id=po.po_id, user="cbm.tester", expected_version=calc.version)
     db.refresh(po)
     assert (po.total_cbm, po.total_gross_weight_kg, po.total_packages_count) == (3.0, 30.0, 3)
     assert po.version == 2
@@ -367,7 +368,7 @@ def test_link_to_inactive_po_is_400(db):
     db.commit()
     calc = CBMService.create_calculation_service(db, CBMCalculationCreate(title="off", items=[_one_item()]))
     with pytest.raises(HTTPException) as exc:
-        CBMService.link_to_po_service(db, calc.calc_id, po_id=po.po_id)
+        CBMService.link_to_po_service(db, calc.calc_id, po_id=po.po_id, expected_version=calc.version)
     assert exc.value.status_code == 400
 
 
@@ -503,7 +504,7 @@ def test_air_requires_weight(db):
         CBMService.update_calculation_service(
             db,
             sea_calc.calc_id,
-            CBMCalculationUpdate(shipment_mode="AIR"),
+            CBMCalculationUpdate(shipment_mode="AIR", version=sea_calc.version),
         )
     assert exc3.value.status_code == 422
     assert "الوزن الإجمالي مطلوب لحساب الوزن المحاسب للشحن الجوي" in exc3.value.detail

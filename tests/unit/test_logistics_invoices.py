@@ -269,6 +269,7 @@ def test_marine_insurance_policy_calculation_and_invoice(db_session):
         claim_reference="CLM-2026-DAMAGE-01",
         claim_amount_egp=15000.0,
         claim_status="filed",
+        version=policy.version,
     )
     updated_policy = service.record_insurance_claim(policy.policy_id, claim_payload)
     assert updated_policy.status == "claimed"
@@ -533,6 +534,7 @@ def test_marine_insurance_claim_status_transitions(db_session):
             claim_amount_egp=25000.0,
             claim_status="filed",
             notes="Cargo water damage detected at Alexandria port",
+            version=policy.version,
         ),
     )
     assert policy.claim_status == "filed"
@@ -544,6 +546,7 @@ def test_marine_insurance_claim_status_transitions(db_session):
         InsurancePolicyClaimStatusUpdate(
             claim_status="under_inspection",
             notes="Insurance surveyor inspected goods",
+            version=policy.version,
         ),
     )
     assert policy.claim_status == "under_inspection"
@@ -555,6 +558,7 @@ def test_marine_insurance_claim_status_transitions(db_session):
             claim_status="accepted",
             claim_amount_egp=24000.0,
             notes="Claim approved with slight adjustment",
+            version=policy.version,
         ),
     )
     assert policy.claim_status == "accepted"
@@ -566,6 +570,7 @@ def test_marine_insurance_claim_status_transitions(db_session):
         InsurancePolicyClaimStatusUpdate(
             claim_status="reimbursed",
             notes="Bank transfer received from insurer",
+            version=policy.version,
         ),
     )
     assert policy.claim_status == "reimbursed"
@@ -575,7 +580,7 @@ def test_marine_insurance_claim_status_transitions(db_session):
     with pytest.raises(HTTPException) as exc:
         service.update_claim_status(
             policy.policy_id,
-            InsurancePolicyClaimStatusUpdate(claim_status="invalid_claim_state"),
+            InsurancePolicyClaimStatusUpdate(claim_status="invalid_claim_state", version=policy.version),
         )
     assert exc.value.status_code == 400
 
@@ -682,9 +687,10 @@ def test_logistics_invoices_api_endpoints(db_session):
         assert res.json()["year"] == date.today().year
 
         # 10. Test PATCH /insurance/policies/{id}/claim-status
+        pol_ver = client.get(f"/api/v1/logistics-invoices/insurance/policies/{pol_id}").json()["version"]
         res = client.patch(
             f"/api/v1/logistics-invoices/insurance/policies/{pol_id}/claim-status",
-            json={"claim_status": "under_inspection", "notes": "Survey in progress"},
+            json={"claim_status": "under_inspection", "notes": "Survey in progress", "version": pol_ver},
         )
         assert res.status_code == 200
         assert res.json()["claim_status"] == "under_inspection"

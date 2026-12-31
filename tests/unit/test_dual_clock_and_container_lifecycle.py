@@ -149,6 +149,7 @@ class TestDualClockAndContainerLifecycle:
                 empty_return_date=c1_return,
                 eir_number="EIR-CMA-9901",
                 seal_no="SEAL-001",
+                version=tracking.version,
             ),
         )
 
@@ -199,6 +200,7 @@ class TestDualClockAndContainerLifecycle:
             "seal_no": "SEAL-HL-77",
             "gate_out_date": date.today().isoformat(),
             "eir_number": "EIR-HL-001",
+            "version": tracking.version,
         }
         resp_patch = client.patch(
             f"/api/v1/demurrage-detention/trackings/{tracking.tracking_id}/containers/HLXU9999",

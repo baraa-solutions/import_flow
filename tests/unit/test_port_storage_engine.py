@@ -254,6 +254,7 @@ class TestPortStorageEngine:
             "invoice_number": "INV-PORT-9901",
             "paid_amount_egp": acc_data["total_port_storage_egp"],
             "payment_reference": "EGP-TRF-00129",
+            "version": acc_data["version"],
         }
         res_stat = client.post(f"/api/v1/port-storage/accruals/{acc_id}/status", json=status_payload)
         assert res_stat.status_code == status.HTTP_200_OK

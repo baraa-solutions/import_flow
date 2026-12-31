@@ -4,6 +4,11 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from modules.common.decimal_money import ZERO, q_money, to_decimal
+from modules.common.record_version import (
+    bump_version_only,
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 
 from modules.broker_custody.model import (
     BrokerCustodyAdvance,
@@ -163,7 +168,13 @@ class BrokerCustodyService:
         self, adv_id: int, data: CustomsBrokerAdvanceUpdate, current_user: str = "system"
     ) -> CustomsBrokerAdvance:
         adv = self.get_customs_advance(adv_id)
+        check_version_conflict(adv, expected_version=data.version, table_name="customs_broker_advances")
         updates = validate_customs_advance_update(data)
+        updates.pop("version", None)
+
+        verify_and_bump_version_or_409(
+            adv, expected_version=data.version, table_name="customs_broker_advances", db=self.db
+        )
 
         for key, value in updates.items():
             if key == "advance_amount" and value is not None:
@@ -179,8 +190,13 @@ class BrokerCustodyService:
         self.db.refresh(adv)
         return adv
 
-    def delete_customs_advance(self, adv_id: int, current_user: str = "system") -> None:
+    def delete_customs_advance(
+        self, adv_id: int, current_user: str = "system", expected_version: Optional[int] = None
+    ) -> None:
         adv = self.get_customs_advance(adv_id)
+        verify_and_bump_version_or_409(
+            adv, expected_version=expected_version, table_name="customs_broker_advances", db=self.db
+        )
         self.repo.soft_delete_customs_advance(adv, current_user=current_user)
         self.db.commit()
 
@@ -223,10 +239,16 @@ class BrokerCustodyService:
         if not receipt:
             raise not_found("إيصال تسوية العهدة", receipt_id)
 
+        check_version_conflict(receipt, expected_version=data.version, table_name="broker_settlement_receipts")
+
         updates = validate_settlement_receipt_update(data)
+        updates.pop("version", None)
         if updates.keys() & {"amount", "tax_withholding_rate", "wht_subject", "vat_included", "vat_amount", "receipt_type", "expense_category"}:
             master = self.get_customs_advance(receipt.advance_id).broker
             updates.update(_broker_tax(master, data, receipt))
+        verify_and_bump_version_or_409(
+            receipt, expected_version=data.version, table_name="broker_settlement_receipts", db=self.db
+        )
         for key, value in updates.items():
             if key == "amount" and value is not None:
                 value = to_decimal(value)
@@ -241,11 +263,16 @@ class BrokerCustodyService:
         self._recalculate_customs_advance_balance(adv)
         return receipt
 
-    def delete_settlement_receipt(self, receipt_id: int, current_user: str = "system") -> None:
+    def delete_settlement_receipt(
+        self, receipt_id: int, current_user: str = "system", expected_version: Optional[int] = None
+    ) -> None:
         receipt = self.repo.get_receipt_by_id(receipt_id)
         if not receipt:
             raise not_found("إيصال التسوية", receipt_id)
 
+        verify_and_bump_version_or_409(
+            receipt, expected_version=expected_version, table_name="broker_settlement_receipts", db=self.db
+        )
         adv_id = receipt.advance_id
         self.repo.soft_delete_receipt(receipt, current_user=current_user)
         self.db.commit()
@@ -307,6 +334,7 @@ class BrokerCustodyService:
             adv.status = "PARTIALLY_SETTLED"
 
         adv.updated_at = datetime.now(timezone.utc)
+        bump_version_only(adv, table_name="customs_broker_advances", db=self.db)
         self.db.commit()
         self.db.refresh(adv)
 
@@ -385,7 +413,13 @@ class BrokerCustodyService:
         self, advance_id: int, data: BrokerCustodyAdvanceUpdate, current_user: str = "system"
     ) -> BrokerCustodyAdvance:
         advance = self.get_advance(advance_id)
+        check_version_conflict(advance, expected_version=data.version, table_name="broker_custody_advances")
         updates = validate_broker_advance_update(data)
+        updates.pop("version", None)
+
+        verify_and_bump_version_or_409(
+            advance, expected_version=data.version, table_name="broker_custody_advances", db=self.db
+        )
 
         for key, value in updates.items():
             if key == "advance_amount" and value is not None:
@@ -401,8 +435,13 @@ class BrokerCustodyService:
         self.db.refresh(advance)
         return advance
 
-    def delete_advance(self, advance_id: int, current_user: str = "system") -> None:
+    def delete_advance(
+        self, advance_id: int, current_user: str = "system", expected_version: Optional[int] = None
+    ) -> None:
         advance = self.get_advance(advance_id)
+        verify_and_bump_version_or_409(
+            advance, expected_version=expected_version, table_name="broker_custody_advances", db=self.db
+        )
         advance.updated_by = current_user
         self.repo.soft_delete_advance(advance)
         self.db.commit()
@@ -551,5 +590,6 @@ class BrokerCustodyService:
             advance.status = "PARTIALLY_SETTLED"
 
         advance.updated_at = datetime.now(timezone.utc)
+        bump_version_only(advance, table_name="broker_custody_advances", db=self.db)
         self.db.commit()
         self.db.refresh(advance)

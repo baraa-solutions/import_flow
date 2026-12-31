@@ -511,7 +511,7 @@ def test_review_fixes_rename_late_accrual_ancillary_enum_and_invalid_terms(db_se
     cleared = update_demurrage_policy_service(
         db_session,
         pol.policy_id,
-        DemurragePolicyUpdate(free_days_start_trigger=None, contract_reference=None),
+        DemurragePolicyUpdate(free_days_start_trigger=None, contract_reference=None, version=pol.version),
         user="ops",
     )
     assert cleared.free_days_start_trigger is None
@@ -577,7 +577,7 @@ def test_review_fixes_rename_late_accrual_ancillary_enum_and_invalid_terms(db_se
 
     # Renaming CSQU1111111 (has rate=50) -> MSCU9999999 (tracked) raises 409
     with pytest.raises(HTTPException) as exc_rename:
-        svc.update_container(unit.id, ContainerLifecycleUnitUpdate(container_number="MSCU9999999"))
+        svc.update_container(unit.id, ContainerLifecycleUnitUpdate(container_number="MSCU9999999", version=unit.version))
     assert exc_rename.value.status_code == 409
     assert exc_rename.value.detail["code"] == "DEMURRAGE_DUPLICATE_MANUAL_AND_TRACKED"
 

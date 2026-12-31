@@ -118,11 +118,12 @@ def update_finance_instrument(
 )
 def delete_finance_instrument(
     inst_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = TradeFinanceService(db)
-    service.delete_instrument(inst_id, current_user=current_user.username)
+    service.delete_instrument(inst_id, current_user=current_user.username, expected_version=version)
     return None
 
 
@@ -204,9 +205,10 @@ def update_fx_record(
 )
 def delete_fx_record(
     fx_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = TradeFinanceService(db)
-    service.delete_fx_record(fx_id, current_user=current_user.username)
+    service.delete_fx_record(fx_id, current_user=current_user.username, expected_version=version)
     return None

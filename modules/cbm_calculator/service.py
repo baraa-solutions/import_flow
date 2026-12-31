@@ -18,6 +18,10 @@ from modules.cbm_calculator.schemas import (
 )
 from modules.cbm_calculator.validators import CBMValidator
 from modules.common import cargo_math, enum_codes
+from modules.common.record_version import (
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 from modules.common.validators import get_or_404
 from modules.common.system_parameters import DEFAULT_AIR_VOLUMETRIC_KG_PER_CBM, air_volumetric_kg_per_cbm
 from modules.import_files.repository import codes_by_ids
@@ -323,6 +327,7 @@ class CBMService:
         db: Session, calc_id: int, payload: CBMCalculationUpdate, user: Optional[str] = None
     ) -> CBMCalculationResponse:
         calc = get_or_404(db, CBMCalculation, calc_id, "حساب الحجم", active_only=True)
+        check_version_conflict(calc, expected_version=payload.version, table_name="cbm_calculations")
         old_po_id = calc.po_id
         CBMValidator.validate_fk_references(
             db, project_id=payload.project_id, po_id=payload.po_id, import_file_id=payload.import_file_id, stored=calc
@@ -356,6 +361,9 @@ class CBMService:
                 detail="الوزن الإجمالي مطلوب لحساب الوزن المحاسب للشحن الجوي.",
             )
 
+        verify_and_bump_version_or_409(
+            calc, expected_version=payload.version, table_name="cbm_calculations", db=db
+        )
         updated_calc = CBMRepository.update(db, calc, calc_data, computed_items)
         if updated_calc.po_id and (payload.items is not None or updated_calc.po_id != old_po_id):
             CBMService._push_to_po(db, updated_calc, user)
@@ -369,8 +377,10 @@ class CBMService:
         project_id: Optional[int] = None,
         user: Optional[str] = None,
         import_file_id: Optional[int] = None,
+        expected_version: Optional[int] = None,
     ) -> CBMCalculationResponse:
         calc = get_or_404(db, CBMCalculation, calc_id, "حساب الحجم", active_only=True)
+        check_version_conflict(calc, expected_version=expected_version, table_name="cbm_calculations")
         CBMValidator.validate_fk_references(db, project_id=project_id, po_id=po_id, import_file_id=import_file_id)
 
         calc_data: dict = {"updated_by": user}
@@ -384,22 +394,35 @@ class CBMService:
         if project_id is not None:
             calc_data["project_id"] = project_id
 
+        verify_and_bump_version_or_409(
+            calc, expected_version=expected_version, table_name="cbm_calculations", db=db
+        )
         updated = CBMRepository.update(db, calc, calc_data)
         if po_id is not None:
             CBMService._push_to_po(db, updated, user)
         return CBMService._commit_and_respond(db, updated)
 
     @staticmethod
-    def soft_delete_service(db: Session, calc_id: int, user: Optional[str] = None) -> dict:
+    def soft_delete_service(
+        db: Session, calc_id: int, user: Optional[str] = None, expected_version: Optional[int] = None
+    ) -> dict:
         calc = get_or_404(db, CBMCalculation, calc_id, "حساب الحجم")
+        verify_and_bump_version_or_409(
+            calc, expected_version=expected_version, table_name="cbm_calculations", db=db
+        )
         calc.updated_by = user
         CBMRepository.soft_delete(db, calc)
         db.commit()
         return {"message": f"Calculation record '{calc.calc_code}' soft deleted successfully."}
 
     @staticmethod
-    def restore_service(db: Session, calc_id: int, user: Optional[str] = None) -> CBMCalculationResponse:
+    def restore_service(
+        db: Session, calc_id: int, user: Optional[str] = None, expected_version: Optional[int] = None
+    ) -> CBMCalculationResponse:
         calc = get_or_404(db, CBMCalculation, calc_id, "حساب الحجم")
+        verify_and_bump_version_or_409(
+            calc, expected_version=expected_version, table_name="cbm_calculations", db=db
+        )
         calc.updated_by = user
         CBMRepository.restore(db, calc)
         return CBMService._commit_and_respond(db, calc)

@@ -456,7 +456,7 @@ def test_cairo_bank_holidays_crud_and_rbac_403_before_404(db_ctx):
 
     # Soft delete hides from active list
     sla_service.delete_bank_holiday_service(
-        db, created.holiday_id, actor=mgr_user, current_user=mgr_user.username
+        db, created.holiday_id, actor=mgr_user, current_user=mgr_user.username, expected_version=created.version
     )
     assert sla_service.list_bank_holidays_service(db)["total"] == 0
     assert sla_service.list_bank_holidays_service(db, include_inactive=True)["total"] == 1
@@ -583,17 +583,17 @@ def test_sla_not_submitted_pauses_resume_and_idempotent_alert_sweep(db_ctx):
     # Resuming open pause with end < start fails
     with pytest.raises(HTTPException) as exc_bad_res:
         sla_service.resume_form4_sla_pause_service(
-            db, p_open["pause_id"], Form4SlaPauseResume(pause_end_date=date(2026, 12, 13))
+            db, p_open["pause_id"], Form4SlaPauseResume(pause_end_date=date(2026, 12, 13), version=p_open["version"])
         )
     assert exc_bad_res.value.status_code == 422
 
     # Resume properly + verify double-resume rejected
     resumed = sla_service.resume_form4_sla_pause_service(
-        db, p_open["pause_id"], Form4SlaPauseResume(pause_end_date=date(2026, 12, 16)), current_user="d17_operator"
+        db, p_open["pause_id"], Form4SlaPauseResume(pause_end_date=date(2026, 12, 16), version=p_open["version"]), current_user="d17_operator"
     )
     assert resumed["pause_end_date"] == date(2026, 12, 16)
     with pytest.raises(HTTPException) as exc_dbl:
-        sla_service.resume_form4_sla_pause_service(db, p_open["pause_id"])
+        sla_service.resume_form4_sla_pause_service(db, p_open["pause_id"], expected_version=resumed["version"])
     assert exc_dbl.value.status_code == 409
 
     # Add bank holiday on Tue 2026-12-15: gross = 4 (Sun 13, Mon 14, Wed 16, Thu 17); paused union [14,16] = 2 (Mon 14, Wed 16); net = 2

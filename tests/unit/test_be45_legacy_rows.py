@@ -406,6 +406,7 @@ class TestBE45LegacyRows:
             "ALTER TABLE demurrage_trackings ADD COLUMN holiday_rule VARCHAR(40)",
             "ALTER TABLE demurrage_trackings ADD COLUMN source_type VARCHAR(20)",
             "ALTER TABLE demurrage_trackings ADD COLUMN contract_reference VARCHAR(150)",
+            "ALTER TABLE demurrage_trackings ADD COLUMN version INTEGER NOT NULL DEFAULT 1",
         ]
         for stmt in pr5b_add_columns:
             db_session.execute(text(stmt))
