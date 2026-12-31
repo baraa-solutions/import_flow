@@ -10,6 +10,8 @@ class InvoiceItemModel {
   final String? date;
   final double amount;
   final String currency;
+  final double? customsGoodsValueFx;
+  final Map<String, dynamic>? _rawJson;
 
   InvoiceItemModel({
     required this.invoiceNo,
@@ -17,19 +19,34 @@ class InvoiceItemModel {
     this.date,
     this.amount = 0.0,
     this.currency = 'USD',
-  });
+    this.customsGoodsValueFx,
+    Map<String, dynamic>? rawJson,
+  }) : _rawJson = rawJson;
+
+  static double? _parseAmount(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString().trim());
+  }
 
   factory InvoiceItemModel.fromJson(Map<String, dynamic> json) {
+    final raw = Map<String, dynamic>.from(json)
+      ..remove('customs_goods_value_fx');
     return InvoiceItemModel(
       invoiceNo: json['invoice_no'] ?? '',
       invoiceType: json['invoice_type'] ?? 'Proforma Invoice',
       date: json['date'],
-      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      amount: _parseAmount(json['amount']) ?? 0.0,
       currency: json['currency'] ?? 'USD',
+      customsGoodsValueFx: _parseAmount(json['customs_goods_value_fx']),
+      rawJson: raw,
     );
   }
 
   Map<String, dynamic> toJson() {
+    if (_rawJson != null) {
+      return Map<String, dynamic>.from(_rawJson);
+    }
     return {
       'invoice_no': invoiceNo,
       'invoice_type': invoiceType,

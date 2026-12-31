@@ -965,9 +965,12 @@ def simulate_import_file_customs_duty_service(
             line_idx += 1
 
     # Fallback to invoices_data if no PO items exist
-    if not estimate_lines and not pos and import_file.invoices_data:
+    if not estimate_lines and not pos:
+        from modules.financial_settlement.commercial_value import commercial_invoices, invoice_value
+
+        invoices = commercial_invoices(db, import_file)
         inv_non_egp_currencies: Set[str] = set()
-        for inv in import_file.invoices_data:
+        for inv in invoices:
             c = (inv.get("currency") or "").upper().strip()
             if c and c != "EGP":
                 inv_non_egp_currencies.add(c)
@@ -980,9 +983,9 @@ def simulate_import_file_customs_duty_service(
         if req.exchange_rate is not None and req.exchange_rate > Decimal("0.00") and len(inv_non_egp_currencies) > 1:
             warnings.append("EXCHANGE_RATE_OVERRIDE_AMBIGUOUS")
 
-        for inv in import_file.invoices_data:
+        for inv in invoices:
             inv_curr = (inv.get("currency") or "").upper().strip()
-            inv_num = inv.get("invoice_number", "") or "INVOICE"
+            inv_num = inv.get("invoice_number") or inv.get("invoice_no") or "INVOICE"
             if not inv_curr:
                 skipped_lines.append({
                     "po_number": inv_num,
@@ -1008,7 +1011,7 @@ def simulate_import_file_customs_duty_service(
                 })
                 continue
 
-            inv_amt = Decimal(str(inv.get("amount") or 0.0))
+            inv_amt = invoice_value(inv).goods
             if inv_amt <= Decimal("0.00"):
                 skipped_lines.append({
                     "po_number": inv_num,

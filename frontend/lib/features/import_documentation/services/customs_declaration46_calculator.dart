@@ -205,13 +205,14 @@ class Form46Calculator {
   /// FOB = sum of the invoice amounts, only when every invoice shares one
   /// currency. `estimated_cost` (a landed-cost estimate) is never used.
   static Form46Fob invoiceFob(List<InvoiceItemModel> invoices) {
-    final valid = invoices.where((i) => i.amount > 0).toList();
+    double valueOf(InvoiceItemModel i) => i.customsGoodsValueFx ?? i.amount;
+    final valid = invoices.where((i) => valueOf(i) > 0).toList();
     if (valid.isEmpty) return const Form46Fob(issue: 'no_invoices');
     final currencies = valid.map((i) => i.currency.trim().toUpperCase()).toSet();
     if (currencies.length != 1 || currencies.first.isEmpty) {
       return const Form46Fob(issue: 'mixed_currency');
     }
-    final total = valid.fold<double>(0.0, (t, i) => t + i.amount);
+    final total = valid.fold<double>(0.0, (t, i) => t + valueOf(i));
     return Form46Fob(amount: total, currency: currencies.first);
   }
 

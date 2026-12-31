@@ -213,18 +213,11 @@ def simulate_estimated_landed_cost_service(
         line_no += 1
 
     # Fallback to invoices or estimated_cost if no items (Q4: no invented value or HS code)
-    if not items_raw and imp_file.invoices_data:
-        from .fob_valuation_service import net_fob_foreign
+    if not items_raw:
+        from .commercial_value import commercial_invoices, invoice_value
 
-        for inv in imp_file.invoices_data:
-            # Net goods value only: the supplier financing markup and discount never enter the customs base
-            # (single net FOB rule, qJZNzixC).
-            inv_amt = net_fob_foreign(
-                float(inv.get("amount") or 0.0),
-                float(inv.get("discount_amount") or 0.0),
-                float(inv.get("financing_markup_amount") or 0.0),
-                inv.get("invoice_no") or inv.get("invoice_number"),
-            )
+        for inv in commercial_invoices(db, imp_file):
+            inv_amt = float(invoice_value(inv).goods)
             if inv_amt > 0:
                 inv_curr = inv.get("currency")
                 if not inv_curr or not str(inv_curr).strip():

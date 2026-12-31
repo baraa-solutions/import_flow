@@ -335,7 +335,7 @@ def aggregate_shipment_invoices_service(
         if goods_rate is None and line.payable_foreign > 0 and line.applied_rate is not None:
             goods_rate = line.applied_rate
         raw = raw_by_no.get(line.invoice_no, {})
-        payable_fc = line.payable_foreign
+        payable_fc = float(line.payable_foreign)
 
         if line.net_fob_egp is None or line.payable_egp is None:
             goods_paid = 0.0
@@ -372,7 +372,7 @@ def aggregate_shipment_invoices_service(
         invoices.append(_supplier_row(
             imp, line, f"COMM-{idx+1}", GOODS_CATEGORY,
             "قيمة البضاعة التجارية (FOB)" if is_estimate else "قيمة البضاعة التجارية (FOB/CIF)",
-            line.net_fob_foreign, line.net_fob_egp, goods_paid, row_date, pay_ref,
+            float(line.net_fob_foreign), line.net_fob_egp, goods_paid, row_date, pay_ref,
             "قيمة البضاعة التقديرية المعتمدة في أمر الشراء" if is_estimate
             else f"فاتورة تجارية للشحنة {imp.import_file_code}",
         ))
@@ -380,7 +380,7 @@ def aggregate_shipment_invoices_service(
             invoices.append(_supplier_row(
                 imp, line, f"FIN-{idx+1}", FINANCING_MARKUP_CATEGORY,
                 "فوائد / هامش تمويل المورد (خارج الوعاء الجمركي)",
-                line.financing_markup_amount, line.financing_markup_egp, markup_paid, row_date, pay_ref,
+                float(line.financing_markup_amount), line.financing_markup_egp, markup_paid, row_date, pay_ref,
                 f"هامش تمويل مضمن في الفاتورة {line.invoice_no}: مستبعد من قيمة الفوب والوعاء الجمركي",
             ))
 

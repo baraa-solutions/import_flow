@@ -55,6 +55,7 @@ from .validators import (
 )
 
 _ZERO = Decimal("0.00")
+_UNSET = object()
 _SPLIT_REQUIRED_INCOTERMS = frozenset({"CIF", "DDP"})
 _EDITABLE_STATUSES = frozenset({"DRAFT", "NEEDS_REVIEW"})
 _SWIFT_CHECK_ROLES = frozenset({"FINAL", "COMMERCIAL"})
@@ -104,7 +105,10 @@ def _invoice_snapshot(row: SupplierInvoice) -> Dict[str, Any]:
         "total_charges_fx": _iso(row.total_charges_fx),
         "total_discounts_fx": _iso(row.total_discounts_fx),
         "financing_markup_fx": _iso(row.financing_markup_fx),
+        "advance_deducted_fx": _iso(row.advance_deducted_fx),
+        "printed_total_fx": _iso(row.printed_total_fx),
         "computed_total_fx": _iso(row.computed_total_fx),
+        "customs_total_fx": _iso(row.customs_total_fx),
         "approval_status": row.approval_status,
         "approved_by": row.approved_by,
         "missing_doc_flag": row.missing_doc_flag,
@@ -152,16 +156,30 @@ def _compute_invoice_totals_values(
     invoice: SupplierInvoice,
     *,
     incoterm_override: Optional[str] = None,
+    advance_override: Any = _UNSET,
+    printed_override: Any = _UNSET,
+    reset_advance_if_no_charges: bool = False,
 ) -> Tuple[Dict[str, Any], List[str]]:
     """Compute invoice totals dict and CIF/DDP split warnings without mutating the ORM row.
 
     NEVER invents or guesses missing freight/insurance splits on CIF/DDP invoices.
     Zero or negative FREIGHT/INSURANCE charges do NOT satisfy the split requirement.
+
+    Owner policy (DECISIONS.md 2026-12-31 §2):
+    - ``ADVANCE_DEDUCTION`` charges populate ``advance_deducted_fx`` (positive magnitude)
+      and NEVER reduce ``total_discounts_fx``, ``computed_total_fx``, or ``customs_total_fx``.
+    - ``customs_total_fx`` = goods + non-financing, non-advance charges (incl. origin-country tax)
+      - commercial discounts - financing markup included in goods value.
+    - Origin-country tax is NEVER excluded automatically or by estimate.
     """
     subtotal_goods = Decimal("0.00")
     total_charges = Decimal("0.00")
+    total_charges_for_customs = Decimal("0.00")
     total_discounts = Decimal("0.00")
     financing_markup = Decimal("0.00")
+    included_financing_markup = Decimal("0.00")
+    advance_from_charges = Decimal("0.00")
+    has_advance_charge = False
 
     for line in invoice.lines or []:
         if line.is_free_of_charge or line.line_kind == "FREE_OF_CHARGE":
@@ -180,6 +198,7 @@ def _compute_invoice_totals_values(
             total_discounts += abs(line_amt)
         elif line.line_kind == "CHARGE":
             total_charges += line_amt
+            total_charges_for_customs += line_amt
         elif line.line_kind in ("GOODS", "SAMPLE", "OTHER"):
             subtotal_goods += line_amt
 
@@ -191,15 +210,45 @@ def _compute_invoice_totals_values(
             raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
         if amt > _ZERO:
             positive_charge_types.add(ctype)
-        if ctype == "DISCOUNT":
+        if ctype == "ADVANCE_DEDUCTION":
+            has_advance_charge = True
+            advance_from_charges += abs(amt)
+        elif ctype == "DISCOUNT":
             total_discounts += abs(amt)
         elif ctype == "FINANCING_FEE":
             financing_markup += amt
             if not charge.is_included_in_goods_value:
                 total_charges += amt
+            else:
+                included_financing_markup += amt
         else:
             if not charge.is_included_in_goods_value:
                 total_charges += amt
+                total_charges_for_customs += amt
+
+    if has_advance_charge:
+        advance_deducted = advance_from_charges
+    elif advance_override is not _UNSET:
+        advance_deducted = _d(advance_override)
+    elif reset_advance_if_no_charges:
+        advance_deducted = Decimal("0")
+    else:
+        advance_deducted = _d(invoice.advance_deducted_fx)
+    if advance_deducted < _ZERO:
+        raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
+
+    # A printed net includes origin tax, charges and commercial discounts.
+    # Reconstruct the transaction value only once. A prepayment is neither a
+    # variance against the proforma nor a discount on the goods.
+    printed = invoice.printed_total_fx if printed_override is _UNSET else printed_override
+    if printed is not None:
+        computed_total = _d(printed) + advance_deducted
+        customs_total = computed_total - financing_markup
+    else:
+        computed_total = subtotal_goods + total_charges - total_discounts
+        customs_total = subtotal_goods + total_charges_for_customs - total_discounts - included_financing_markup
+    if computed_total < advance_deducted or customs_total < _ZERO:
+        raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
 
     warnings: List[str] = []
     effective_incoterm = incoterm_override if incoterm_override is not None else invoice.incoterm_code
@@ -220,10 +269,45 @@ def _compute_invoice_totals_values(
         "total_charges_fx": round_money(total_charges),
         "total_discounts_fx": round_money(total_discounts),
         "financing_markup_fx": round_money(financing_markup),
-        "computed_total_fx": round_money(subtotal_goods + total_charges - total_discounts),
+        "advance_deducted_fx": round_money(advance_deducted),
+        "computed_total_fx": round_money(computed_total),
+        "customs_total_fx": round_money(customs_total),
         "missing_doc_flag": missing_doc_flag,
     }
     return values, warnings
+
+
+def _validate_header_advance_vs_charges(
+    header_advance: Any,
+    charges: Any,
+    *,
+    reject_none: bool = False,
+) -> None:
+    """Reject conflicting header ``advance_deducted_fx`` when ``ADVANCE_DEDUCTION`` charges exist."""
+    adv_charges = [
+        ch for ch in (charges or [])
+        if (getattr(ch, "charge_type", None) or "").upper() == "ADVANCE_DEDUCTION"
+    ]
+    if not adv_charges:
+        return
+    if header_advance is None and not reject_none:
+        return
+    charge_sum = round_money(
+        sum((abs(_d(getattr(ch, "amount_fx", 0))) for ch in adv_charges), _ZERO)
+    )
+    req_adv = round_money(_d(header_advance))
+    if header_advance is None or req_adv != charge_sum:
+        raise si_error(
+            409,
+            "SUPPLIER_INVOICE_INVALID_REF",
+            extra={
+                "reason": (
+                    "Cannot override header advance_deducted_fx while "
+                    "ADVANCE_DEDUCTION charges exist; edit or delete the charge instead."
+                ),
+                "advance_from_charges": str(charge_sum),
+            },
+        )
 
 
 def recompute_invoice_totals(invoice: SupplierInvoice) -> List[str]:
@@ -336,9 +420,13 @@ class SupplierInvoicesService:
         *,
         expected_version: int,
         actor: str,
+        reset_advance_if_no_charges: bool = False,
     ) -> int:
         self.db.refresh(inv)
-        totals, _warnings = _compute_invoice_totals_values(inv)
+        totals, _warnings = _compute_invoice_totals_values(
+            inv,
+            reset_advance_if_no_charges=reset_advance_if_no_charges,
+        )
         return self._cas_bump_invoice(
             inv.invoice_id,
             expected_version=expected_version,
@@ -421,6 +509,9 @@ class SupplierInvoicesService:
         if invoice.missing_doc_flag:
             warnings.append("MISSING_DOCUMENT_SPLIT")
         swift_total, _ = self._linked_swift_total_for_invoice(invoice)
+        computed_total = round_money(_d(invoice.computed_total_fx))
+        advance_deducted = round_money(_d(invoice.advance_deducted_fx))
+        net_due_after_advance = max(computed_total - advance_deducted, _ZERO)
         return {
             "invoice_id": invoice.invoice_id,
             "document_id": invoice.document_id,
@@ -442,9 +533,11 @@ class SupplierInvoicesService:
             "total_charges_fx": invoice.total_charges_fx,
             "total_discounts_fx": invoice.total_discounts_fx,
             "financing_markup_fx": invoice.financing_markup_fx,
+            "advance_deducted_fx": advance_deducted,
             "printed_total_fx": invoice.printed_total_fx,
             "computed_total_fx": invoice.computed_total_fx,
             "customs_total_fx": invoice.customs_total_fx,
+            "net_due_after_advance_fx": net_due_after_advance,
             "data_completeness": invoice.data_completeness,
             "approval_status": invoice.approval_status,
             "approved_at": invoice.approved_at,
@@ -569,13 +662,18 @@ class SupplierInvoicesService:
     ) -> SupplierInvoiceCharge:
         if _d(charge_payload.amount_fx) < _ZERO:
             raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
+        affects_customs = (
+            False
+            if (charge_payload.charge_type or "").upper() == "ADVANCE_DEDUCTION"
+            else charge_payload.affects_customs_base
+        )
         return SupplierInvoiceCharge(
             invoice_id=invoice_id,
             charge_type=charge_payload.charge_type,
             description=charge_payload.description,
             amount_fx=charge_payload.amount_fx,
             is_included_in_goods_value=charge_payload.is_included_in_goods_value,
-            affects_customs_base=charge_payload.affects_customs_base,
+            affects_customs_base=affects_customs,
             allocation_method=charge_payload.allocation_method,
             notes=charge_payload.notes,
             created_by=actor,
@@ -622,6 +720,7 @@ class SupplierInvoicesService:
             currency_code=currency,
             incoterm_code=normalize_incoterm(payload.incoterm_code),
             printed_total_fx=payload.printed_total_fx,
+            advance_deducted_fx=payload.advance_deducted_fx if payload.advance_deducted_fx is not None else _ZERO,
             customs_total_fx=payload.customs_total_fx,
             data_completeness=payload.data_completeness,
             approval_status="DRAFT",
@@ -639,6 +738,8 @@ class SupplierInvoicesService:
         )
         inv.lines = [self._build_line_orm(None, ln, actor) for ln in payload.lines]
         inv.charges = [self._build_charge_orm(None, ch, actor) for ch in payload.charges]
+        if payload.advance_deducted_fx is not None:
+            _validate_header_advance_vs_charges(payload.advance_deducted_fx, inv.charges)
         recompute_invoice_totals(inv)
 
         try:
@@ -750,9 +851,15 @@ class SupplierInvoicesService:
                 raise si_error(409, "SUPPLIER_INVOICE_DUPLICATE_NUMBER")
 
             old_data = _invoice_snapshot(inv)
+            if "advance_deducted_fx" in data:
+                _validate_header_advance_vs_charges(
+                    data["advance_deducted_fx"], inv.charges, reject_none=True
+                )
             totals, _warnings = _compute_invoice_totals_values(
                 inv,
                 incoterm_override=data["incoterm_code"] if "incoterm_code" in data else None,
+                advance_override=data.get("advance_deducted_fx", _UNSET),
+                printed_override=data.get("printed_total_fx", _UNSET),
             )
 
             old_import_file_id = inv.import_file_id
@@ -901,6 +1008,9 @@ class SupplierInvoicesService:
         )
         self.db.flush()
 
+        old_had_advance_charge = any(
+            (ch.charge_type or "").upper() == "ADVANCE_DEDUCTION" for ch in (old.charges or [])
+        )
         new_inv = SupplierInvoice(
             document_id=old.document_id,
             source_version_id=old.source_version_id,
@@ -922,7 +1032,18 @@ class SupplierInvoicesService:
                 else old.incoterm_code
             ),
             printed_total_fx=(
-                payload.printed_total_fx if payload.printed_total_fx is not None else old.printed_total_fx
+                payload.printed_total_fx
+                if "printed_total_fx" in payload.model_fields_set
+                else (None if payload.lines is not None else old.printed_total_fx)
+            ),
+            advance_deducted_fx=(
+                payload.advance_deducted_fx
+                if payload.advance_deducted_fx is not None
+                else (
+                    _ZERO
+                    if (payload.charges is not None and old_had_advance_charge)
+                    else old.advance_deducted_fx
+                )
             ),
             customs_total_fx=(
                 payload.customs_total_fx if payload.customs_total_fx is not None else old.customs_total_fx
@@ -1020,6 +1141,12 @@ class SupplierInvoicesService:
                 )
                 for ch in (old.charges or [])
             ]
+        if payload.advance_deducted_fx is not None:
+            try:
+                _validate_header_advance_vs_charges(payload.advance_deducted_fx, new_inv.charges)
+            except Exception:
+                self.db.rollback()
+                raise
 
         recompute_invoice_totals(new_inv)
         try:
@@ -1220,12 +1347,20 @@ class SupplierInvoicesService:
             data = payload.model_dump(exclude_unset=True)
             if "amount_fx" in data and _d(data["amount_fx"]) < _ZERO:
                 raise si_error(422, "SUPPLIER_INVOICE_INVALID_REF")
+            was_advance = (charge.charge_type or "").upper() == "ADVANCE_DEDUCTION"
             for k, v in data.items():
                 setattr(charge, k, v)
+            if (charge.charge_type or "").upper() == "ADVANCE_DEDUCTION":
+                charge.affects_customs_base = False
             charge.updated_at = _now()
             charge.updated_by = actor
             self.db.flush()
-            self._recompute_and_bump_invoice_tx(inv, expected_version=expected_version, actor=actor)
+            self._recompute_and_bump_invoice_tx(
+                inv,
+                expected_version=expected_version,
+                actor=actor,
+                reset_advance_if_no_charges=was_advance,
+            )
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -1241,10 +1376,16 @@ class SupplierInvoicesService:
                 raise si_error(404, "SUPPLIER_INVOICE_CHARGE_NOT_FOUND")
             inv = self._require_active_invoice(charge.invoice_id)
             self._ensure_editable(inv)
+            was_advance = (charge.charge_type or "").upper() == "ADVANCE_DEDUCTION"
             expected_version = int(inv.version)
             self.db.delete(charge)
             self.db.flush()
-            self._recompute_and_bump_invoice_tx(inv, expected_version=expected_version, actor=actor)
+            self._recompute_and_bump_invoice_tx(
+                inv,
+                expected_version=expected_version,
+                actor=actor,
+                reset_advance_if_no_charges=was_advance,
+            )
             self.db.commit()
         except Exception:
             self.db.rollback()

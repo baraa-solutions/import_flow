@@ -703,6 +703,7 @@ class FobInvoiceValuationSchema(BaseModel):
     invoice_date: Optional[date] = None
     currency: str
     gross_amount: float
+    advance_deducted_amount: float = 0.0
     discount_amount: float = 0.0
     financing_markup_amount: float = 0.0
     net_fob_foreign: float
