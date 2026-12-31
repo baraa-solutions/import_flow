@@ -232,17 +232,18 @@ def upgrade() -> None:
     if conn.dialect.name == "sqlite":
         _check_existing_root_acid_duplicates(conn)
 
-    # 2. OD-07: Add reopened_after_export flag idempotently.
+    # 2. OD-07: Add reopened_after_export flag idempotently (direct ADD COLUMN to avoid
+    #    promoting unrelated inline CHECK constraints on import_files in SQLite).
     if not _column_exists(conn, "import_files", "reopened_after_export"):
-        with op.batch_alter_table("import_files") as batch_op:
-            batch_op.add_column(
-                sa.Column(
-                    "reopened_after_export",
-                    sa.Boolean(),
-                    nullable=False,
-                    server_default=sa.text("0"),
-                )
-            )
+        op.add_column(
+            "import_files",
+            sa.Column(
+                "reopened_after_export",
+                sa.Boolean(),
+                nullable=False,
+                server_default=sa.text("0"),
+            ),
+        )
 
     if conn.dialect.name != "sqlite":
         return
@@ -278,5 +279,4 @@ def downgrade() -> None:
         conn.exec_driver_sql(f"DROP INDEX IF EXISTS {INDEX_NAME}")
 
     if _column_exists(conn, "import_files", "reopened_after_export"):
-        with op.batch_alter_table("import_files") as batch_op:
-            batch_op.drop_column("reopened_after_export")  # safe-drop-approved
+        op.drop_column("import_files", "reopened_after_export")  # safe-drop-approved
