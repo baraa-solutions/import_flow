@@ -11407,6 +11407,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get darkMode => 'Dark Mode';
   @override String get lightMode => 'Light Mode';
   @override String get systemMode => 'System Default';
+  @override String get settingsColorPaletteLabel => 'Color Palette:';
+  @override String get settingsPaletteBeigeTitle => 'Beige Ledger';
+  @override String get settingsPaletteBeigeBadge => 'Approved';
+  @override String get settingsPaletteBeigeSubtitle => 'Warm beige light mode and 3-layer navy dark mode with Cairo & JetBrains Mono';
+  @override String get settingsPaletteClassicTitle => 'Classic Enterprise';
+  @override String get settingsPaletteClassicBadge => 'Legacy';
+  @override String get settingsPaletteClassicSubtitle => 'Previous slate and blue palette retained for compatibility';
+  @override String get settingsPaletteBadgePrimary => 'Primary';
+  @override String get settingsPaletteBadgeBrand => 'Brand';
+  @override String get settingsPaletteBadgeSuccess => 'Success';
+  @override String get settingsPaletteBadgeWarning => 'Warning';
+  @override String get settingsPaletteBadgeDanger => 'Danger';
 
   // ── Desktop Command Palette (Ctrl + K) ──
   @override String get commandPaletteTitle => 'Command Palette & Global Search';

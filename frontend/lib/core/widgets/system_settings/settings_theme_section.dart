@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../localization/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/theme_provider.dart';
 import 'settings_option_card.dart';
@@ -24,6 +25,10 @@ class SettingsThemeSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final currentPalette = ref.watch(themePaletteProvider);
+    final semantic = context.semanticColors;
+    final l10n = context.l10n;
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -86,6 +91,43 @@ class SettingsThemeSection extends StatelessWidget {
             borderColor: borderColor,
           ),
           const SizedBox(height: 16),
+          Text(
+            l10n.settingsColorPaletteLabel,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: semantic.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SettingsOptionCard(
+            isDark: isDark,
+            isSelected: currentPalette == ThemePalette.beigePalette,
+            icon: Icons.layers_outlined,
+            title: l10n.settingsPaletteBeigeTitle,
+            badge: l10n.settingsPaletteBeigeBadge,
+            subtitle: l10n.settingsPaletteBeigeSubtitle,
+            onTap: () {
+              ref.read(themePaletteProvider.notifier).setPalette(ThemePalette.beigePalette);
+            },
+            cardBg: cardBg,
+            borderColor: borderColor,
+          ),
+          const SizedBox(height: 10),
+          SettingsOptionCard(
+            isDark: isDark,
+            isSelected: currentPalette == ThemePalette.classic,
+            icon: Icons.palette_outlined,
+            title: l10n.settingsPaletteClassicTitle,
+            badge: l10n.settingsPaletteClassicBadge,
+            subtitle: l10n.settingsPaletteClassicSubtitle,
+            onTap: () {
+              ref.read(themePaletteProvider.notifier).setPalette(ThemePalette.classic);
+            },
+            cardBg: cardBg,
+            borderColor: borderColor,
+          ),
+          const SizedBox(height: 16),
           // Enterprise Palette Display
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -110,15 +152,15 @@ class SettingsThemeSection extends StatelessWidget {
                 ),
                 Row(
                   children: [
-                    _buildColorBadge('Charcoal', AppTheme.charcoal),
+                    _buildColorBadge(l10n.settingsPaletteBadgePrimary, semantic.accent),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Cobalt', AppTheme.cobalt),
+                    _buildColorBadge(l10n.settingsPaletteBadgeBrand, semantic.brand),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Emerald', AppTheme.emerald),
+                    _buildColorBadge(l10n.settingsPaletteBadgeSuccess, semantic.successFg),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Orange', AppTheme.orange),
+                    _buildColorBadge(l10n.settingsPaletteBadgeWarning, semantic.warningFg),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Crimson', AppTheme.crimson),
+                    _buildColorBadge(l10n.settingsPaletteBadgeDanger, semantic.dangerFg),
                   ],
                 ),
               ],

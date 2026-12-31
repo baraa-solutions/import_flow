@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'app_semantic_colors.dart';
+import 'density_provider.dart';
+
+export 'app_semantic_colors.dart';
+
 class AppTheme {
   // ── Responsive Breakpoints (Logical Pixels) ──────────────────────────────
   static const double desktopBreakpoint = 1200.0; // Desktop threshold (>= 1200px)
@@ -380,15 +385,23 @@ class AppTheme {
       );
 
   /// Glyph fallback for text styles that set their own `fontFamily` (for
-  /// example 'monospace'): Arabic then still renders with a Windows font.
-  static const List<String> fontFamilyFallback = ['Segoe UI', 'Tahoma'];
+  /// example 'monospace'): Arabic then still renders with Cairo / Windows font.
+  static const List<String> fontFamilyFallback = AppTypography.fallbackFonts;
 
   /// Type scale. Letter spacing is 0 everywhere: positive tracking (the M3
   /// default for body/label styles) breaks Arabic letter joining. Line heights
-  /// leave room for Arabic diacritics/ascenders.
-  static TextTheme _textTheme(Color primary, Color secondary) {
+  /// leave room for Arabic diacritics/ascenders. Every size obeys the >= 11px
+  /// strict floor after applying [density.fontSizeDelta].
+  static TextTheme _textTheme(
+    Color primary,
+    Color secondary, {
+    DisplayDensityMode density = DisplayDensityMode.comfortable,
+  }) {
+    final double delta = density.fontSizeDelta;
     TextStyle s(double size, FontWeight w, double h, {Color? c}) => TextStyle(
-          fontSize: size,
+          fontFamily: AppTypography.uiFontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+          fontSize: DisplayDensityMode.clampFontSize(size + delta),
           fontWeight: w,
           height: h,
           letterSpacing: 0,
@@ -413,79 +426,151 @@ class AppTheme {
     );
   }
 
-  static ThemeData get lightTheme => _buildTheme(Brightness.light);
+  /// Legacy classic light theme (retained for backward compatibility).
+  static ThemeData get lightTheme =>
+      buildTheme(Brightness.light, palette: ThemePalette.classic);
 
-  /// Dark Theme (الوضع الليلي المكتبي عالي التباين)
-  static ThemeData get darkTheme => _buildTheme(Brightness.dark);
+  /// Legacy classic dark theme (retained for backward compatibility).
+  static ThemeData get darkTheme =>
+      buildTheme(Brightness.dark, palette: ThemePalette.classic);
 
-  static ThemeData _buildTheme(Brightness brightness) {
+  /// Owner-approved `palette_tokens` beige light theme (v2.8.0 Wave F1).
+  static ThemeData get beigeLightTheme =>
+      buildTheme(Brightness.light, palette: ThemePalette.beigePalette);
+
+  /// Owner-approved `palette_tokens` 3-layer navy dark theme (v2.8.0 Wave F1).
+  static ThemeData get beigeDarkTheme =>
+      buildTheme(Brightness.dark, palette: ThemePalette.beigePalette);
+
+  /// Builds a complete [ThemeData] for the given [brightness], [palette], and
+  /// [density] level (`comfortable`, `compact`, `ultraCompact`).
+  static ThemeData buildTheme(
+    Brightness brightness, {
+    ThemePalette palette = ThemePalette.beigePalette,
+    DisplayDensityMode density = DisplayDensityMode.comfortable,
+  }) {
     final dark = brightness == Brightness.dark;
+    final isBeige = palette == ThemePalette.beigePalette;
+    final semantic = AppSemanticColors.resolve(
+      palette: palette,
+      brightness: brightness,
+      density: density,
+    );
 
-    final Color scaffold = dark ? darkScaffoldBackground : cloudWhite;
-    final Color surfaceColor = dark ? darkSurface : surface;
-    final Color cardColor = dark ? darkCardBackground : surface;
-    final Color borderColor = dark ? darkBorder : border;
-    final Color borderStrongColor = dark ? darkBorderLight : borderStrong;
-    final Color onSurface = dark ? darkTextPrimary : charcoal;
-    final Color secondaryText = dark ? darkTextSecondary : textCaptionLight;
-    final Color hintText = dark ? darkTextMuted : hintColor;
-    final Color accentText = dark ? darkHyperlink : wcagCobaltStrong;
-    final Color inputFill = dark ? darkInputBackground : surfaceAlt;
-    final Color headingRow = dark ? darkInputBackground : const Color(0xFFF1F5F9);
+    final Color scaffold =
+        isBeige ? semantic.frameBg : (dark ? darkScaffoldBackground : cloudWhite);
+    final Color surfaceColor =
+        isBeige ? semantic.cardBg : (dark ? darkSurface : surface);
+    final Color cardColor =
+        isBeige ? semantic.cardBg : (dark ? darkCardBackground : surface);
+    final Color borderColor =
+        isBeige ? semantic.border : (dark ? darkBorder : border);
+    final Color borderStrongColor =
+        isBeige ? semantic.borderStrong : (dark ? darkBorderLight : borderStrong);
+    final Color onSurface =
+        isBeige ? semantic.textPrimary : (dark ? darkTextPrimary : charcoal);
+    final Color secondaryText =
+        isBeige ? semantic.textMuted : (dark ? darkTextSecondary : textCaptionLight);
+    final Color hintText =
+        isBeige ? semantic.hint : (dark ? darkTextMuted : hintColor);
+    final Color accentText =
+        isBeige ? semantic.accentText : (dark ? darkHyperlink : wcagCobaltStrong);
+    final Color primaryFill = isBeige ? semantic.buttonFill : wcagCobaltStrong;
+    final Color primaryBrand = isBeige ? semantic.accent : cobalt;
+    final Color errorColor = isBeige ? semantic.dangerFg : crimson;
+    final Color inputFill =
+        isBeige ? (dark ? semantic.surfaceSub : semantic.cardBg) : (dark ? darkInputBackground : surfaceAlt);
+    final Color headingRow =
+        isBeige ? semantic.tableHeaderBg : (dark ? darkInputBackground : const Color(0xFFF1F5F9));
+    final Color headingFg =
+        isBeige ? semantic.tableHeaderFg : onSurface;
+    final Color dialogBg =
+        isBeige ? (dark ? semantic.surfaceSub : semantic.cardBg) : (dark ? darkElevatedSurface : surface);
+    final Color appBarBg =
+        isBeige ? semantic.navBg : (dark ? const Color(0xFF141A22) : charcoal);
+    final Color appBarFg = isBeige ? white : cloudWhite;
+    final Color chipBg =
+        isBeige ? semantic.surfaceSub : (dark ? darkInputBackground : const Color(0xFFF1F5F9));
+    final Color hoverRow = isBeige
+        ? (dark ? semantic.surfaceSub : semantic.surfaceSub.withValues(alpha: 0.7))
+        : (dark ? const Color(0x33FFFFFF) : const Color(0xFFF1F5F9));
+
+    final double rSm = semantic.radiusSm;
+    final double rMd = semantic.radiusMd;
+    final double rLg = semantic.radiusLg;
+    final double rXl = semantic.radiusXl;
 
     final colorScheme = (dark
-            ? const ColorScheme.dark(
-                primary: cobalt,
-                secondary: emerald,
-                error: crimson,
-                surface: darkSurface,
-                onSurface: darkTextPrimary,
-                surfaceContainerHighest: darkElevatedSurface,
-                outline: darkBorder,
+            ? ColorScheme.dark(
+                primary: isBeige ? semantic.accent : cobalt,
+                onPrimary: isBeige ? PaletteTokens.darkFrameBg : white,
+                secondary: isBeige ? semantic.successFg : emerald,
+                error: errorColor,
+                surface: surfaceColor,
+                onSurface: onSurface,
+                surfaceContainerHighest: dialogBg,
+                outline: borderColor,
               )
-            : const ColorScheme.light(
-                primary: cobalt,
-                secondary: emerald,
-                error: crimson,
-                surface: surface,
-                onSurface: charcoal,
-                surfaceContainerHighest: Color(0xFFF1F4F8),
-                outline: border,
+            : ColorScheme.light(
+                primary: primaryBrand,
+                onPrimary: white,
+                secondary: isBeige ? semantic.successFg : emerald,
+                error: errorColor,
+                surface: surfaceColor,
+                onSurface: onSurface,
+                surfaceContainerHighest:
+                    isBeige ? semantic.surfaceSub : const Color(0xFFF1F4F8),
+                outline: borderColor,
               ))
         .copyWith(outlineVariant: borderColor);
 
     OutlineInputBorder inputBorder(Color c, [double w = 1]) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radiusMd),
+          borderRadius: BorderRadius.circular(rMd),
           borderSide: BorderSide(color: c, width: w),
         );
 
     final buttonShape =
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd));
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(rMd));
+
+    final EdgeInsets buttonPadding = density.buttonPadding;
+    final double buttonFontSize =
+        DisplayDensityMode.clampFontSize(density.buttonFontSize);
+    final EdgeInsetsDirectional inputPadding = switch (density) {
+      DisplayDensityMode.comfortable =>
+        const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 12),
+      DisplayDensityMode.compact =>
+        const EdgeInsetsDirectional.fromSTEB(12, 9, 12, 9),
+      DisplayDensityMode.ultraCompact =>
+        const EdgeInsetsDirectional.fromSTEB(10, 6, 10, 6),
+    };
 
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      primaryColor: cobalt,
+      primaryColor: primaryBrand,
       scaffoldBackgroundColor: scaffold,
       cardColor: cardColor,
-      fontFamily: 'Segoe UI',
+      fontFamily: AppTypography.uiFontFamily,
       fontFamilyFallback: fontFamilyFallback,
       colorScheme: colorScheme,
-      textTheme: _textTheme(onSurface, secondaryText),
-      visualDensity: VisualDensity.standard,
+      textTheme: _textTheme(onSurface, secondaryText, density: density),
+      visualDensity: density.visualDensity,
       splashFactory: InkRipple.splashFactory,
+      extensions: <ThemeExtension<dynamic>>[semantic],
 
       // App Bar Theme
       appBarTheme: AppBarTheme(
-        backgroundColor: dark ? const Color(0xFF141A22) : charcoal,
-        foregroundColor: cloudWhite,
+        backgroundColor: appBarBg,
+        foregroundColor: appBarFg,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: const TextStyle(
-          fontSize: 17,
+        titleTextStyle: TextStyle(
+          fontFamily: AppTypography.uiFontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+          fontSize: DisplayDensityMode.clampFontSize(17 + density.fontSizeDelta),
           fontWeight: FontWeight.w700,
-          color: cloudWhite,
+          color: appBarFg,
           letterSpacing: 0,
         ),
       ),
@@ -496,16 +581,16 @@ class AppTheme {
         trackVisibility: WidgetStateProperty.all(true),
         thickness: WidgetStateProperty.resolveWith(
             (s) => s.contains(WidgetState.hovered) ? 9.0 : 7.0),
-        radius: const Radius.circular(8),
+        radius: Radius.circular(isBeige ? rSm : 8),
         thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.dragged)) return cobalt;
+          if (states.contains(WidgetState.dragged)) return primaryBrand;
           if (states.contains(WidgetState.hovered)) {
-            return cobalt.withValues(alpha: 0.85);
+            return primaryBrand.withValues(alpha: 0.85);
           }
-          return dark ? const Color(0xFF475569) : borderStrong;
+          return dark ? const Color(0xFF475569) : borderStrongColor;
         }),
         trackColor: WidgetStateProperty.all(
-            dark ? const Color(0xFF1E2631) : const Color(0xFFF1F5F9)),
+            isBeige ? semantic.frameBg : (dark ? const Color(0xFF1E2631) : const Color(0xFFF1F5F9))),
         trackBorderColor: WidgetStateProperty.all(Colors.transparent),
         crossAxisMargin: 2,
         mainAxisMargin: 2,
@@ -519,30 +604,34 @@ class AppTheme {
         shadowColor: const Color(0x1A1E293B),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusLg),
+          borderRadius: BorderRadius.circular(rLg),
           side: BorderSide(color: borderColor),
         ),
       ),
 
       // Dialog Theme
       dialogTheme: DialogThemeData(
-        backgroundColor: dark ? darkElevatedSurface : surface,
-        elevation: 12,
+        backgroundColor: dialogBg,
+        elevation: isBeige ? 8 : 12,
         shadowColor: const Color(0x331E293B),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusXl),
-          side: dark ? BorderSide(color: borderColor) : BorderSide.none,
+          borderRadius: BorderRadius.circular(rXl),
+          side: (dark || isBeige) ? BorderSide(color: borderColor) : BorderSide.none,
         ),
         titleTextStyle: TextStyle(
-          fontSize: 18,
+          fontFamily: AppTypography.uiFontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+          fontSize: DisplayDensityMode.clampFontSize(18 + density.fontSizeDelta),
           fontWeight: FontWeight.w700,
           height: 1.4,
           letterSpacing: 0,
           color: onSurface,
         ),
         contentTextStyle: TextStyle(
-          fontSize: 13.5,
+          fontFamily: AppTypography.uiFontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+          fontSize: DisplayDensityMode.clampFontSize(13.5 + density.fontSizeDelta),
           height: 1.5,
           letterSpacing: 0,
           color: onSurface,
@@ -554,65 +643,90 @@ class AppTheme {
         filled: true,
         fillColor: inputFill,
         isDense: true,
-        contentPadding:
-            const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 12),
+        contentPadding: inputPadding,
         labelStyle: TextStyle(
-            color: secondaryText, fontSize: 13.5, fontWeight: FontWeight.w500),
+            color: secondaryText,
+            fontSize: DisplayDensityMode.clampFontSize(density.inputFontSize + 0.5),
+            fontWeight: FontWeight.w500),
         floatingLabelStyle: TextStyle(
-            color: accentText, fontSize: 13.5, fontWeight: FontWeight.w600),
-        hintStyle: TextStyle(color: hintText, fontSize: 13),
-        helperStyle: TextStyle(color: secondaryText, fontSize: 11.5),
-        errorStyle: const TextStyle(
-            color: crimson, fontSize: 11.5, fontWeight: FontWeight.w500),
+            color: accentText,
+            fontSize: DisplayDensityMode.clampFontSize(density.inputFontSize + 0.5),
+            fontWeight: FontWeight.w600),
+        hintStyle: TextStyle(
+            color: hintText,
+            fontSize: DisplayDensityMode.clampFontSize(density.inputFontSize)),
+        helperStyle: TextStyle(
+            color: secondaryText,
+            fontSize: DisplayDensityMode.clampFontSize(11.5)),
+        errorStyle: TextStyle(
+            color: errorColor,
+            fontSize: DisplayDensityMode.clampFontSize(11.5),
+            fontWeight: FontWeight.w500),
         prefixIconColor: secondaryText,
         suffixIconColor: secondaryText,
         border: inputBorder(borderColor),
         enabledBorder: inputBorder(borderColor),
         disabledBorder: inputBorder(borderColor.withValues(alpha: 0.6)),
-        focusedBorder: inputBorder(cobalt, 1.8),
-        errorBorder: inputBorder(crimson, 1.4),
-        focusedErrorBorder: inputBorder(crimson, 1.8),
+        focusedBorder: inputBorder(primaryBrand, 1.8),
+        errorBorder: inputBorder(errorColor, 1.4),
+        focusedErrorBorder: inputBorder(errorColor, 1.8),
       ),
 
       // Buttons
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: wcagCobaltStrong,
+          backgroundColor: primaryFill,
           foregroundColor: white,
-          elevation: 1,
+          elevation: isBeige ? 0 : 1,
           shadowColor: const Color(0x401E293B),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: buttonPadding,
           shape: buttonShape,
-          textStyle: const TextStyle(
-              fontWeight: FontWeight.w700, fontSize: 13.5, letterSpacing: 0),
+          textStyle: TextStyle(
+              fontFamily: AppTypography.uiFontFamily,
+              fontFamilyFallback: fontFamilyFallback,
+              fontWeight: FontWeight.w700,
+              fontSize: buttonFontSize,
+              letterSpacing: 0),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: wcagCobaltStrong,
+          backgroundColor: primaryFill,
           foregroundColor: white,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: buttonPadding,
           shape: buttonShape,
-          textStyle: const TextStyle(
-              fontWeight: FontWeight.w700, fontSize: 13.5, letterSpacing: 0),
+          textStyle: TextStyle(
+              fontFamily: AppTypography.uiFontFamily,
+              fontFamilyFallback: fontFamilyFallback,
+              fontWeight: FontWeight.w700,
+              fontSize: buttonFontSize,
+              letterSpacing: 0),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: onSurface,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: buttonPadding,
           side: BorderSide(color: borderStrongColor),
           shape: buttonShape,
-          textStyle: const TextStyle(
-              fontWeight: FontWeight.w600, fontSize: 13.5, letterSpacing: 0),
+          textStyle: TextStyle(
+              fontFamily: AppTypography.uiFontFamily,
+              fontFamilyFallback: fontFamilyFallback,
+              fontWeight: FontWeight.w600,
+              fontSize: buttonFontSize,
+              letterSpacing: 0),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: accentText,
           shape: buttonShape,
-          textStyle: const TextStyle(
-              fontWeight: FontWeight.w600, fontSize: 13.5, letterSpacing: 0),
+          textStyle: TextStyle(
+              fontFamily: AppTypography.uiFontFamily,
+              fontFamilyFallback: fontFamilyFallback,
+              fontWeight: FontWeight.w600,
+              fontSize: buttonFontSize,
+              letterSpacing: 0),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -625,54 +739,80 @@ class AppTheme {
       // DataTable Theme
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStateProperty.all(headingRow),
-        headingRowHeight: 44,
+        headingRowHeight: density.tableHeadingHeight,
+        dataRowMinHeight: density.tableRowHeight,
+        dataRowMaxHeight: density.rowHeight,
         headingTextStyle: TextStyle(
-          color: onSurface,
+          fontFamily: AppTypography.uiFontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+          color: headingFg,
           fontWeight: FontWeight.w700,
-          fontSize: 12.5,
+          fontSize: DisplayDensityMode.clampFontSize(density.tableHeaderFontSize),
           letterSpacing: 0,
         ),
-        dataTextStyle: TextStyle(color: onSurface, fontSize: 13, letterSpacing: 0),
+        dataTextStyle: TextStyle(
+          fontFamily: AppTypography.uiFontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+          color: onSurface,
+          fontSize: DisplayDensityMode.clampFontSize(density.tableCellPrimaryFontSize),
+          letterSpacing: 0,
+        ),
         dataRowColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return cobaltLight;
+          if (states.contains(WidgetState.selected)) {
+            return primaryBrand.withValues(alpha: dark ? 0.22 : 0.12);
+          }
           if (states.contains(WidgetState.hovered)) {
-            return dark ? const Color(0x33FFFFFF) : const Color(0xFFF1F5F9);
+            return hoverRow;
           }
           return null;
         }),
         dividerThickness: 1,
-        horizontalMargin: 16,
-        columnSpacing: 20,
+        horizontalMargin: density.byDensity(16.0, 12.0, 8.0),
+        columnSpacing: density.byDensity(20.0, 14.0, 10.0),
       ),
 
       // Chips / badges
       chipTheme: ChipThemeData(
-        backgroundColor: dark ? darkInputBackground : const Color(0xFFF1F5F9),
-        selectedColor: cobaltMedium,
+        backgroundColor: chipBg,
+        selectedColor: primaryBrand.withValues(alpha: 0.15),
         disabledColor: borderColor,
         side: BorderSide(color: borderColor),
         labelStyle: TextStyle(
-            color: onSurface, fontSize: 12, fontWeight: FontWeight.w600),
+            color: onSurface,
+            fontSize: DisplayDensityMode.clampFontSize(12 + density.fontSizeDelta),
+            fontWeight: FontWeight.w600),
         secondaryLabelStyle: TextStyle(
-            color: accentText, fontSize: 12, fontWeight: FontWeight.w600),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            color: accentText,
+            fontSize: DisplayDensityMode.clampFontSize(12 + density.fontSizeDelta),
+            fontWeight: FontWeight.w600),
+        padding: EdgeInsets.symmetric(
+            horizontal: density.byDensity(6.0, 5.0, 4.0),
+            vertical: density.byDensity(2.0, 1.5, 1.0)),
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(radiusSm)),
+            borderRadius: BorderRadius.circular(rSm)),
       ),
 
       // Tabs
       tabBarTheme: TabBarThemeData(
         labelColor: accentText,
         unselectedLabelColor: secondaryText,
-        labelStyle: const TextStyle(
-            fontSize: 13.5, fontWeight: FontWeight.w700, letterSpacing: 0),
-        unselectedLabelStyle: const TextStyle(
-            fontSize: 13.5, fontWeight: FontWeight.w500, letterSpacing: 0),
-        indicatorColor: cobalt,
+        labelStyle: TextStyle(
+            fontFamily: AppTypography.uiFontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+            fontSize: DisplayDensityMode.clampFontSize(13.5 + density.fontSizeDelta),
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0),
+        unselectedLabelStyle: TextStyle(
+            fontFamily: AppTypography.uiFontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+            fontSize: DisplayDensityMode.clampFontSize(13.5 + density.fontSizeDelta),
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0),
+        indicatorColor: primaryBrand,
         indicatorSize: TabBarIndicatorSize.label,
         dividerColor: borderColor,
         overlayColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.hovered) ? cobaltLight : null),
+            s.contains(WidgetState.hovered) ? primaryBrand.withValues(alpha: 0.08) : null),
       ),
 
       // Tooltip
@@ -680,25 +820,46 @@ class AppTheme {
         waitDuration: const Duration(milliseconds: 400),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: dark ? const Color(0xFF0F172A) : charcoal,
-          borderRadius: BorderRadius.circular(radiusMd),
+          color: isBeige
+              ? (dark ? semantic.surfaceSub : PaletteTokens.lightBrand)
+              : (dark ? const Color(0xFF0F172A) : charcoal),
+          borderRadius: BorderRadius.circular(rMd),
+          border: isBeige && dark ? Border.all(color: semantic.border) : null,
           boxShadow: shadowFloating,
         ),
-        textStyle: const TextStyle(
-            color: white, fontSize: 12, height: 1.4, letterSpacing: 0),
+        textStyle: TextStyle(
+            fontFamily: AppTypography.uiFontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+            color: isBeige && dark ? semantic.textPrimary : white,
+            fontSize: 12,
+            height: 1.4,
+            letterSpacing: 0),
       ),
 
       // SnackBar: floating, rounded
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: dark ? darkElevatedSurface : charcoal,
-        contentTextStyle: const TextStyle(
-            color: white, fontSize: 13.5, height: 1.4, letterSpacing: 0),
-        actionTextColor: dark ? darkHyperlink : const Color(0xFF8FD0FF),
+        backgroundColor: isBeige
+            ? (dark ? semantic.surfaceSub : PaletteTokens.lightBrand)
+            : (dark ? darkElevatedSurface : charcoal),
+        contentTextStyle: TextStyle(
+            fontFamily: AppTypography.uiFontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+            color: isBeige && dark ? semantic.textPrimary : white,
+            fontSize: 13.5,
+            height: 1.4,
+            letterSpacing: 0),
+        actionTextColor: isBeige && dark
+            ? semantic.accentText
+            : (dark ? darkHyperlink : const Color(0xFF8FD0FF)),
         elevation: 6,
         insetPadding: const EdgeInsets.all(16),
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(radiusMd)),
+          borderRadius: BorderRadius.circular(rMd),
+          side: isBeige && dark
+              ? BorderSide(color: semantic.border)
+              : BorderSide.none,
+        ),
       ),
 
       // Menus / popups
@@ -708,18 +869,23 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shadowColor: const Color(0x331E293B),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusMd),
+          borderRadius: BorderRadius.circular(rMd),
           side: BorderSide(color: borderColor),
         ),
-        textStyle: TextStyle(color: onSurface, fontSize: 13.5, letterSpacing: 0),
+        textStyle: TextStyle(
+            fontFamily: AppTypography.uiFontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+            color: onSurface,
+            fontSize: DisplayDensityMode.clampFontSize(13.5 + density.fontSizeDelta),
+            letterSpacing: 0),
       ),
 
       // Selection controls
       checkboxTheme: CheckboxThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(isBeige ? rSm : 4)),
         side: BorderSide(color: borderStrongColor, width: 1.5),
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(color: cobalt),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: primaryBrand),
       listTileTheme: ListTileThemeData(
         iconColor: secondaryText,
         textColor: onSurface,
