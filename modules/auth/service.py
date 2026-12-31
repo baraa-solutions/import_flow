@@ -671,10 +671,12 @@ class AuthService:
             t_hash = hash_refresh_token(raw_refresh_token)
             record = self.db.query(RefreshToken).filter(RefreshToken.token_hash == t_hash).first()
             if not record:
+                self.db.rollback()
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
 
             user = self.db.get(User, record.user_id)
             if not user or not user.is_active:
+                self.db.rollback()
                 refresh_grace_cache.invalidate_family(record.family_id)
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account is inactive or not found.")
 
@@ -687,6 +689,22 @@ class AuthService:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Token session expired due to inactivity.",
+                )
+
+            # Bound session refresh tokens can never replay via grace cache, mint a sid-less
+            # token, or bypass session switch/clear.
+            if record.session_id is not None and (
+                not user.active_session_id or record.session_id != user.active_session_id
+            ):
+                if record.revoked_at is None:
+                    record.revoked_at = now_utc
+                    self.db.commit()
+                else:
+                    self.db.rollback()
+                refresh_grace_cache.invalidate_family(record.family_id)
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Token session expired or revoked.",
                 )
 
             # Check if already revoked
@@ -753,18 +771,6 @@ class AuthService:
                 self.db.commit()
                 refresh_grace_cache.invalidate_family(record.family_id)
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token has expired. Please log in again.")
-
-            # Bound session refresh tokens can never mint a sid-less token or bypass session switch/clear.
-            if record.session_id is not None and (
-                not user.active_session_id or record.session_id != user.active_session_id
-            ):
-                record.revoked_at = now_utc
-                self.db.commit()
-                refresh_grace_cache.invalidate_family(record.family_id)
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Token session expired or revoked.",
-                )
 
             # Normal rotation (single atomic transaction -> single active child in DB)
             if user.active_session_id:
@@ -901,6 +907,7 @@ class AuthService:
             t_hash = hash_refresh_token(raw_refresh_token)
             refresh_record = self.db.query(RefreshToken).filter(RefreshToken.token_hash == t_hash).first()
             if not refresh_record or refresh_record.revoked_at is not None:
+                self.db.rollback()
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid or revoked refresh token.",
@@ -911,22 +918,26 @@ class AuthService:
                 else refresh_record.expires_at.replace(tzinfo=timezone.utc)
             )
             if exp_time < now_utc:
+                self.db.rollback()
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Refresh token has expired.",
                 )
             refresh_user = self.db.get(User, refresh_record.user_id)
             if not refresh_user:
+                self.db.rollback()
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid refresh token.",
                 )
             if not refresh_user.is_active:
+                self.db.rollback()
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="حساب المستخدم معطّل. تواصل مع مدير النظام.",
                 )
             if jwt_user is not None and refresh_record.user_id != jwt_user.user_id:
+                self.db.rollback()
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Refresh token does not belong to authenticated user.",
@@ -938,35 +949,43 @@ class AuthService:
                 detail="Authentication or valid refresh token required.",
             )
 
+        actor = jwt_user or refresh_user
+        cleared_via_jwt_sid = (
+            actor is not None
+            and actor.active_session_id is not None
+            and jwt_user is not None
+            and not jwt_stale_sid
+            and jwt_sid is not None
+            and jwt_sid == actor.active_session_id
+        )
+        cleared_via_refresh_sid = (
+            actor is not None
+            and actor.active_session_id is not None
+            and refresh_record is not None
+            and refresh_record.session_id is not None
+            and refresh_record.session_id == actor.active_session_id
+        )
+        should_clear_session = cleared_via_jwt_sid or cleared_via_refresh_sid
+        revoke_all_for_user = cleared_via_jwt_sid and not cleared_via_refresh_sid
+
         if refresh_record is not None:
             _acquire_sqlite_write_lock(self.db)
             self.db.query(RefreshToken).filter(
                 RefreshToken.family_id == refresh_record.family_id,
                 RefreshToken.revoked_at.is_(None),
             ).update({"revoked_at": now_utc})
-        elif jwt_user is not None and not jwt_stale_sid:
+        if revoke_all_for_user and actor is not None:
+            _acquire_sqlite_write_lock(self.db)
+            self.db.query(RefreshToken).filter(
+                RefreshToken.user_id == actor.user_id,
+                RefreshToken.revoked_at.is_(None),
+            ).update({"revoked_at": now_utc})
+        elif refresh_record is None and jwt_user is not None and not jwt_stale_sid:
             _acquire_sqlite_write_lock(self.db)
             self.db.query(RefreshToken).filter(
                 RefreshToken.user_id == jwt_user.user_id,
                 RefreshToken.revoked_at.is_(None),
             ).update({"revoked_at": now_utc})
-
-        actor = jwt_user or refresh_user
-        should_clear_session = False
-        if actor is not None and actor.active_session_id:
-            if (
-                jwt_user is not None
-                and not jwt_stale_sid
-                and jwt_sid is not None
-                and jwt_sid == actor.active_session_id
-            ):
-                should_clear_session = True
-            elif (
-                refresh_record is not None
-                and refresh_record.session_id is not None
-                and refresh_record.session_id == actor.active_session_id
-            ):
-                should_clear_session = True
 
         if should_clear_session and actor is not None:
             clear_active_session_fields(actor)
@@ -988,7 +1007,9 @@ class AuthService:
             token_revocation_manager.mark_revoked_in_memory(revoked_access_hash)
         if should_clear_session and actor is not None:
             invalidate_permission_cache(actor.user_id)
-        if refresh_record is not None:
+        if revoke_all_for_user and actor is not None:
+            refresh_grace_cache.invalidate_user(actor.user_id)
+        elif refresh_record is not None:
             refresh_grace_cache.invalidate_family(refresh_record.family_id)
         elif jwt_user is not None and not jwt_stale_sid:
             refresh_grace_cache.invalidate_user(jwt_user.user_id)

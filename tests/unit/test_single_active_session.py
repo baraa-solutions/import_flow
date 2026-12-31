@@ -710,3 +710,51 @@ def test_13_concurrent_two_thread_login_race_exactly_one_200_one_409(isolated_ap
         assert db.get(User, user_id).active_session_id == winner_sid
     finally:
         db.close()
+
+
+def test_14_expire_user_session_expected_session_id_guards_against_toctou(isolated_app, monkeypatch):
+    """MEDIUM TOCTOU guard regression: calling expire_user_session with a stale expected_session_id
+    must abort without wiping Device B's active session or revoking Device B's refresh tokens."""
+    from modules.auth.permissions import expire_user_session
+
+    client, SessionFactory, user_id, _ = isolated_app
+    monkeypatch.setattr(settings, "SESSION_IDLE_TIMEOUT_SECONDS", 300)
+
+    # Device B logs in and holds the active session.
+    sess_b = client.post(
+        "/api/v1/auth/login",
+        json={"username_or_email": "operator_s1", "password": "OpPass123!", "device_name": "Device B"},
+    ).json()
+    sid_b = _decode_jwt(sess_b["access_token"])["sid"]
+
+    # Stale /me request from Device A tries to expire stale sid_a while Device B is active.
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        expired = expire_user_session(db, u, expected_session_id="stale-sid-device-a")
+        assert expired is False
+    finally:
+        db.close()
+
+    # Device B's session and tokens remain completely intact!
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {sess_b['access_token']}"}).status_code == 200
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": sess_b["refresh_token"]}).status_code == 200
+
+    # Calling with matching sid_b while Device B is still active also aborts cleanly.
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        assert expire_user_session(db, u, expected_session_id=sid_b) is False
+    finally:
+        db.close()
+
+    # Once Device B actually exceeds idle timeout, matching expected_session_id=sid_b expires it.
+    db = SessionFactory()
+    try:
+        u = db.get(User, user_id)
+        u.active_last_seen_at = datetime.now(timezone.utc) - timedelta(seconds=310)
+        db.commit()
+        assert expire_user_session(db, u, expected_session_id=sid_b) is True
+        assert db.get(User, user_id).active_session_id is None
+    finally:
+        db.close()

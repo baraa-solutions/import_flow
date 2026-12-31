@@ -237,16 +237,29 @@ def expire_user_session(
     db: Session,
     user: User,
     *,
+    expected_session_id: Optional[str] = None,
     now_utc: Optional[datetime] = None,
     commit: bool = True,
-) -> None:
+) -> bool:
     """Atomically expire a user's active session: clear session fields, revoke all unrevoked
-    refresh tokens, invalidate grace cache, permission cache, and disconnect WebSockets."""
+    refresh tokens, invalidate grace cache, permission cache, and disconnect WebSockets.
+
+    When ``expected_session_id`` is provided, acquires the SQLite write lock, refreshes ``user``,
+    and aborts cleanly (rolling back and returning ``False``) if the active session has already
+    been replaced or refreshed (preventing stale /me requests from wiping a new device login)."""
     from modules.auth.refresh_token_model import RefreshToken
     from modules.auth.grace_cache import refresh_grace_cache
+    from modules.common.sequence_generator import _acquire_sqlite_write_lock
     from modules.notifications.websocket_manager import websocket_manager
 
     ts = now_utc or datetime.now(timezone.utc)
+    if expected_session_id is not None:
+        _acquire_sqlite_write_lock(db)
+        db.refresh(user)
+        if user.active_session_id != expected_session_id or is_session_currently_active(db, user, ts):
+            db.rollback()
+            return False
+
     user.active_session_id = None
     user.active_device_name = None
     user.active_login_at = None
@@ -267,6 +280,7 @@ def expire_user_session(
         websocket_manager.disconnect_user_sockets(user.user_id)
     except Exception:
         pass
+    return True
 
 
 def _dev_bypass_fallback_user(
@@ -384,7 +398,13 @@ def resolve_user(
             if last_seen is not None and (now_utc - last_seen).total_seconds() >= timeout_seconds:
                 if not db.new and not db.dirty and not db.deleted:
                     try:
-                        expire_user_session(db, user, now_utc=now_utc, commit=True)
+                        expire_user_session(
+                            db,
+                            user,
+                            expected_session_id=token_sid,
+                            now_utc=now_utc,
+                            commit=True,
+                        )
                     except Exception:
                         pass
                 raise HTTPException(
