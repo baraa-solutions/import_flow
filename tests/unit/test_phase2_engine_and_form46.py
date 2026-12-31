@@ -216,6 +216,7 @@ def test_form46_accepts_ui_fields_and_preserves_legacy_records(db_session, clien
     )
     db_session.add(legacy_rec)
     db_session.commit()
+    db_session.refresh(legacy_rec)
 
     # Re-submitting Form 46 WITHOUT the 10 optional fields must NOT overwrite existing stored fields
     resp_omit = client.post(
@@ -225,6 +226,7 @@ def test_form46_accepts_ui_fields_and_preserves_legacy_records(db_session, clien
             "declaration_46_no": "46-OLD-001",
             "customs_office_name": "Alexandria Port Customs",
             "channel_type": "Green Channel",
+            "version": legacy_rec.version,
         },
     )
     assert resp_omit.status_code == 200
@@ -252,6 +254,7 @@ def test_form46_accepts_ui_fields_and_preserves_legacy_records(db_session, clien
             "duty_variance_percentage": 0.30,
             "nafeza_claim_number": "NAF-2026-100",
             "nafeza_claim_date": "2026-12-18T10:00:00",
+            "version": legacy_rec.version,
         },
     )
     assert resp_full.status_code == 200

@@ -392,6 +392,7 @@ def test_d_and_e_actual_nafeza_allows_settlement_and_cannot_be_overwritten_by_es
                 "total_duty_payable": 105000.0,
                 "actual_duty_total": 105000.0,
                 "nafeza_claim_number": "NAF-REAL-01",
+                "version": r1.json()["version"],
             },
         )
         assert r2.status_code == 200
@@ -412,6 +413,7 @@ def test_d_and_e_actual_nafeza_allows_settlement_and_cannot_be_overwritten_by_es
                 "channel_type": "Green Channel",
                 "revised_total_duties_egp": 91000.0,
                 "revised_is_local_estimate": True,
+                "version": r2.json()["version"],
             },
         )
         assert r3.status_code == 409
@@ -460,7 +462,7 @@ def test_f_explicit_zero_actual_duty_is_actual_and_put_cannot_write_source(db_se
 
     assert "actual_duty_source" not in CustomsClearanceUpdate.model_fields
     update_schema = CustomsClearanceUpdate.model_validate(
-        {"notes": "keep verified", "actual_duty_source": "LOCAL_ESTIMATE"}
+        {"notes": "keep verified", "actual_duty_source": "LOCAL_ESTIMATE", "version": rec.version}
     )
     updated = update_customs_clearance_service(db_session, rec.customs_clearance_id, update_schema, user="finance_tester")
     assert updated.actual_duty_source == DUTY_SOURCE_NAFEZA_ACTUAL

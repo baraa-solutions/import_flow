@@ -101,6 +101,7 @@ def test_record_duty_payment_request_allowed_after_cl02_promotes_to_nafeza_actua
             vat_amount=15000.0,
             customs_service_fees=3000.0,
             lab_service_fees=500.0,
+            version=rec.version,
         ),
         user="broker",
     )
@@ -114,6 +115,7 @@ def test_record_duty_payment_request_allowed_after_cl02_promotes_to_nafeza_actua
             nafeza_claim_number="CLM-NFZ-EXIT-01",
             total_duty_payable=48500.0,
             notes="verified NAFEZA actual payment request",
+            version=assessed.version,
         ),
         user="broker",
     )
@@ -166,6 +168,7 @@ def test_customs_clearance_response_serializes_null_actual_duty_for_local_estima
                 vat_amount=15000.0,
                 customs_service_fees=3000.0,
                 lab_service_fees=500.0,
+                version=actual_rec.version,
             ),
             user="broker",
         )

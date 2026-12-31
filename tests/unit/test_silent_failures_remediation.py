@@ -41,6 +41,7 @@ def test_quarantine_lifting_failure_surfaces_http_500_and_rolls_back():
         is_under_bond_release=True,
         total_duty_payable=5000.0,
         duty_paid_amount=5000.0,
+        version=1,
     )
 
     with patch("modules.customs_clearance.service.get_customs_clearance_service", return_value=record), \
@@ -49,12 +50,14 @@ def test_quarantine_lifting_failure_surfaces_http_500_and_rolls_back():
          patch("modules.customs_clearance.service.logger") as mock_logger:
 
         db.query.return_value.filter.return_value.first.return_value = None
+        db.query.return_value.filter.return_value.update.return_value = 1
 
         payload = LabTestResultSubmit(
             lab_test_result="CONFORMING",
             lab_certificate_number="LAB-CERT-1234",
             test_completion_date=date(2026, 11, 20),
             lift_quarantine_lock=True,
+            version=record.version,
         )
 
         with patch(
@@ -90,6 +93,7 @@ def test_quarantine_lifting_happy_path_succeeds():
         is_under_bond_release=True,
         total_duty_payable=5000.0,
         duty_paid_amount=5000.0,
+        version=1,
     )
 
     with patch("modules.customs_clearance.service.get_customs_clearance_service", return_value=record), \
@@ -97,12 +101,14 @@ def test_quarantine_lifting_happy_path_succeeds():
          patch("modules.customs_clearance.service.validate_lab_result_open"):
 
         db.query.return_value.filter.return_value.first.return_value = None
+        db.query.return_value.filter.return_value.update.return_value = 1
 
         payload = LabTestResultSubmit(
             lab_test_result="CONFORMING",
             lab_certificate_number="LAB-CERT-1234",
             test_completion_date=date(2026, 11, 20),
             lift_quarantine_lock=True,
+            version=record.version,
         )
 
         with patch(

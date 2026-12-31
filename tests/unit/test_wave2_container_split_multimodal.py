@@ -143,7 +143,7 @@ def test_create_container_and_auto_status_progression(db_session):
     d_discharge = date(2026, 10, 1)
     updated = service.update_container(
         unit.id,
-        ContainerLifecycleUnitUpdate(discharge_date=d_discharge),
+        ContainerLifecycleUnitUpdate(discharge_date=d_discharge, version=unit.version),
         user_id=1,
     )
     assert updated.status == "DISCHARGED"
@@ -152,7 +152,7 @@ def test_create_container_and_auto_status_progression(db_session):
     d_gate_out = date(2026, 10, 5)
     updated = service.update_container(
         unit.id,
-        ContainerLifecycleUnitUpdate(gate_out_held_date=d_gate_out),
+        ContainerLifecycleUnitUpdate(gate_out_held_date=d_gate_out, version=updated.version),
         user_id=1,
     )
     assert updated.status == "GATE_OUT_HELD"
@@ -161,7 +161,7 @@ def test_create_container_and_auto_status_progression(db_session):
     d_empty = date(2026, 10, 25)
     updated = service.update_container(
         unit.id,
-        ContainerLifecycleUnitUpdate(empty_returned_date=d_empty),
+        ContainerLifecycleUnitUpdate(empty_returned_date=d_empty, version=updated.version),
         user_id=1,
     )
     assert updated.status == "RETURNED_EMPTY"
@@ -194,9 +194,9 @@ def test_individual_container_demurrage_calculation(db_session):
     assert demurrage_calc.total_demurrage_amount == 500.0  # 10 days * $50
 
     # On-time return: discharged Oct 1, returned Oct 12 -> 0 demurrage
-    service.update_container(
+    updated = service.update_container(
         unit.id,
-        ContainerLifecycleUnitUpdate(empty_returned_date=date(2026, 10, 12)),
+        ContainerLifecycleUnitUpdate(empty_returned_date=date(2026, 10, 12), version=unit.version),
         user_id=1,
     )
     on_time_calc = service.calculate_demurrage(unit.id, user_id=1)
@@ -204,7 +204,7 @@ def test_individual_container_demurrage_calculation(db_session):
     assert on_time_calc.total_demurrage_amount == 0.0
 
     # Soft delete container
-    assert service.soft_delete_container(unit.id, user_id=1) is True
+    assert service.soft_delete_container(unit.id, user_id=1, expected_version=updated.version) is True
     assert db_session.query(ContainerLifecycleUnit).filter_by(id=unit.id).first().is_deleted is True
 
 
@@ -395,6 +395,7 @@ def test_update_demurrage_settings_and_recalc(db_session):
         actual_return_date=date(2026, 9, 21),
         daily_demurrage_rate=50.0,
         notes="Waiver rejected by shipping line",
+        version=unit.demurrage_charges[0].version,
     )
     demurrage = service.update_demurrage_settings(unit.id, update_payload, user_id=1)
     assert demurrage.days_overdue == 10

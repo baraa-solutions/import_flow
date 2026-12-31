@@ -368,7 +368,7 @@ def test_manual_tariff_verification_workflow(db_session):
     اختبار توثيق المراجعة اليدوية ورابط نافذة بدون تغيير في النسب (Addendum 3)
     """
     hs = "8471300000"
-    create_tariff_service(
+    created = create_tariff_service(
         db_session,
         CustomsTariffCreate(
             hs_code=hs,
@@ -383,6 +383,7 @@ def test_manual_tariff_verification_workflow(db_session):
         source_url="https://www.nafeza.gov.eg/ar/tarrif?code=8471300000",
         confidence="verified_manual",
         prior_approval_note="موافقة الجهاز القومي لتنظيم الاتصالات NTRA",
+        version=created.version,
     )
 
     verified = verify_and_update_tariff_service(db_session, hs, req)
@@ -413,12 +414,14 @@ def test_tariff_rate_change_creates_version_history(db_session):
     )
     db_session.add(old_version)
     db_session.commit()
+    db_session.refresh(old_version)
 
     # Step 2: Perform manual verification update changing duty rate to 15% today
     update_req = TariffVerificationRequest(
         customs_duty_rate=Decimal("15.00"),
         verified_by="جمرك الإسكندرية",
         source_url="https://www.nafeza.gov.eg/ar/tarrif?code=9999999999",
+        version=old_version.version,
     )
     new_version = verify_and_update_tariff_service(db_session, hs, update_req)
 

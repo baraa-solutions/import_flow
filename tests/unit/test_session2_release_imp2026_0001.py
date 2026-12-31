@@ -69,6 +69,7 @@ def test_shipment_1_customs_release_lifecycle(db_session):
     )
     db_session.add(clr)
     db_session.commit()
+    db_session.refresh(clr)
 
     # 3. Assess final duties (CL-02)
     assess_payload = FinalDutyAssessmentSubmit(
@@ -85,6 +86,7 @@ def test_shipment_1_customs_release_lifecycle(db_session):
         actual_duty_total=959022.6,
         nafeza_claim_number="CLM-ALX-2026-0001",
         nafeza_claim_date=datetime(2026, 9, 16, 9, 30, tzinfo=timezone.utc),
+        version=clr.version,
     )
     record = assess_final_customs_duties_service(db_session, assess_payload, user="Customs Broker")
     db_session.refresh(imp_file)
@@ -100,6 +102,7 @@ def test_shipment_1_customs_release_lifecycle(db_session):
         payment_date=datetime(2026, 9, 16, 11, 0, tzinfo=timezone.utc),
         payment_method="Sadad Electronic / E-Finance",
         duty_paid_amount=959022.6,
+        version=record.version,
     )
     record = record_customs_duty_payment_service(db_session, payment_payload, user="Finance Officer")
     assert record.duty_paid_amount == Decimal("959022.60")
@@ -115,6 +118,7 @@ def test_shipment_1_customs_release_lifecycle(db_session):
         release_type="Unconditional Final Release",
         gate_pass_number="GP-ALX-2026-1102",
         transport_instructions="Dispatch under seal to plant.",
+        version=record.version,
     )
     record = issue_final_customs_release_service(db_session, release_payload, user="Customs Broker")
     db_session.refresh(imp_file)
