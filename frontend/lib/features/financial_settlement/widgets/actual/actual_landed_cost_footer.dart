@@ -9,6 +9,7 @@ class ActualLandedCostFooter extends StatelessWidget {
   final TextEditingController approvedByController;
   final TextEditingController notesController;
   final bool isSubmitting;
+  final bool isReadOnly;
   final VoidCallback onCancel;
   final VoidCallback onApprove;
 
@@ -17,6 +18,7 @@ class ActualLandedCostFooter extends StatelessWidget {
     required this.approvedByController,
     required this.notesController,
     required this.isSubmitting,
+    this.isReadOnly = false,
     required this.onCancel,
     required this.onApprove,
   });
@@ -94,7 +96,7 @@ class ActualLandedCostFooter extends StatelessWidget {
                   icon: Icons.verified,
                   variant: AppButtonVariant.success,
                   isLoading: isSubmitting,
-                  onPressed: isSubmitting ? null : onApprove,
+                  onPressed: (isSubmitting || isReadOnly) ? null : onApprove,
                 ),
               ),
             ],

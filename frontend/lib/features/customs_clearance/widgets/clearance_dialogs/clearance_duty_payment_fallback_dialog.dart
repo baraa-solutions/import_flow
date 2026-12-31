@@ -77,6 +77,7 @@ class _ClearanceDutyPaymentFallbackDialogState
       await ref.read(customsClearanceProvider.notifier).submitDutyPayment(
         widget.record.customsClearanceId,
         {
+          'version': widget.record.version,
           'bank_receipt_no': _receiptCtrl.text.trim(),
           'actual_duty_total': double.tryParse(_actualPaidCtrl.text) ?? widget.record.totalDutyPayable,
           'duty_variance_reason':

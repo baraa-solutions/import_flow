@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/concurrency_conflict_dialog.dart';
+import '../../../core/widgets/record_edit_lock_banner.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../../core/widgets/unsaved_changes_guard.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -58,6 +60,7 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
   final _approvedByController = TextEditingController();
   String _defaultApprovedBy = '';
   final _notesController = TextEditingController();
+  RecordLockKey? _lockKey;
 
   @override
   void initState() {
@@ -65,6 +68,21 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
     _defaultApprovedBy = ref.read(authProvider).user?.fullName ?? '';
     _approvedByController.text = _defaultApprovedBy;
     _tabController = TabController(length: 2, vsync: this);
+    final matching = ref
+        .read(financialSettlementProvider)
+        .valueOrNull
+        ?.where((s) => s.importFileId == widget.importFileId && s.isActive)
+        .firstOrNull;
+    if (matching != null && matching.settlementId > 0) {
+      _lockKey = RecordLockKey(
+        entityType: 'financial_settlement_records',
+        entityId: matching.settlementId,
+      );
+      Future.microtask(() {
+        if (!mounted || _lockKey == null) return;
+        ref.read(recordLockControllerProvider(_lockKey!).notifier).acquire();
+      });
+    }
     _loadCalculation();
   }
 
@@ -194,6 +212,10 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final lk = _lockKey;
+    final lockState = lk != null
+        ? ref.watch(recordLockControllerProvider(lk))
+        : const RecordLockState();
     return UnsavedChangesGuard(
       isDirty: _isDirty,
       child: Dialog(
@@ -215,6 +237,12 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
                   closeTooltip: l10n.settlementClose,
                   onClose: () => UnsavedChangesGuard.maybePop(context, isDirty: _isDirty),
                 ),
+                if (lk != null)
+                  RecordEditLockBanner(
+                    lockKey: lk,
+                    onRetryAcquire: () =>
+                        ref.read(recordLockControllerProvider(lk).notifier).acquire(),
+                  ),
                 Expanded(
                   child: _isLoading
                       ? SettlementStateView.loading(message: l10n.settlementClo02Loading)
@@ -258,6 +286,7 @@ class _ActualLandedCostDialogState extends ConsumerState<ActualLandedCostDialog>
                     approvedByController: _approvedByController,
                     notesController: _notesController,
                     isSubmitting: _isSubmitting,
+                    isReadOnly: lockState.isReadOnly,
                     onCancel: () => UnsavedChangesGuard.maybePop(context, isDirty: _isDirty),
                     onApprove: _handleApprove,
                   ),

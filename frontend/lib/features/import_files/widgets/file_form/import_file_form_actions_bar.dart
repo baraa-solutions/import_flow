@@ -9,6 +9,7 @@ import '../../../../core/widgets/buttons/app_button.dart';
 class ImportFileFormActionsBar extends StatelessWidget {
   final bool isEdit;
   final bool isSaving;
+  final bool isReadOnly;
   final VoidCallback onReload;
   final VoidCallback onReset;
   final VoidCallback onSaveDraft;
@@ -19,6 +20,7 @@ class ImportFileFormActionsBar extends StatelessWidget {
     super.key,
     required this.isEdit,
     required this.isSaving,
+    this.isReadOnly = false,
     required this.onReload,
     required this.onReset,
     required this.onSaveDraft,
@@ -48,7 +50,7 @@ class ImportFileFormActionsBar extends StatelessWidget {
           icon: Icons.cleaning_services_outlined,
           variant: AppButtonVariant.secondary,
           size: AppButtonSize.small,
-          onPressed: onReset,
+          onPressed: isReadOnly ? null : onReset,
         ),
         AppButton(
           label: l.saveDraft,
@@ -56,7 +58,7 @@ class ImportFileFormActionsBar extends StatelessWidget {
           variant: AppButtonVariant.saveDraft,
           size: AppButtonSize.small,
           isLoading: isSaving,
-          onPressed: isSaving ? null : onSaveDraft,
+          onPressed: (isSaving || isReadOnly) ? null : onSaveDraft,
         ),
         AppButton(
           label: l.cancel,
@@ -71,7 +73,7 @@ class ImportFileFormActionsBar extends StatelessWidget {
           variant: AppButtonVariant.primary,
           size: AppButtonSize.medium,
           isLoading: isSaving,
-          onPressed: isSaving ? null : onSubmit,
+          onPressed: (isSaving || isReadOnly) ? null : onSubmit,
         ),
       ],
     );

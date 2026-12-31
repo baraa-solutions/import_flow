@@ -5,6 +5,7 @@ import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/domain_enum_labels.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/concurrency_conflict_dialog.dart';
 import '../../../core/widgets/ltr_text.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../import_files/models/import_file_model.dart';
@@ -184,6 +185,7 @@ class _CustomsInspectionSamplingDialogState
 
       final payload = {
         'import_file_id': widget.file.importFileId,
+        if (widget.clearanceRecord != null) 'version': widget.clearanceRecord!.version,
         'inspection_date': _inspectionDate.toIso8601String(),
         'inspection_type': _selectedInspectionType,
         'inspection_yard': _selectedYard,
@@ -219,6 +221,29 @@ class _CustomsInspectionSamplingDialogState
         navigator.pop(true);
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSubmitting = false);
+        final rec = widget.clearanceRecord;
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: rec?.customsClearanceId ?? widget.file.importFileId,
+          fallbackSubmittedVersion: rec?.version ?? 1,
+          currentDraftData: {
+            'inspector_name': _inspectorController.text.trim(),
+            'inspection_result': _selectedResult,
+            'sampling_record_no': _samplingRecordController.text.trim(),
+            'goeic_certificate_no': _goeicCertController.text.trim(),
+            'inspection_notes': _inspectionNotesController.text.trim(),
+          },
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(customsClearanceProvider.notifier).refresh();
+          if (mounted) navigator.pop(false);
+        }
+        return;
+      }
       if (mounted) {
         messenger.showSnackBar(
           AppTheme.snackBar(

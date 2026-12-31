@@ -17,11 +17,13 @@ Map<String, dynamic> buildUnderBondPayload({
   required String bondRef,
   required DateTime releaseDate,
   required String warehouseLocation,
+  int? version,
 }) =>
     {
       'bond_guarantee_ref': bondRef.trim(),
       'temporary_release_date': releaseDate.toIso8601String(),
       'customs_warehouse_location': warehouseLocation.trim(),
+      if (version != null) 'version': version,
     };
 
 /// Payload of `POST /customs-clearance/{id}/lab-test-result`.
@@ -30,6 +32,7 @@ Map<String, dynamic> buildLabResultPayload({
   required String certificateNumber,
   required DateTime completionDate,
   String? remarks,
+  int? version,
 }) =>
     {
       'lab_test_result': verdict,
@@ -37,12 +40,14 @@ Map<String, dynamic> buildLabResultPayload({
       'test_completion_date': completionDate.toIso8601String(),
       'lift_quarantine_lock': true,
       'remarks': (remarks ?? '').trim().isNotEmpty ? remarks!.trim() : null,
+      if (version != null) 'version': version,
     };
 
 void showUnderBondReleaseDialog(BuildContext context, WidgetRef ref, {
   required int clearanceId,
   required String declarationNo,
   bool isAlreadyUnderBond = false,
+  int? version,
   VoidCallback? onDone,
 }) {
   showDialog(
@@ -51,6 +56,7 @@ void showUnderBondReleaseDialog(BuildContext context, WidgetRef ref, {
       clearanceId: clearanceId,
       declarationNo: declarationNo,
       isAlreadyUnderBond: isAlreadyUnderBond,
+      version: version,
       onDone: onDone,
     ),
   );
@@ -60,6 +66,7 @@ class UnderBondReleaseDialog extends ConsumerStatefulWidget {
   final int clearanceId;
   final String declarationNo;
   final bool isAlreadyUnderBond;
+  final int? version;
   final VoidCallback? onDone;
 
   const UnderBondReleaseDialog({
@@ -67,6 +74,7 @@ class UnderBondReleaseDialog extends ConsumerStatefulWidget {
     required this.clearanceId,
     required this.declarationNo,
     this.isAlreadyUnderBond = false,
+    this.version,
     this.onDone,
   });
 
@@ -142,6 +150,7 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
               bondRef: _bondRefController.text,
               releaseDate: _releaseDate,
               warehouseLocation: _quarantineLocController.text,
+              version: widget.version,
             ),
           );
       if (mounted) {
@@ -202,6 +211,7 @@ class _UnderBondReleaseDialogState extends ConsumerState<UnderBondReleaseDialog>
               certificateNumber: _labCertController.text,
               completionDate: _testDate,
               remarks: _remarksController.text,
+              version: widget.version,
             ),
           );
       if (mounted) {

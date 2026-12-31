@@ -505,6 +505,7 @@ class ClearanceAdvancePaymentModel {
   final String status;
   final String? notes;
   final bool isActive;
+  final int version;
   final DateTime createdAt;
   final String createdBy;
   final List<ClearanceAdvanceSettlementModel> settlements;
@@ -528,6 +529,7 @@ class ClearanceAdvancePaymentModel {
     required this.status,
     this.notes,
     required this.isActive,
+    this.version = 1,
     required this.createdAt,
     required this.createdBy,
     this.settlements = const [],
@@ -557,6 +559,7 @@ class ClearanceAdvancePaymentModel {
       status: json['status'] as String? ?? 'disbursed',
       notes: json['notes'] as String?,
       isActive: json['is_active'] as bool? ?? true,
+      version: (json['version'] as num?)?.toInt() ?? 1,
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'] as String) ?? DateTime.now()
           : DateTime.now(),
@@ -581,6 +584,7 @@ class ClearanceAdvancePaymentModel {
       'payment_date': paymentDate.toIso8601String(),
       'cbe_rate_date': cbeRateDate?.toIso8601String().split('T').first,
       'notes': notes,
+      'version': version,
     };
   }
 }

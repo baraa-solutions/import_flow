@@ -61,7 +61,7 @@ class _AcidSessionsRegistryTabState extends ConsumerState<AcidSessionsRegistryTa
             onPressed: () async {
               Navigator.pop(ctx);
               try {
-                await ref.read(acidSessionsProvider.notifier).softDeleteAcidSession(session.acidId);
+                await ref.read(acidSessionsProvider.notifier).softDeleteAcidSession(session.acidId, version: session.version);
                 await ref.read(importFilesProvider.notifier).fetchImportFiles();
                 await ref.read(acidTrackerProvider.notifier).fetchAcidTracker();
                 if (mounted) {

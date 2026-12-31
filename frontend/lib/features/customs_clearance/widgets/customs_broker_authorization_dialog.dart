@@ -5,6 +5,7 @@ import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../../core/widgets/concurrency_conflict_dialog.dart';
 import '../../../core/widgets/copyable_data_helper.dart';
 import '../../../core/widgets/ltr_text.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
@@ -105,8 +106,14 @@ class _CustomsBrokerAuthorizationDialogState
     setState(() => _isSubmitting = true);
 
     try {
+      final existingRec = ref
+          .read(customsClearanceProvider)
+          .valueOrNull
+          ?.where((r) => r.importFileId == widget.file.importFileId && r.isActive)
+          .firstOrNull;
       final payload = {
         'import_file_id': widget.file.importFileId,
+        if (existingRec != null) 'version': existingRec.version,
         'broker_id': _selectedBrokerId,
         'delegation_number': _delegationNoController.text.trim(),
         'delegation_date': _delegationDate.toIso8601String(),
@@ -126,6 +133,31 @@ class _CustomsBrokerAuthorizationDialogState
         messenger.showSnackBar(successBar);
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        final existingRec = ref
+            .read(customsClearanceProvider)
+            .valueOrNull
+            ?.where((r) => r.importFileId == widget.file.importFileId && r.isActive)
+            .firstOrNull;
+        setState(() => _isSubmitting = false);
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: existingRec?.customsClearanceId ?? widget.file.importFileId,
+          fallbackSubmittedVersion: existingRec?.version ?? 1,
+          currentDraftData: {
+            'broker_id': _selectedBrokerId,
+            'delegation_number': _delegationNoController.text.trim(),
+            'authorization_notes': _notesController.text.trim(),
+          },
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(customsClearanceProvider.notifier).refresh();
+          if (mounted) navigator.pop(false);
+        }
+        return;
+      }
       if (mounted) {
         setState(() => _isSubmitting = false);
         messenger.showSnackBar(

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/services/record_lock_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/record_edit_lock_banner.dart';
 import '../../../core/widgets/unsaved_changes_guard.dart';
 import '../../customs_consultation/providers/customs_consultation_provider.dart';
 import '../../experience_guide/models/guide_entry_model.dart';
@@ -92,6 +94,7 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
 
   bool isSaving = false;
   bool isDirty = false;
+  RecordLockKey? _lockKey;
 
   List<TextEditingController> get _allControllers => [
     customFileIdController, poNoController, piNoController, estimatedCostController,
@@ -162,6 +165,13 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
     });
 
     Future.microtask(_autoPopulateStageDocuments);
+    if (f != null && f.importFileId > 0) {
+      _lockKey = RecordLockKey(entityType: 'import_files', entityId: f.importFileId);
+      Future.microtask(() {
+        if (!mounted || _lockKey == null) return;
+        ref.read(recordLockControllerProvider(_lockKey!).notifier).acquire();
+      });
+    }
   }
 
   void syncPoControllersFromSelection(List<PurchaseOrderModel> allPos) {
@@ -305,6 +315,10 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
   }
 
   Future<void> submit() async {
+    final lk = _lockKey;
+    if (lk != null && ref.read(recordLockControllerProvider(lk)).isReadOnly) {
+      return;
+    }
     setState(() => isSaving = true);
     final success = await ImportFileFormSubmitter.submit(
       context: context,
@@ -324,6 +338,10 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
   Widget build(BuildContext context) {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final lk = _lockKey;
+    final lockState = lk != null
+        ? ref.watch(recordLockControllerProvider(lk))
+        : const RecordLockState();
 
     return UnsavedChangesGuard(
       isDirty: isDirty,
@@ -337,40 +355,53 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
           content: SizedBox(
             width: 850,
             height: 600,
-            child: Form(
-              key: formKey,
-              child: Column(
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: isDark ? AppTheme.darkElevatedSurface : Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(8),
+            child: Listener(
+              onPointerDown: lk != null
+                  ? (_) => ref.read(recordLockControllerProvider(lk).notifier).recordUserActivity()
+                  : null,
+              child: Form(
+                key: formKey,
+                child: Column(
+                  children: [
+                    if (lk != null)
+                      RecordEditLockBanner(
+                        lockKey: lk,
+                        onRetryAcquire: () =>
+                            ref.read(recordLockControllerProvider(lk).notifier).acquire(),
+                      ),
+                    if (lk != null && (lockState.isReadOnly || lockState.isIdleWarning))
+                      const SizedBox(height: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: isDark ? AppTheme.darkElevatedSurface : Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: TabBar(
+                        controller: tabController,
+                        indicatorColor: AppTheme.cobalt,
+                        labelColor: AppTheme.cobalt,
+                        unselectedLabelColor: isDark ? Colors.white60 : Colors.black54,
+                        indicatorWeight: 3,
+                        tabs: [
+                          Tab(icon: const Icon(Icons.info_outline, size: 18), text: isArabic ? 'المعلومات العامة' : 'General Information'),
+                          Tab(icon: const Icon(Icons.local_shipping_outlined, size: 18), text: isArabic ? 'الشحن واللوجستيات' : 'Shipping & Logistics'),
+                          Tab(icon: const Icon(Icons.gavel_outlined, size: 18), text: isArabic ? 'الجمارك والامتثال' : 'Customs & Compliance'),
+                        ],
+                      ),
                     ),
-                    child: TabBar(
-                      controller: tabController,
-                      indicatorColor: AppTheme.cobalt,
-                      labelColor: AppTheme.cobalt,
-                      unselectedLabelColor: isDark ? Colors.white60 : Colors.black54,
-                      indicatorWeight: 3,
-                      tabs: [
-                        Tab(icon: const Icon(Icons.info_outline, size: 18), text: isArabic ? 'المعلومات العامة' : 'General Information'),
-                        Tab(icon: const Icon(Icons.local_shipping_outlined, size: 18), text: isArabic ? 'الشحن واللوجستيات' : 'Shipping & Logistics'),
-                        Tab(icon: const Icon(Icons.gavel_outlined, size: 18), text: isArabic ? 'الجمارك والامتثال' : 'Customs & Compliance'),
-                      ],
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: TabBarView(
+                        controller: tabController,
+                        children: [
+                          ImportFileFormGeneralTab(dialog: this),
+                          ImportFileFormShippingTab(dialog: this),
+                          ImportFileFormCustomsTab(dialog: this),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: TabBarView(
-                      controller: tabController,
-                      children: [
-                        ImportFileFormGeneralTab(dialog: this),
-                        ImportFileFormShippingTab(dialog: this),
-                        ImportFileFormCustomsTab(dialog: this),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -378,6 +409,7 @@ class ImportFileFormDialogState extends ConsumerState<ImportFileFormDialog>
             ImportFileFormActionsBar(
               isEdit: widget.fileToEdit != null,
               isSaving: isSaving,
+              isReadOnly: lockState.isReadOnly,
               onReload: reloadDependencies,
               onReset: resetForm,
               onSaveDraft: submit,

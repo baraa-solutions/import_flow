@@ -130,6 +130,12 @@ class ApiErrorText {
     switch (code) {
       case ApiErrorCode.recordLockedByAnotherUser:
         final holder = _readLockHolder(detail);
+        final lockedAt = _readLockTime(detail);
+        if (holder != null && lockedAt != null) {
+          return isAr
+              ? 'مفتوح للتعديل بواسطة $holder منذ $lockedAt'
+              : 'Open for editing by $holder since $lockedAt';
+        }
         if (holder != null) {
           return isAr
               ? 'هذا السجل قيد التعديل حالياً بواسطة $holder. تم فتحه بوضع القراءة فقط.'
@@ -162,6 +168,13 @@ class ApiErrorText {
     final by = detail['locked_by']?.toString().trim();
     if (by != null && by.isNotEmpty) return by;
     return null;
+  }
+
+  static String? _readLockTime(Map<String, dynamic>? detail) {
+    if (detail == null) return null;
+    final raw = detail['locked_at']?.toString().trim();
+    if (raw == null || raw.isEmpty) return null;
+    return raw;
   }
 
   static String of(AppLocalizations l10n, Object? error, {String? fallback}) {

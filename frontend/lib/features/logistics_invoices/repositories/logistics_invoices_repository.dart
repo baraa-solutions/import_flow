@@ -196,8 +196,16 @@ class LogisticsInvoicesRepository {
     return ClearanceAdvancePaymentModel.fromJson(res.data as Map<String, dynamic>);
   }
 
-  Future<ClearanceAdvanceSettlementModel> settleClearanceAdvance(int advanceId, Map<String, dynamic> data) async {
-    final res = await _dio.post('/api/v1/logistics-invoices/advances/$advanceId/settle', data: data);
+  Future<ClearanceAdvanceSettlementModel> settleClearanceAdvance(
+    int advanceId,
+    Map<String, dynamic> data, {
+    int? version,
+  }) async {
+    final payload = Map<String, dynamic>.from(data);
+    if (version != null && !payload.containsKey('version')) {
+      payload['version'] = version;
+    }
+    final res = await _dio.post('/api/v1/logistics-invoices/advances/$advanceId/settle', data: payload);
     return ClearanceAdvanceSettlementModel.fromJson(res.data as Map<String, dynamic>);
   }
 

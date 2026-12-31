@@ -138,6 +138,7 @@ class _PreForm4NafezaWorkflowDialogState
             notes: _tariffCodingNotesController.text.trim().isNotEmpty
                 ? _tariffCodingNotesController.text.trim()
                 : null,
+            version: _record.version,
           );
       if (updated != null && mounted) {
         setState(() => _record = updated);
@@ -183,6 +184,7 @@ class _PreForm4NafezaWorkflowDialogState
             notes: _bankLinkNotesController.text.trim().isNotEmpty
                 ? _bankLinkNotesController.text.trim()
                 : null,
+            version: _record.version,
           );
       if (updated != null && mounted) {
         setState(() => _record = updated);
@@ -230,6 +232,7 @@ class _PreForm4NafezaWorkflowDialogState
             notes: _paymentRequestNotesController.text.trim().isNotEmpty
                 ? _paymentRequestNotesController.text.trim()
                 : null,
+            version: _record.version,
           );
       if (updated != null && mounted) {
         setState(() => _record = updated);

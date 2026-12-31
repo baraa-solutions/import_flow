@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:frontend/core/theme/app_theme.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/services/record_lock_service.dart';
+import '../../../core/widgets/record_edit_lock_banner.dart';
 import '../../experience_guide/models/guide_entry_model.dart';
 import '../../external_service_providers/providers/partners_provider.dart';
 import '../../import_companies/providers/import_companies_provider.dart';
@@ -59,6 +61,24 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
   int? _editingAcidSessionId;
   String? _editingAcidCode;
   GuideMatchResultModel? _acidGuideMatchResult;
+  RecordLockKey? _lockKey;
+
+  void _syncLockKeyForAcidId(int? acidId) {
+    final newKey = (acidId != null && acidId > 0)
+        ? RecordLockKey(
+            entityType: 'acid_registration_sessions',
+            entityId: acidId,
+          )
+        : null;
+    if (_lockKey == newKey) return;
+    _lockKey = newKey;
+    if (newKey != null) {
+      Future.microtask(() {
+        if (!mounted || _lockKey != newKey) return;
+        ref.read(recordLockControllerProvider(newKey).notifier).acquire();
+      });
+    }
+  }
 
   // Importer
   int? _selectedImporterId;
@@ -107,6 +127,7 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
     _selectedImportFileId = widget.initialImportFileId;
     _editingAcidSessionId = widget.editingAcidSessionId;
     _editingAcidCode = widget.editingAcidCode;
+    _syncLockKeyForAcidId(_editingAcidSessionId);
 
     if (widget.clonedSession != null) {
       _applyClonedSession(widget.clonedSession!);
@@ -126,6 +147,7 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
         _editingAcidSessionId = widget.editingAcidSessionId;
         _editingAcidCode = widget.editingAcidCode;
       });
+      _syncLockKeyForAcidId(_editingAcidSessionId);
     }
     if (widget.clonedSession != oldWidget.clonedSession && widget.clonedSession != null) {
       _applyClonedSession(widget.clonedSession!);
@@ -238,6 +260,7 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
       _editingAcidSessionId = pop.editingAcidSessionId;
       _editingAcidCode = pop.editingAcidCode;
     });
+    _syncLockKeyForAcidId(_editingAcidSessionId);
 
     AcidRegistrationFormService.loadAcidGuide(fileId: fileId, ref: ref).then((res) {
       if (mounted) setState(() => _acidGuideMatchResult = res);
@@ -319,6 +342,14 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_lockKey != null) ...[
+                  RecordEditLockBanner(
+                    lockKey: _lockKey!,
+                    onRetryAcquire: () =>
+                        ref.read(recordLockControllerProvider(_lockKey!).notifier).acquire(),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 AcidRegistrationHeaderSection(
                   acidGuideMatchResult: _acidGuideMatchResult,
                   exporterName: _exporterNameCtrl.text,
@@ -395,6 +426,8 @@ class _NafezaAcidRegistrationTabState extends ConsumerState<NafezaAcidRegistrati
                   brokerPhoneCtrl: _brokerPhoneCtrl,
                   requestedDateCtrl: _requestedDateCtrl,
                   isSaving: _isSaving,
+                  isReadOnly: _lockKey != null &&
+                      ref.watch(recordLockControllerProvider(_lockKey!)).isReadOnly,
                   editingAcidSessionId: _editingAcidSessionId,
                   onSave: _saveAcidRequest,
                   onGoToSmartParser: widget.onGoToSmartParser,

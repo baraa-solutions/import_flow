@@ -6,6 +6,7 @@ import '../../../core/localization/api_error_text.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/buttons/app_button.dart';
+import '../../../core/widgets/concurrency_conflict_dialog.dart';
 import '../../../core/widgets/ltr_text.dart';
 import '../../../core/widgets/searchable_dropdown_field.dart';
 import '../../external_service_providers/providers/partners_provider.dart';
@@ -140,8 +141,14 @@ class _DeliveryOrderPaymentDialogState
     setState(() => _isSubmitting = true);
 
     try {
+      final existingRec = ref
+          .read(customsClearanceProvider)
+          .valueOrNull
+          ?.where((r) => r.importFileId == widget.file.importFileId && r.isActive)
+          .firstOrNull;
       final payload = {
         'import_file_id': widget.file.importFileId,
+        if (existingRec != null) 'version': existingRec.version,
         'delivery_order_number': _doNumberController.text.trim(),
         'delivery_order_date': _doDate.toIso8601String(),
         'delivery_order_expiry': _doExpiryDate!.toIso8601String(),
@@ -171,6 +178,31 @@ class _DeliveryOrderPaymentDialogState
         messenger.showSnackBar(successBar);
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSubmitting = false);
+        final existingRec = ref
+            .read(customsClearanceProvider)
+            .valueOrNull
+            ?.where((r) => r.importFileId == widget.file.importFileId && r.isActive)
+            .firstOrNull;
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: existingRec?.customsClearanceId ?? widget.file.importFileId,
+          fallbackSubmittedVersion: existingRec?.version ?? 1,
+          currentDraftData: {
+            'delivery_order_number': _doNumberController.text.trim(),
+            'delivery_order_payment_ref': _paymentRefController.text.trim(),
+            'notes': _notesController.text.trim(),
+          },
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(customsClearanceProvider.notifier).refresh();
+          if (mounted) navigator.pop(false);
+        }
+        return;
+      }
       if (mounted) {
         messenger.showSnackBar(
           AppTheme.snackBar(

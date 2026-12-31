@@ -18,6 +18,7 @@ class AcidProformaShippingCard extends StatelessWidget {
   final TextEditingController brokerPhoneCtrl;
   final TextEditingController requestedDateCtrl;
   final bool isSaving;
+  final bool isReadOnly;
   final int? editingAcidSessionId;
   final VoidCallback onSave;
   final VoidCallback? onGoToSmartParser;
@@ -38,6 +39,7 @@ class AcidProformaShippingCard extends StatelessWidget {
     required this.brokerPhoneCtrl,
     required this.requestedDateCtrl,
     required this.isSaving,
+    this.isReadOnly = false,
     required this.editingAcidSessionId,
     required this.onSave,
     this.onGoToSmartParser,
@@ -262,7 +264,7 @@ class AcidProformaShippingCard extends StatelessWidget {
                 label: isSaving
                     ? l.loading
                     : (editingAcidSessionId != null ? l.updateAcidRequestButton : l.saveAcidRequestButton),
-                onPressed: isSaving ? null : onSave,
+                onPressed: (isSaving || isReadOnly) ? null : onSave,
                 icon: Icons.save,
                 isLoading: isSaving,
               ),

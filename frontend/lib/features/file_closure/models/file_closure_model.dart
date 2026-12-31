@@ -90,6 +90,7 @@ class ImportFileClosureModel {
   final String? expectedResolutionDate;
   final String closureLevel;
   final bool isActive;
+  final int version;
   final String closedAt;
   final String createdAt;
   final String updatedAt;
@@ -109,6 +110,7 @@ class ImportFileClosureModel {
     this.expectedResolutionDate,
     this.closureLevel = 'FULL',
     this.isActive = true,
+    this.version = 1,
     required this.closedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -136,6 +138,7 @@ class ImportFileClosureModel {
       expectedResolutionDate: json['expected_resolution_date']?.toString(),
       closureLevel: json['closure_level']?.toString() ?? 'FULL',
       isActive: json['is_active'] ?? true,
+      version: (json['version'] as num?)?.toInt() ?? 1,
       closedAt: json['closed_at']?.toString() ?? '',
       createdAt: json['created_at'] ?? '',
       updatedAt: json['updated_at'] ?? '',
@@ -152,6 +155,7 @@ class ImportFileClosureModel {
       'archive_location': archiveLocation,
       'archival_notes': archivalNotes,
       'status': status,
+      'version': version,
     };
   }
 }

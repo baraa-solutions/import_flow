@@ -238,13 +238,16 @@ class AcidRegistrationFormService {
     required void Function(int sessionId, String acidCode)? onSaved,
   }) async {
     final l = context.l10n;
+    final sessions = ref.read(acidSessionsProvider).valueOrNull ?? [];
+    final existing = sessions.where((s) => s.importFileId == selectedImportFileId && s.isActive).firstOrNull;
+    final targetAcidId = editingAcidSessionId ?? existing?.acidId;
+    final versionedPayload = Map<String, dynamic>.from(payload);
+    if (existing != null && !versionedPayload.containsKey('version')) {
+      versionedPayload['version'] = existing.version;
+    }
     try {
-      final sessions = ref.read(acidSessionsProvider).valueOrNull ?? [];
-      final existing = sessions.where((s) => s.importFileId == selectedImportFileId && s.isActive).firstOrNull;
-      final targetAcidId = editingAcidSessionId ?? existing?.acidId;
-
       if (targetAcidId != null) {
-        await ref.read(acidSessionsProvider.notifier).updateAcidSession(targetAcidId, payload);
+        await ref.read(acidSessionsProvider.notifier).updateAcidSession(targetAcidId, versionedPayload);
         if (context.mounted) {
           final acidCode = existing?.acidCode ?? editingAcidCode ?? '';
           ScaffoldMessenger.of(context).showSnackBar(
@@ -254,7 +257,7 @@ class AcidRegistrationFormService {
         }
         return targetAcidId;
       } else {
-        final created = await ref.read(acidSessionsProvider.notifier).createAcidSession(payload);
+        final created = await ref.read(acidSessionsProvider.notifier).createAcidSession(versionedPayload);
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             AppTheme.snackBar(context, l.acidRequestSavedSuccess, severity: AppSeverity.success),
@@ -267,6 +270,20 @@ class AcidRegistrationFormService {
         return null;
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && context.mounted) {
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'acid_registration_sessions',
+          fallbackRecordId: targetAcidId ?? selectedImportFileId,
+          fallbackSubmittedVersion: existing?.version ?? 1,
+          currentDraftData: versionedPayload,
+        );
+        if (res == ConcurrencyResolution.discardAndReload && context.mounted) {
+          await ref.read(acidSessionsProvider.notifier).fetchAcidSessions();
+        }
+        return null;
+      }
       if (context.mounted) {
         showErrorDetailsDialog(context, title: l.errorSavingAcid, error: e);
       }

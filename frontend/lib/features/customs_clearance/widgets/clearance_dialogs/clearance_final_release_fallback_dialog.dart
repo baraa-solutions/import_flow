@@ -53,6 +53,7 @@ class _ClearanceFinalReleaseFallbackDialogState
       await ref.read(customsClearanceProvider.notifier).completeRelease(
         widget.record.customsClearanceId,
         {
+          'version': widget.record.version,
           'release_permit_no': _releaseNoCtrl.text.trim(),
           'release_date': DateTime(_releaseDate.year, _releaseDate.month, _releaseDate.day).toIso8601String(),
         },

@@ -164,7 +164,7 @@ class _FileClosureScreenState extends ConsumerState<FileClosureScreen> {
     if (confirm == true && mounted) {
       final messenger = ScaffoldMessenger.of(context);
       try {
-        await ref.read(fileClosureProvider.notifier).softDeleteClosure(r.closureId);
+        await ref.read(fileClosureProvider.notifier).softDeleteClosure(r.closureId, version: r.version);
       } catch (e) {
         if (mounted) {
           messenger.showSnackBar(

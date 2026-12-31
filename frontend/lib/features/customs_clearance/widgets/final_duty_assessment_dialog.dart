@@ -198,6 +198,7 @@ class _FinalDutyAssessmentDialogState
     try {
       final payload = {
         'import_file_id': widget.file.importFileId,
+        if (widget.clearanceRecord != null) 'version': widget.clearanceRecord!.version,
         'nafeza_claim_number': _claimNumberController.text.trim(),
         'nafeza_claim_date': _claimDate.toIso8601String(),
         'cif_base_amount': _cifBase,
@@ -232,6 +233,29 @@ class _FinalDutyAssessmentDialogState
         navigator.pop(true);
       }
     } catch (e) {
+      if (ConcurrencyConflictDialog.isVersionConflict(e) && mounted) {
+        setState(() => _isSubmitting = false);
+        final rec = widget.clearanceRecord;
+        final res = await ConcurrencyConflictDialog.showFromError(
+          context,
+          e,
+          fallbackEntityName: 'customs_clearance_records',
+          fallbackRecordId: rec?.customsClearanceId ?? widget.file.importFileId,
+          fallbackSubmittedVersion: rec?.version ?? 1,
+          currentDraftData: {
+            'nafeza_claim_number': _claimNumberController.text.trim(),
+            'cif_base_amount': _cifBase,
+            'actual_duty_total': _calculatedTotal,
+            'duty_variance_reason': _varianceReasonController.text.trim(),
+            'assessment_notes': _assessmentNotesController.text.trim(),
+          },
+        );
+        if (res == ConcurrencyResolution.discardAndReload && mounted) {
+          await ref.read(customsClearanceProvider.notifier).refresh();
+          if (mounted) navigator.pop(false);
+        }
+        return;
+      }
       if (mounted) {
         messenger.showSnackBar(
           AppTheme.snackBar(

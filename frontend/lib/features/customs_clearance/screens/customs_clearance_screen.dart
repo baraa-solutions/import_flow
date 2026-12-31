@@ -251,6 +251,7 @@ class _CustomsClearanceScreenState extends ConsumerState<CustomsClearanceScreen>
                     clearanceId: r.customsClearanceId,
                     declarationNo: r.declaration46No ?? r.clearanceCode,
                     isAlreadyUnderBond: r.isUnderBondRelease,
+                    version: r.version,
                     onDone: _refreshData,
                   ),
                   onPayDuty: _coordinator.showDutyPaymentDialog,

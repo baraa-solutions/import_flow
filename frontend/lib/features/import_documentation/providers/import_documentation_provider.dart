@@ -170,18 +170,28 @@ class AcidSessionsNotifier extends StateNotifier<AsyncValue<List<AcidRegistratio
     }
   }
 
-  Future<void> softDeleteAcidSession(int acidId) async {
+  Future<void> softDeleteAcidSession(int acidId, {int? version}) async {
     try {
-      await _dio.delete('${ApiConstants.baseUrl}/import-documentation/acid-sessions/$acidId');
+      await _dio.delete(
+        '${ApiConstants.baseUrl}/import-documentation/acid-sessions/$acidId',
+        queryParameters: {
+          if (version != null) 'version': version,
+        },
+      );
       await _afterMutation();
     } catch (e) {
       rethrow;
     }
   }
 
-  Future<void> restoreAcidSession(int acidId) async {
+  Future<void> restoreAcidSession(int acidId, {int? version}) async {
     try {
-      await _dio.patch('${ApiConstants.baseUrl}/import-documentation/acid-sessions/$acidId/restore');
+      await _dio.patch(
+        '${ApiConstants.baseUrl}/import-documentation/acid-sessions/$acidId/restore',
+        queryParameters: {
+          if (version != null) 'version': version,
+        },
+      );
       await _afterMutation();
     } catch (e) {
       rethrow;
@@ -334,9 +344,14 @@ class BankingDocumentsNotifier extends StateNotifier<AsyncValue<List<BankingDocu
     }
   }
 
-  Future<bool> deleteBankingDocument(int bankDocId) async {
+  Future<bool> deleteBankingDocument(int bankDocId, {int? version}) async {
     try {
-      await _dio.delete('${ApiConstants.baseUrl}/import-documentation/banking-documents/$bankDocId');
+      await _dio.delete(
+        '${ApiConstants.baseUrl}/import-documentation/banking-documents/$bankDocId',
+        queryParameters: {
+          if (version != null) 'version': version,
+        },
+      );
       await fetchBankingDocuments();
       invalidateImportDocDependents(_ref);
       return true;
