@@ -40,6 +40,7 @@ class ContainerDemurrageUpdate(BaseModel):
     actual_return_date: Optional[date] = None
     currency: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class ContainerDemurrageOut(ContainerDemurrageBase):
@@ -50,6 +51,7 @@ class ContainerDemurrageOut(ContainerDemurrageBase):
     days_overdue: int
     total_demurrage_amount: float
     is_deleted: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by_user_id: Optional[int] = None
@@ -106,6 +108,7 @@ class ContainerLifecycleUnitUpdate(BaseModel):
     empty_returned_date: Optional[date] = None
     status: Optional[ContainerStatus] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class ContainerLifecycleUnitOut(ContainerLifecycleUnitBase):
@@ -114,6 +117,7 @@ class ContainerLifecycleUnitOut(ContainerLifecycleUnitBase):
     id: int
     shipment_id: int
     is_deleted: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by_user_id: Optional[int] = None

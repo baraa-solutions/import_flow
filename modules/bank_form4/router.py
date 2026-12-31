@@ -400,11 +400,12 @@ def update_cairo_bank_holiday(
 )
 def delete_cairo_bank_holiday(
     holiday_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     sla_service.delete_bank_holiday_service(
-        db, holiday_id, actor=current_user, current_user=current_user.username
+        db, holiday_id, actor=current_user, current_user=current_user.username, expected_version=version
     )
     return None
 
@@ -430,11 +431,12 @@ def run_form4_sla_alert_sweep(
 def resume_form4_sla_pause(
     pause_id: int,
     payload: Optional[Form4SlaPauseResume] = None,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     return sla_service.resume_form4_sla_pause_service(
-        db, pause_id, payload, current_user=current_user.username
+        db, pause_id, payload, current_user=current_user.username, expected_version=version
     )
 
 

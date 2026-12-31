@@ -690,6 +690,8 @@ class LogisticsInvoicesService:
         )
 
         invoice = self.create_invoice(invoice_payload, user_name=user_name)
+        from modules.common.record_version import bump_version_only
+        bump_version_only(policy, table_name="insurance_policies", db=self.db)
         policy.invoice_generated = True
         policy.updated_by = user_name
         self.db.commit()
@@ -700,6 +702,10 @@ class LogisticsInvoicesService:
         if not policy:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Policy ID {policy_id} not found.")
 
+        from modules.common.record_version import verify_and_bump_version_or_409
+        verify_and_bump_version_or_409(
+            policy, expected_version=payload.version, table_name="insurance_policies", db=self.db
+        )
         policy.claim_reference = payload.claim_reference
         policy.claim_amount_egp = to_decimal(payload.claim_amount_egp)
         policy.claim_status = payload.claim_status
@@ -1184,6 +1190,11 @@ class LogisticsInvoicesService:
                 status_code=400,
                 detail=f"Invalid claim status: {payload.claim_status}. Valid: {valid_transitions}",
             )
+
+        from modules.common.record_version import verify_and_bump_version_or_409
+        verify_and_bump_version_or_409(
+            policy, expected_version=payload.version, table_name="insurance_policies", db=self.db
+        )
 
         policy.claim_status = payload.claim_status
         if payload.claim_amount_egp is not None:

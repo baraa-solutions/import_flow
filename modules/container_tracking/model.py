@@ -62,6 +62,7 @@ class ContainerLifecycleUnit(Base):
     notes = Column(Text, nullable=True)
 
     is_deleted = Column(Boolean, nullable=False, default=False, server_default=text("0"))
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_by_user_id = Column(
         Integer, ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
     )
@@ -122,6 +123,7 @@ class ContainerDemurrageCharge(Base):
     notes = Column(Text, nullable=True)
 
     is_deleted = Column(Boolean, nullable=False, default=False, server_default=text("0"))
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_by_user_id = Column(
         Integer, ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True
     )

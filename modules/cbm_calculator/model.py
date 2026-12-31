@@ -45,6 +45,7 @@ class CBMCalculation(Base):
     notes = Column(Text, nullable=True)
     is_stackable = Column(Boolean, default=True, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_by = Column(String(100), nullable=True)
     updated_by = Column(String(100), nullable=True)
 

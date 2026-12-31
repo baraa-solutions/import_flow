@@ -38,6 +38,7 @@ class DemurrageRule(Base):
     source = Column(String(50), default="shippingrates.org", nullable=False)
     last_synced_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
@@ -59,6 +60,7 @@ class PortDemurrageTariff(Base):
     effective_to = Column(Date, nullable=True)                      # None if currently active
     source_document = Column(String(255), nullable=True)            # PDF file name or official gazette ref
     entered_by = Column(String(100), nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
 

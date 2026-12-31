@@ -159,7 +159,9 @@ def test_broker_custody_pre_vat_and_patch_and_foreign(db, legacy):
     if legacy:
         changed = svc.update_expense_item(row.item_id, BrokerExpenseItemUpdate(wht_subject=False))
     else:
-        changed = svc.update_settlement_receipt(row.id, BrokerSettlementReceiptUpdate(wht_subject=False))
+        changed = svc.update_settlement_receipt(
+            row.id, BrokerSettlementReceiptUpdate(wht_subject=False, version=row.version)
+        )
     assert changed.tax_withheld_amount == 0
     with pytest.raises(HTTPException) as exc:
         post(2)

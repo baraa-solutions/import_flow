@@ -8,6 +8,10 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from modules.common.decimal_money import ZERO, to_decimal
+from modules.common.record_version import (
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 from modules.deposits_recovery.model import RefundableDeposit
 from modules.deposits_recovery.repository import RefundableDepositsRepository
 from modules.deposits_recovery.schemas import (
@@ -109,7 +113,12 @@ class RefundableDepositsService:
         current_user_id: Optional[int] = None,
     ) -> RefundableDeposit:
         item = self.get_by_id(deposit_id)
-        for field, value in data.model_dump(exclude_unset=True).items():
+        updates = data.model_dump(exclude_unset=True)
+        updates.pop("version", None)
+        verify_and_bump_version_or_409(
+            item, expected_version=data.version, table_name="refundable_deposits_ledger", db=self.db
+        )
+        for field, value in updates.items():
             setattr(item, field, value)
 
         item.updated_at = datetime.now(timezone.utc)
@@ -124,7 +133,11 @@ class RefundableDepositsService:
         current_user_id: Optional[int] = None,
     ) -> RefundableDeposit:
         item = self.get_by_id(deposit_id)
+        check_version_conflict(item, expected_version=req.version, table_name="refundable_deposits_ledger")
         validate_eir_return_data(req.container_number, req.eir_number)
+        verify_and_bump_version_or_409(
+            item, expected_version=req.version, table_name="refundable_deposits_ledger", db=self.db
+        )
 
         item.container_number = req.container_number
         item.eir_number = req.eir_number
@@ -145,11 +158,15 @@ class RefundableDepositsService:
         current_user_id: Optional[int] = None,
     ) -> RefundableDeposit:
         item = self.get_by_id(deposit_id)
+        check_version_conflict(item, expected_version=req.version, table_name="refundable_deposits_ledger")
         if item.recovery_status in ["REFUNDED", "LG_RELEASED"]:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Cannot submit claim for deposit already in status {item.recovery_status}.",
             )
+        verify_and_bump_version_or_409(
+            item, expected_version=req.version, table_name="refundable_deposits_ledger", db=self.db
+        )
 
         item.recovery_status = "SUBMITTED"
         prev = item.notes or ""
@@ -168,7 +185,11 @@ class RefundableDepositsService:
         current_user_id: Optional[int] = None,
     ) -> RefundableDeposit:
         item = self.get_by_id(deposit_id)
+        check_version_conflict(item, expected_version=req.version, table_name="refundable_deposits_ledger")
         validate_amounts(item.deposit_amount, req.refunded_amount, req.deduction_amount)
+        verify_and_bump_version_or_409(
+            item, expected_version=req.version, table_name="refundable_deposits_ledger", db=self.db
+        )
 
         item.refunded_amount = req.refunded_amount
         item.refund_date = req.refund_date
@@ -199,11 +220,15 @@ class RefundableDepositsService:
         current_user_id: Optional[int] = None,
     ) -> RefundableDeposit:
         item = self.get_by_id(deposit_id)
+        check_version_conflict(item, expected_version=req.version, table_name="refundable_deposits_ledger")
         if item.deposit_type != "BANK_LETTER_OF_GUARANTEE":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Only BANK_LETTER_OF_GUARANTEE deposits can have release letters processed.",
             )
+        verify_and_bump_version_or_409(
+            item, expected_version=req.version, table_name="refundable_deposits_ledger", db=self.db
+        )
 
         item.recovery_status = "LG_RELEASED"
         item.refund_date = req.release_date
@@ -216,8 +241,11 @@ class RefundableDepositsService:
         self.db.commit()
         return updated
 
-    def delete_deposit(self, deposit_id: int) -> None:
+    def delete_deposit(self, deposit_id: int, expected_version: Optional[int] = None) -> None:
         item = self.get_by_id(deposit_id)
+        verify_and_bump_version_or_409(
+            item, expected_version=expected_version, table_name="refundable_deposits_ledger", db=self.db
+        )
         self.repo.soft_delete(item)
         self.db.commit()
 

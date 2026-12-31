@@ -95,6 +95,7 @@ class ContainerUpdate(BaseModel):
     depot_name: Optional[str] = None
     condition_at_return: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class ContainerGateOutRequest(BaseModel):
@@ -104,6 +105,7 @@ class ContainerGateOutRequest(BaseModel):
     customs_inspection_seal: Optional[str] = Field(None, description="رقم سيل المعاينة الجمركية")
     driver_name: Optional[str] = Field(None, description="اسم السائق")
     notes: Optional[str] = Field(None, description="ملاحظات الخروج")
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class ContainerEirReturnRequest(BaseModel):
@@ -114,6 +116,7 @@ class ContainerEirReturnRequest(BaseModel):
     depot_name: Optional[str] = Field(None, description="اسم مستودع التسليم")
     condition_at_return: Optional[str] = Field("Good", description="حالة الحاوية عند التسليم")
     notes: Optional[str] = Field(None, description="ملاحظات التسليم")
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class ContainerEmptyReturnRequest(ContainerEirReturnRequest):
@@ -126,6 +129,7 @@ class ContainerResponse(ContainerBase):
 
     container_id: int
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: str
     updated_at: datetime

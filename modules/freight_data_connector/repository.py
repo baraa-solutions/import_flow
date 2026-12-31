@@ -57,6 +57,8 @@ class FreightDataRepository:
             DemurrageRule.container_type == rule.container_type
         ).first()
         if existing:
+            from modules.common.record_version import bump_version_only
+            bump_version_only(existing, table_name="demurrage_rules", db=self.db)
             existing.default_free_days = rule.default_free_days
             existing.rate_slabs = rule.rate_slabs
             existing.last_synced_at = datetime.now(timezone.utc)

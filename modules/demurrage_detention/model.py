@@ -40,6 +40,7 @@ class Terminal(Base):
     created_by = Column(String(100), nullable=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     updated_by = Column(String(100), nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationships
     storage_rates = relationship("TerminalStorageRate", back_populates="terminal", cascade="all, delete-orphan")
@@ -72,6 +73,7 @@ class TerminalStorageRate(Base):
     
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     created_by = Column(String(100), nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationship
     terminal = relationship("Terminal", back_populates="storage_rates")
@@ -100,6 +102,7 @@ class Carrier(Base):
     created_by = Column(String(100), nullable=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     updated_by = Column(String(100), nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationships
     demurrage_rates = relationship("CarrierDemurrageRate", back_populates="carrier", cascade="all, delete-orphan")
@@ -132,6 +135,7 @@ class CarrierDemurrageRate(Base):
     
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     created_by = Column(String(100), nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationship
     carrier = relationship("Carrier", back_populates="demurrage_rates")
@@ -187,6 +191,7 @@ class DemurragePolicy(Base):
     created_by = Column(String(100), default="System")
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
     updated_by = Column(String(100), default="System")
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
 
 class DemurrageTracking(Base):
@@ -257,6 +262,7 @@ class DemurrageTracking(Base):
     created_by = Column(String(100), default="System")
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
     updated_by = Column(String(100), default="System")
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationship
     import_file = relationship("ImportFile", backref="demurrage_trackings", foreign_keys=[import_file_id])

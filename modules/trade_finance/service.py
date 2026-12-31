@@ -9,6 +9,10 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from modules.common.decimal_money import ZERO, q_money, to_decimal
+from modules.common.record_version import (
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 from modules.common.validators import not_found
 from modules.import_files.model import ImportFile
 from modules.trade_finance.model import FxHedgingAndVariance, ImportFinanceInstrument, LcBankCharge
@@ -114,13 +118,19 @@ class TradeFinanceService:
         self, inst_id: int, data: ImportFinanceInstrumentUpdate, current_user: str = "system"
     ) -> ImportFinanceInstrument:
         inst = self.get_instrument(inst_id)
+        check_version_conflict(inst, expected_version=data.version, table_name="import_finance_instruments")
         updates = validate_instrument_update(data)
+        updates.pop("version", None)
 
         # Re-activating a cancelled instrument must respect the exclusive payment pathway again.
         if inst.status == INSTRUMENT_CANCELLED and updates.get("status", INSTRUMENT_CANCELLED) != INSTRUMENT_CANCELLED:
             ensure_instrument_allowed(
                 self.db, inst.import_file_id, inst.instrument_type, actor=current_user, exclude_id=inst.id
             )
+
+        verify_and_bump_version_or_409(
+            inst, expected_version=data.version, table_name="import_finance_instruments", db=self.db
+        )
 
         for key, value in updates.items():
             if key in ("amount", "tolerance_percentage"):
@@ -133,8 +143,13 @@ class TradeFinanceService:
         self.db.refresh(inst)
         return inst
 
-    def delete_instrument(self, inst_id: int, current_user: str = "system") -> None:
+    def delete_instrument(
+        self, inst_id: int, current_user: str = "system", expected_version: Optional[int] = None
+    ) -> None:
         inst = self.get_instrument(inst_id)
+        verify_and_bump_version_or_409(
+            inst, expected_version=expected_version, table_name="import_finance_instruments", db=self.db
+        )
         self.repo.soft_delete_instrument(inst, current_user=current_user)
         self.db.commit()
 
@@ -228,7 +243,12 @@ class TradeFinanceService:
         if not fx:
             raise not_found("سجل فروق العملة والتحوط", fx_id)
 
+        check_version_conflict(fx, expected_version=data.version, table_name="fx_hedging_and_variance")
         updates = validate_fx_update(data)
+        updates.pop("version", None)
+        verify_and_bump_version_or_409(
+            fx, expected_version=data.version, table_name="fx_hedging_and_variance", db=self.db
+        )
         for key, value in updates.items():
             if key == "settlement_rate":
                 value = to_decimal(value)
@@ -253,9 +273,14 @@ class TradeFinanceService:
         self.db.refresh(fx)
         return fx
 
-    def delete_fx_record(self, fx_id: int, current_user: str = "system") -> None:
+    def delete_fx_record(
+        self, fx_id: int, current_user: str = "system", expected_version: Optional[int] = None
+    ) -> None:
         fx = self.repo.get_fx_record_by_id(fx_id)
         if not fx:
             raise not_found("سجل فروق العملة", fx_id)
+        verify_and_bump_version_or_409(
+            fx, expected_version=expected_version, table_name="fx_hedging_and_variance", db=self.db
+        )
         self.repo.soft_delete_fx_record(fx, current_user=current_user)
         self.db.commit()

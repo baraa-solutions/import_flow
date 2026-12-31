@@ -80,6 +80,7 @@ class DemurragePolicyUpdate(BaseModel):
     contract_reference: Optional[str] = Field(None, max_length=150)
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
     @field_validator("free_days_start_trigger", mode="before")
     @classmethod
@@ -103,6 +104,7 @@ class DemurragePolicyResponse(DemurragePolicyBase):
 
     policy_id: int
     is_active: bool
+    version: int = 1
     created_at: Optional[datetime] = None
     created_by: Optional[str] = None
     updated_at: Optional[datetime] = None
@@ -132,6 +134,7 @@ class TerminalUpdate(BaseModel):
     country_code: Optional[str] = None
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 @read_model
@@ -139,6 +142,7 @@ class TerminalResponse(TerminalBase):
     model_config = ConfigDict(from_attributes=True)
     terminal_id: int
     is_active: bool
+    version: int = 1
     created_at: Optional[datetime] = None
     created_by: Optional[str] = None
     updated_at: Optional[datetime] = None
@@ -196,6 +200,7 @@ class TerminalStorageRateResponse(BaseModel):
     contract_reference: Optional[str] = None
     notes: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: Optional[datetime] = None
     created_by: Optional[str] = None
 
@@ -219,6 +224,7 @@ class CarrierUpdate(BaseModel):
     scac_code: Optional[str] = None
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 @read_model
@@ -226,6 +232,7 @@ class CarrierResponse(CarrierBase):
     model_config = ConfigDict(from_attributes=True)
     carrier_id: int
     is_active: bool
+    version: int = 1
     created_at: Optional[datetime] = None
     created_by: Optional[str] = None
     updated_at: Optional[datetime] = None
@@ -283,6 +290,7 @@ class CarrierDemurrageRateResponse(BaseModel):
     contract_reference: Optional[str] = None
     notes: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: Optional[datetime] = None
     created_by: Optional[str] = None
 
@@ -322,6 +330,7 @@ class DemurrageTrackingUpdate(BaseModel):
     ancillary_fees: Optional[List[Dict[str, Any]]] = None
     notes: Optional[str] = None
     status: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 @read_model
@@ -369,6 +378,7 @@ class DemurrageTrackingResponse(LegacyRowTolerantModel):
     )
     notes: Optional[str] = None
     is_active: bool = True
+    version: int = 1
     created_at: Optional[datetime] = None
     created_by: Optional[str] = None
     updated_at: Optional[datetime] = None
@@ -492,6 +502,7 @@ class ContainerIndividualUpdate(BaseModel):
     eir_number: Optional[str] = None
     status: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 # =========================================================================

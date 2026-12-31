@@ -102,6 +102,7 @@ class TestCBMPOPushAndConsistency:
             calc_resp.calc_id,
             CBMCalculationUpdate(
                 items=[_make_item(quantity=3)],
+                version=calc_resp.version,
             ),
             user="updater",
         )
@@ -133,7 +134,7 @@ class TestCBMPOPushAndConsistency:
         CBMService.update_calculation_service(
             db,
             calc_resp.calc_id,
-            CBMCalculationUpdate(title="Changed Title Only"),
+            CBMCalculationUpdate(title="Changed Title Only", version=calc_resp.version),
             user="updater",
         )
 
@@ -165,7 +166,7 @@ class TestCBMPOPushAndConsistency:
         CBMService.update_calculation_service(
             db,
             calc_resp.calc_id,
-            CBMCalculationUpdate(po_id=po2.po_id),
+            CBMCalculationUpdate(po_id=po2.po_id, version=calc_resp.version),
             user="relinker",
         )
 
@@ -289,7 +290,9 @@ class TestCBMPOPushAndConsistency:
         )
         assert calc_resp.project_id is None
 
-        linked_resp = CBMService.link_to_po_service(db, calc_resp.calc_id, po_id=po.po_id, user="linker")
+        linked_resp = CBMService.link_to_po_service(
+            db, calc_resp.calc_id, po_id=po.po_id, user="linker", expected_version=calc_resp.version
+        )
         assert linked_resp.po_id == po.po_id
         assert linked_resp.project_id == 77
 

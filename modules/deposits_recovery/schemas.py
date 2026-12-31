@@ -39,6 +39,7 @@ class RefundableDepositUpdate(BaseModel):
     bank_lg_issuing_bank: Optional[str] = None
     bank_lg_expiry_date: Optional[date] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class EirReturnLinkRequest(BaseModel):
@@ -46,12 +47,14 @@ class EirReturnLinkRequest(BaseModel):
     eir_number: str
     eir_return_date: date
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class RefundClaimSubmitRequest(BaseModel):
     claim_submission_date: date
     submission_reference: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class RefundSettlementRequest(BaseModel):
@@ -61,12 +64,14 @@ class RefundSettlementRequest(BaseModel):
     deduction_amount: float = Field(0.0, ge=0.0)
     deduction_reason: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class BankLgReleaseRequest(BaseModel):
     release_letter_reference: str
     release_date: date
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class RefundableDepositOut(RefundableDepositBase):
@@ -80,6 +85,7 @@ class RefundableDepositOut(RefundableDepositBase):
     deduction_reason: Optional[str] = None
     is_active: bool
     is_deleted: bool
+    version: int = 1
     created_by_user_id: Optional[int] = None
     created_at: datetime
     updated_at: datetime

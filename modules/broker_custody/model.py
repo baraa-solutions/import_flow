@@ -37,6 +37,7 @@ class CustomsBrokerAdvance(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationships
     receipts = relationship(
@@ -94,6 +95,7 @@ class BrokerSettlementReceipt(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationship
     advance = relationship("CustomsBrokerAdvance", back_populates="receipts")
@@ -132,6 +134,7 @@ class BrokerCustodyAdvance(Base):
     created_by = Column(String(50), default="system", nullable=False)
     updated_by = Column(String(50), default="system", nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationships
     expense_items = relationship(

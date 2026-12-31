@@ -55,6 +55,7 @@ class BrokerSettlementReceiptUpdate(BaseModel):
     is_official_receipt: Optional[bool] = None
     verification_status: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 @read_model
@@ -77,6 +78,7 @@ class BrokerSettlementReceiptResponse(LegacyRowTolerantModel):
     verification_status: str = "PENDING"
     notes: Optional[str] = None
     is_active: bool = True
+    version: int = 1
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -103,6 +105,7 @@ class CustomsBrokerAdvanceUpdate(BaseModel):
     payment_method: Optional[str] = None
     status: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 @read_model
@@ -120,6 +123,7 @@ class CustomsBrokerAdvanceResponse(LegacyRowTolerantModel):
     remaining_balance: float = 0.0
     notes: Optional[str] = None
     is_active: bool = True
+    version: int = 1
     created_by: Optional[str] = "system"
     updated_by: Optional[str] = "system"
     created_at: Optional[datetime] = None
@@ -231,6 +235,7 @@ class BrokerCustodyAdvanceUpdate(BaseModel):
     payment_method: Optional[str] = None
     status: Optional[str] = None
     notes: Optional[str] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 @read_model
@@ -254,6 +259,7 @@ class BrokerCustodyAdvanceResponse(LegacyRowTolerantModel):
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
     is_active: bool = True
+    version: int = 1
 
     model_config = ConfigDict(from_attributes=True)
 

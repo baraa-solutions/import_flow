@@ -120,8 +120,13 @@ def update_policy_endpoint(policy_id: int, req: DemurragePolicyUpdate, db: Sessi
 
 
 @router.delete("/policies/{policy_id}", response_model=DemurragePolicyResponse, summary="حذف سياسة غرامات (Soft Delete)")
-def delete_policy_endpoint(policy_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission("demurrage_detention.manage"))):
-    return delete_demurrage_policy_service(db, policy_id, user=current_user.username)
+def delete_policy_endpoint(
+    policy_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("demurrage_detention.manage")),
+):
+    return delete_demurrage_policy_service(db, policy_id, user=current_user.username, expected_version=version)
 
 
 # ----------------------------------------------------
@@ -162,13 +167,23 @@ def update_tracking_endpoint(tracking_id: int, req: DemurrageTrackingUpdate, db:
 
 
 @router.delete("/trackings/{tracking_id}", response_model=DemurrageTrackingResponse, summary="حذف جلسة تتبع حاويات (Soft Delete)")
-def delete_tracking_endpoint(tracking_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission("demurrage_detention.manage"))):
-    return delete_demurrage_tracking_service(db, tracking_id, user=current_user.username)
+def delete_tracking_endpoint(
+    tracking_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("demurrage_detention.manage")),
+):
+    return delete_demurrage_tracking_service(db, tracking_id, user=current_user.username, expected_version=version)
 
 
 @router.patch("/trackings/{tracking_id}/restore", response_model=DemurrageTrackingResponse, summary="استعادة جلسة تتبع حاويات محذوفة")
-def restore_tracking_endpoint(tracking_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission("demurrage_detention.manage"))):
-    return restore_demurrage_tracking_service(db, tracking_id, user=current_user.username)
+def restore_tracking_endpoint(
+    tracking_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("demurrage_detention.manage")),
+):
+    return restore_demurrage_tracking_service(db, tracking_id, user=current_user.username, expected_version=version)
 
 
 

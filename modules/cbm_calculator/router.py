@@ -98,24 +98,34 @@ def link_calculation_to_po(
     """
     return CBMService.link_to_po_service(
         db, calc_id, po_id=payload.po_id, project_id=payload.project_id, user=current_user.username,
-        import_file_id=payload.import_file_id,
+        import_file_id=payload.import_file_id, expected_version=payload.version,
     )
 
 
 @router.delete("/{calc_id}", status_code=status.HTTP_200_OK)
-def soft_delete_cbm_calculation(calc_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission(MANAGE))):
+def soft_delete_cbm_calculation(
+    calc_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(MANAGE)),
+):
     """
     Soft delete a CBM calculation record.
     """
-    return CBMService.soft_delete_service(db, calc_id, user=current_user.username)
+    return CBMService.soft_delete_service(db, calc_id, user=current_user.username, expected_version=version)
 
 
 @router.post("/{calc_id}/restore", response_model=CBMCalculationResponse)
-def restore_cbm_calculation(calc_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission(MANAGE))):
+def restore_cbm_calculation(
+    calc_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(MANAGE)),
+):
     """
     Restore a soft-deleted CBM calculation record.
     """
-    return CBMService.restore_service(db, calc_id, user=current_user.username)
+    return CBMService.restore_service(db, calc_id, user=current_user.username, expected_version=version)
 
 
 @router.post("/{calc_id}/clone", response_model=CBMCalculationResponse, status_code=status.HTTP_201_CREATED)

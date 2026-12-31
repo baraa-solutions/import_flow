@@ -9,6 +9,11 @@ from sqlalchemy.orm import Session
 
 from modules.common.decimal_money import MONEY_QUANTUM, q_money, to_decimal
 from modules.common.errors import CodedHTTPException
+from modules.common.record_version import (
+    bump_version_only,
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 from modules.common.secrets_config import sanitize_log_message
 from modules.integrations.nafeza_client import (
     ExternalTrackingInterface,
@@ -171,6 +176,8 @@ class ContainerTrackingService:
                 detail=f"Container unit #{container_id} not found.",
             )
 
+        check_version_conflict(unit, expected_version=payload.version, table_name="container_lifecycle_units")
+
         if payload.container_number is not None:
             clean_num = validate_container_number(payload.container_number)
             if clean_num != unit.container_number:
@@ -208,6 +215,10 @@ class ContainerTrackingService:
         new_empty = payload.empty_returned_date if payload.empty_returned_date is not None else unit.empty_returned_date
         validate_container_dates(new_discharge, new_gate_out, new_empty)
 
+        verify_and_bump_version_or_409(
+            unit, expected_version=payload.version, table_name="container_lifecycle_units", db=self.db
+        )
+
         unit.discharge_date = new_discharge
         unit.gate_out_held_date = new_gate_out
         unit.empty_returned_date = new_empty
@@ -236,17 +247,23 @@ class ContainerTrackingService:
             if payload.empty_returned_date is not None:
                 demurrage.actual_return_date = new_empty
             self._recalculate_demurrage_charge(demurrage, unit)
+            bump_version_only(demurrage, table_name="container_demurrage_charges", db=self.db)
 
         self.db.commit()
         return self.repo.get_by_id(unit.id)
 
-    def soft_delete_container(self, container_id: int, user_id: Optional[int] = None) -> bool:
+    def soft_delete_container(
+        self, container_id: int, user_id: Optional[int] = None, expected_version: Optional[int] = None
+    ) -> bool:
         unit = self.repo.get_by_id(container_id)
         if not unit:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Container unit #{container_id} not found.",
             )
+        verify_and_bump_version_or_409(
+            unit, expected_version=expected_version, table_name="container_lifecycle_units", db=self.db
+        )
         unit.is_deleted = True
         unit.updated_by_user_id = user_id
         unit.updated_at = datetime.now(timezone.utc)
@@ -256,6 +273,7 @@ class ContainerTrackingService:
             demurrage.is_deleted = True
             demurrage.updated_by_user_id = user_id
             demurrage.updated_at = datetime.now(timezone.utc)
+            bump_version_only(demurrage, table_name="container_demurrage_charges", db=self.db)
 
         self.db.commit()
         return True
@@ -287,6 +305,8 @@ class ContainerTrackingService:
                 created_by_user_id=user_id,
             )
             self.repo.create_demurrage(demurrage)
+        else:
+            bump_version_only(demurrage, table_name="container_demurrage_charges", db=self.db)
 
         self._recalculate_demurrage_charge(demurrage, unit)
         self.db.commit()
@@ -329,6 +349,10 @@ class ContainerTrackingService:
                 created_by_user_id=user_id,
             )
             self.repo.create_demurrage(demurrage)
+        else:
+            verify_and_bump_version_or_409(
+                demurrage, expected_version=payload.version, table_name="container_demurrage_charges", db=self.db
+            )
 
         if payload.free_time_days is not None:
             demurrage.free_time_days = payload.free_time_days
@@ -440,6 +464,7 @@ class ContainerTrackingService:
                 updated = True
 
             if updated:
+                bump_version_only(unit, table_name="container_lifecycle_units", db=self.db)
                 note_marker = f"[{result.source_name}] {result.synced_at.strftime('%Y-%m-%d %H:%M')}"
                 if note_marker not in (unit.notes or ""):
                     unit.notes = f"{unit.notes}\n{note_marker}".strip() if unit.notes else note_marker
@@ -450,6 +475,7 @@ class ContainerTrackingService:
                     if unit.empty_returned_date and not demurrage.actual_return_date:
                         demurrage.actual_return_date = unit.empty_returned_date
                     self._recalculate_demurrage_charge(demurrage, unit)
+                    bump_version_only(demurrage, table_name="container_demurrage_charges", db=self.db)
                 self.db.commit()
 
         return {

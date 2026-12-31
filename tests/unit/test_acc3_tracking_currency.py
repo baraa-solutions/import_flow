@@ -107,11 +107,11 @@ def test_tracking_currency_follows_policy(db_session):
     assert tracking.total_cost_egp == 27000.00
 
     # 5. Policy currency changed after creation: recalculation keeps stored tracking currency
-    update_demurrage_policy_service(db_session, policy.policy_id, DemurragePolicyUpdate(currency="USD"))
+    update_demurrage_policy_service(db_session, policy.policy_id, DemurragePolicyUpdate(currency="USD", version=policy.version))
     recalculated = recalculate_and_update_tracking_service(
         db_session,
         tracking.tracking_id,
-        DemurrageTrackingUpdate(notes="Recalculated after policy currency update"),
+        DemurrageTrackingUpdate(notes="Recalculated after policy currency update", version=tracking.version),
     )
     assert recalculated.currency == "EUR"
     assert recalculated.exchange_rate == 54.0

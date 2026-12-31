@@ -144,9 +144,10 @@ def release_bank_lg(
 @router.delete("/{deposit_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Soft delete deposit")
 def delete_deposit(
     deposit_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = RefundableDepositsService(db)
-    service.delete_deposit(deposit_id)
+    service.delete_deposit(deposit_id, expected_version=version)
     return None

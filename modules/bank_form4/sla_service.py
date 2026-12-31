@@ -23,6 +23,10 @@ from modules.common.cairo_business_calendar import (
     load_active_bank_holidays,
     union_paused_business_days,
 )
+from modules.common.record_version import (
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 from modules.common.system_parameters import form4_bank_sla_business_days
 from modules.common.validators import not_found
 from modules.import_documentation.material_exception_authority import (
@@ -192,8 +196,11 @@ def update_bank_holiday_service(
     if not row:
         raise not_found("عطلة بنكية", holiday_id)
 
+    check_version_conflict(row, expected_version=payload.version, table_name="cairo_bank_holidays")
+
     updates = payload.model_dump(exclude_unset=True)
     updates.pop("reason", None)
+    updates.pop("version", None)
 
     if "verification_status" in updates and updates["verification_status"] is not None:
         updates["verification_status"] = _normalize_holiday_status(updates["verification_status"])
@@ -213,6 +220,10 @@ def update_bank_holiday_service(
                 "FORM4_D17_HOLIDAY_EXISTS",
                 holiday_date=updates["holiday_date"].isoformat(),
             )
+
+    verify_and_bump_version_or_409(
+        row, expected_version=payload.version, table_name="cairo_bank_holidays", db=db
+    )
 
     for key, value in updates.items():
         if key in ("name_ar", "name_en") and isinstance(value, str):
@@ -236,6 +247,7 @@ def delete_bank_holiday_service(
     reason: Optional[str] = None,
     actor: Optional[Any] = None,
     current_user: str = "system",
+    expected_version: Optional[int] = None,
 ) -> None:
     # Authority check BEFORE 404 lookup (403 before 404).
     authority = _require_holiday_manager(
@@ -248,6 +260,9 @@ def delete_bank_holiday_service(
     row = db.query(CairoBankHoliday).filter(CairoBankHoliday.holiday_id == holiday_id).first()
     if not row:
         raise not_found("عطلة بنكية", holiday_id)
+    verify_and_bump_version_or_409(
+        row, expected_version=expected_version, table_name="cairo_bank_holidays", db=db
+    )
     row.is_active = False
     row.updated_by = authority["approved_by"]
     row.updated_at = _now()
@@ -364,6 +379,7 @@ def _serialize_pause(row: Form4SlaPause) -> Dict[str, Any]:
         "updated_by": row.updated_by,
         "is_active": row.is_active,
         "is_open": row.pause_end_date is None,
+        "version": row.version or 1,
     }
 
 
@@ -551,6 +567,7 @@ def resume_form4_sla_pause_service(
     payload: Optional[Form4SlaPauseResume] = None,
     *,
     current_user: str = "system",
+    expected_version: Optional[int] = None,
 ) -> Dict[str, Any]:
     row = (
         db.query(Form4SlaPause)
@@ -559,6 +576,11 @@ def resume_form4_sla_pause_service(
     )
     if not row:
         raise not_found("فترة إيقاف مهلة نموذج 4", pause_id)
+
+    effective_version = (
+        payload.version if (payload is not None and payload.version is not None) else expected_version
+    )
+    check_version_conflict(row, expected_version=effective_version, table_name="form4_sla_pauses")
 
     if row.pause_end_date is not None:
         raise _d17_error(
@@ -575,6 +597,10 @@ def resume_form4_sla_pause_service(
             pause_start_date=row.pause_start_date.isoformat(),
             pause_end_date=end_date.isoformat(),
         )
+
+    verify_and_bump_version_or_409(
+        row, expected_version=effective_version, table_name="form4_sla_pauses", db=db
+    )
 
     now = _now()
     actor_name = (current_user or "system").strip() or "system"

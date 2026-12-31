@@ -6,6 +6,11 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from modules.common.decimal_money import MONEY_QUANTUM, ZERO, q_money, to_decimal
+from modules.common.record_version import (
+    bump_version_only,
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 from modules.common.validators import not_found
 from modules.import_files.model import ImportFile
 from modules.freight_booking.model import ShipmentBooking
@@ -132,26 +137,38 @@ def update_container_service(
 ) -> ShipmentContainer:
     """Updates an existing container entity."""
     container = get_container_by_id_service(db, container_id)
+    check_version_conflict(container, expected_version=req.version, table_name="shipment_containers")
 
+    clean_num = None
     if req.container_number is not None:
         clean_num = normalize_container_number(req.container_number)
         if clean_num != container.container_number:
             validate_unique_container_number(
                 db, container.import_file_id, clean_num, exclude_container_id=container_id
             )
-            container.container_number = clean_num
 
     update_data = req.model_dump(exclude_unset=True)
     update_data.pop("container_number", None)
+    update_data.pop("version", None)
+
+    new_discharge = update_data.get("discharge_date", container.discharge_date)
+    new_gate_out = update_data.get("gate_out_date", container.gate_out_date)
+    new_empty = update_data.get("empty_return_date", container.empty_return_date)
+    validate_container_dates(
+        discharge_date=new_discharge,
+        gate_out_date=new_gate_out,
+        empty_return_date=new_empty,
+    )
+
+    verify_and_bump_version_or_409(
+        container, expected_version=req.version, table_name="shipment_containers", db=db
+    )
+
+    if clean_num is not None and clean_num != container.container_number:
+        container.container_number = clean_num
 
     for field, val in update_data.items():
         setattr(container, field, val)
-
-    validate_container_dates(
-        discharge_date=container.discharge_date,
-        gate_out_date=container.gate_out_date,
-        empty_return_date=container.empty_return_date,
-    )
 
     container.updated_by = user
     updated = repository.update_container(db, container)
@@ -167,6 +184,7 @@ def gate_out_container_service(
     Registers container customs gate-out milestone and synchronizes with demurrage tracking session.
     """
     container = get_container_by_id_service(db, container_id)
+    check_version_conflict(container, expected_version=req.version, table_name="shipment_containers")
 
     effective_date = req.gate_out_date
     effective_ts = req.gate_out_timestamp
@@ -183,6 +201,10 @@ def gate_out_container_service(
         discharge_date=container.discharge_date,
         gate_out_date=effective_date,
         empty_return_date=container.empty_return_date,
+    )
+
+    verify_and_bump_version_or_409(
+        container, expected_version=req.version, table_name="shipment_containers", db=db
     )
 
     container.gate_out_date = effective_date
@@ -256,6 +278,7 @@ def empty_return_eir_service(
     for this individual container, and synchronizes with demurrage tracking session.
     """
     container = get_container_by_id_service(db, container_id)
+    check_version_conflict(container, expected_version=req.version, table_name="shipment_containers")
 
     effective_date = req.empty_return_date
     effective_ts = req.eir_timestamp
@@ -272,6 +295,10 @@ def empty_return_eir_service(
         discharge_date=container.discharge_date,
         gate_out_date=container.gate_out_date,
         empty_return_date=effective_date,
+    )
+
+    verify_and_bump_version_or_409(
+        container, expected_version=req.version, table_name="shipment_containers", db=db
     )
 
     clean_eir = req.eir_number.strip()
@@ -473,10 +500,13 @@ def get_container_ledger_service(db: Session, import_file_id: int) -> ContainerL
 
 
 def delete_container_service(
-    db: Session, container_id: int, user: str = "System"
+    db: Session, container_id: int, user: str = "System", expected_version: Optional[int] = None
 ) -> ShipmentContainer:
     """Soft deletes container entity."""
     container = get_container_by_id_service(db, container_id)
+    verify_and_bump_version_or_409(
+        container, expected_version=expected_version, table_name="shipment_containers", db=db
+    )
     deleted = repository.soft_delete_container(db, container, user)
     db.commit()
     return deleted
@@ -655,6 +685,7 @@ def sync_containers_from_file_service(
                 existing_rec.total_cost_egp = data["total_cost_egp"]
 
             existing_rec.updated_by = user
+            bump_version_only(existing_rec, table_name="shipment_containers", db=db)
             repository.update_container(db, existing_rec)
             result_list.append(existing_rec)
 

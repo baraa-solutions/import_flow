@@ -253,6 +253,7 @@ class CairoBankHoliday(Base):
         nullable=False,
     )
     updated_by = Column(String(100), nullable=False, default="system")
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
 
 class Form4SlaPause(Base):
@@ -306,6 +307,7 @@ class Form4SlaPause(Base):
         server_default=text("1"),
         index=True,
     )
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     import_file = relationship("ImportFile", foreign_keys=[import_file_id])
 

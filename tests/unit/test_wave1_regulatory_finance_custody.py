@@ -313,6 +313,7 @@ def test_fx_hedging_and_variance_calculation(db):
         FxHedgingAndVarianceUpdate(
             settlement_date=date(2026, 12, 1),
             settlement_rate=50.25,
+            version=fx.version,
         ),
     )
     assert updated.settlement_total_egp == 5025000.0
@@ -324,6 +325,7 @@ def test_fx_hedging_and_variance_calculation(db):
         fx.id,
         FxHedgingAndVarianceUpdate(
             settlement_rate=48.50,
+            version=updated.version,
         ),
     )
     assert gain_updated.variance_amount_egp == -50000.0  # 4,850,000 - 4,900,000

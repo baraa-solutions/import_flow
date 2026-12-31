@@ -125,6 +125,7 @@ class CBMCalculationUpdate(BaseModel):
     notes: Optional[str] = None
     is_stackable: Optional[bool] = None
     items: Optional[List[CBMItemCreate]] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class CBMCalculationResponse(CBMCalculationBase):
@@ -152,6 +153,7 @@ class CBMCalculationResponse(CBMCalculationBase):
     flat_only_containers_count: Optional[int] = None
     is_stackable: Optional[bool] = True
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None
@@ -200,6 +202,7 @@ class LinkToPORequest(BaseModel):
     import_file_id: Optional[int] = None
     po_id: Optional[int] = None
     project_id: Optional[int] = None
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class CloneCBMCalculationRequest(BaseModel):

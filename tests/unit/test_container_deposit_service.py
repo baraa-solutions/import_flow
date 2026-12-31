@@ -219,12 +219,14 @@ def test_update_and_soft_delete_deposit(db_session):
     updated = ContainerDepositService.update_deposit(
         db_session,
         deposit.deposit_id,
-        ContainerDepositUpdate(notes="Security deposit transferred via CIB bank voucher"),
+        ContainerDepositUpdate(notes="Security deposit transferred via CIB bank voucher", version=deposit.version),
         user="Tester",
     )
     assert "CIB bank voucher" in updated.notes
 
-    deleted = ContainerDepositService.soft_delete_deposit(db_session, deposit.deposit_id, user="Tester")
+    deleted = ContainerDepositService.soft_delete_deposit(
+        db_session, deposit.deposit_id, user="Tester", expected_version=updated.version
+    )
     assert deleted.is_active is False
 
     with pytest.raises(HTTPException) as exc:
@@ -255,6 +257,7 @@ def test_eir_return_and_30_day_overdue_rule(db_session):
         eir_return_number="EIR-HL-9922",
         eir_return_date=eir_recent,
         container_condition=ContainerCondition.SOUND_CLEAN,
+        version=deposit.version,
     )
     dep_recent = ContainerDepositService.record_eir_return(db_session, deposit.deposit_id, req1)
     assert dep_recent.refund_status == "CLAIM_SUBMITTED"
@@ -266,6 +269,7 @@ def test_eir_return_and_30_day_overdue_rule(db_session):
         eir_return_number="EIR-HL-OLD",
         eir_return_date=eir_old,
         container_condition=ContainerCondition.SOUND_CLEAN,
+        version=dep_recent.version,
     )
     dep_overdue = ContainerDepositService.record_eir_return(db_session, deposit.deposit_id, req2)
     assert dep_overdue.refund_status == "OVERDUE_30_DAYS"
@@ -286,13 +290,14 @@ def test_refund_recording_full_and_partial(db_session):
             payment_date=today - timedelta(days=20),
         ),
     )
-    ContainerDepositService.record_eir_return(
+    eir_a = ContainerDepositService.record_eir_return(
         db_session,
         deposit_a.deposit_id,
         RecordEIRReturnRequest(
             eir_return_number="EIR-ONE-01",
             eir_return_date=today - timedelta(days=10),
             container_condition=ContainerCondition.SOUND_CLEAN,
+            version=deposit_a.version,
         ),
     )
     ref_a = ContainerDepositService.record_refund(
@@ -302,6 +307,7 @@ def test_refund_recording_full_and_partial(db_session):
             refund_cheque_or_transfer_no="TRF-ONE-8877",
             refund_received_date=today,
             refund_amount_egp=18000.0,
+            version=eir_a.version,
         ),
     )
     assert ref_a.refund_status == "REFUNDED_FULL"
@@ -319,7 +325,7 @@ def test_refund_recording_full_and_partial(db_session):
             payment_date=today - timedelta(days=20),
         ),
     )
-    ContainerDepositService.record_eir_return(
+    eir_b = ContainerDepositService.record_eir_return(
         db_session,
         deposit_b.deposit_id,
         RecordEIRReturnRequest(
@@ -328,6 +334,7 @@ def test_refund_recording_full_and_partial(db_session):
             container_condition=ContainerCondition.DAMAGE_CLAIMED,
             deduction_amount_egp=3500.0,
             deduction_reason="Dent on side panel",
+            version=deposit_b.version,
         ),
     )
     ref_b = ContainerDepositService.record_refund(
@@ -337,6 +344,7 @@ def test_refund_recording_full_and_partial(db_session):
             refund_cheque_or_transfer_no="TRF-ONE-8878",
             refund_received_date=today,
             refund_amount_egp=21500.0,
+            version=eir_b.version,
         ),
     )
     assert ref_b.refund_status == "REFUNDED_PARTIAL"
@@ -356,7 +364,7 @@ def test_dispute_deduction_and_waiver(db_session):
             payment_date=today - timedelta(days=15),
         ),
     )
-    ContainerDepositService.record_eir_return(
+    deposit = ContainerDepositService.record_eir_return(
         db_session,
         deposit.deposit_id,
         RecordEIRReturnRequest(
@@ -364,6 +372,7 @@ def test_dispute_deduction_and_waiver(db_session):
             eir_return_date=today - timedelta(days=5),
             container_condition=ContainerCondition.CLEANING_FEE_DEDUCTED,
             deduction_amount_egp=2000.0,
+            version=deposit.version,
         ),
     )
     assert deposit.deduction_amount_egp == 2000.0
@@ -375,6 +384,7 @@ def test_dispute_deduction_and_waiver(db_session):
         DisputeDeductionRequest(
             dispute_reason="Floor was swept clean prior to return",
             revised_deduction_amount_egp=800.0,
+            version=deposit.version,
         ),
         user="OperationsLead",
     )
@@ -388,6 +398,7 @@ def test_dispute_deduction_and_waiver(db_session):
         DisputeDeductionRequest(
             dispute_reason="Carrier accepted inspection photos and waived charge",
             waived=True,
+            version=rev_res.version,
         ),
         user="OperationsLead",
     )
@@ -416,6 +427,7 @@ def test_overview_and_alerts_service(db_session):
         RecordEIRReturnRequest(
             eir_return_number="EIR-YM-01",
             eir_return_date=today - timedelta(days=40),
+            version=dep1.version,
         ),
     )
 
@@ -471,6 +483,7 @@ def test_container_deposit_rest_api_full_journey(client):
             "container_condition": "DAMAGE_CLAIMED",
             "deduction_amount_egp": 2500.0,
             "deduction_reason": "خدش بسيط بالباب",
+            "version": dep_data["version"],
         },
     )
     assert eir_res.status_code == 200
@@ -484,6 +497,7 @@ def test_container_deposit_rest_api_full_journey(client):
         json={
             "dispute_reason": "الخدش مسجل مسبقاً قبل استلام الحاوية",
             "waived": True,
+            "version": eir_res.json()["version"],
         },
     )
     assert disp_res.status_code == 200
@@ -496,6 +510,7 @@ def test_container_deposit_rest_api_full_journey(client):
             "refund_cheque_or_transfer_no": "CHQ-COS-112233",
             "refund_received_date": today,
             "refund_amount_egp": 32000.0,
+            "version": disp_res.json()["version"],
         },
     )
     assert ref_res.status_code == 200
@@ -507,6 +522,6 @@ def test_container_deposit_rest_api_full_journey(client):
     assert "total_active_deposits" in alerts_res.json()
 
     # 8. DELETE Soft-delete
-    del_res = client.delete(f"/api/v1/container-deposit/{dep_id}")
+    del_res = client.delete(f"/api/v1/container-deposit/{dep_id}?version={ref_res.json()['version']}")
     assert del_res.status_code == 200
     assert del_res.json()["is_active"] is False

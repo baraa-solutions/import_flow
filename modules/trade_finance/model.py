@@ -41,6 +41,7 @@ class ImportFinanceInstrument(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationships
     charges = relationship(
@@ -128,6 +129,7 @@ class FxHedgingAndVariance(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationship
     instrument = relationship("ImportFinanceInstrument", back_populates="fx_records")

@@ -50,6 +50,7 @@ class PortTerminalRate(Base):
     created_by = Column(String(100), default="System", nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     updated_by = Column(String(100), default="System", nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     __table_args__ = (
         UniqueConstraint("terminal_code", "container_size", "is_reefer", "effective_date", name="uq_port_terminal_rate_unique"),
@@ -99,6 +100,7 @@ class PortStorageAccrual(Base):
     created_by = Column(String(100), default="System", nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     updated_by = Column(String(100), default="System", nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     # Relationships
     import_file = relationship("ImportFile", foreign_keys=[import_file_id])

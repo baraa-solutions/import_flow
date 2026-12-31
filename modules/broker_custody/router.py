@@ -122,11 +122,12 @@ def update_customs_advance(
 )
 def delete_customs_advance(
     adv_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = BrokerCustodyService(db)
-    service.delete_customs_advance(adv_id, current_user=current_user.username)
+    service.delete_customs_advance(adv_id, current_user=current_user.username, expected_version=version)
     return None
 
 
@@ -173,11 +174,12 @@ def update_settlement_receipt(
 )
 def delete_settlement_receipt(
     receipt_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = BrokerCustodyService(db)
-    service.delete_settlement_receipt(receipt_id, current_user=current_user.username)
+    service.delete_settlement_receipt(receipt_id, current_user=current_user.username, expected_version=version)
     return None
 
 
@@ -282,11 +284,12 @@ def update_advance(
 )
 def delete_advance(
     advance_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = BrokerCustodyService(db)
-    service.delete_advance(advance_id, current_user=current_user.username)
+    service.delete_advance(advance_id, current_user=current_user.username, expected_version=version)
     return None
 
 

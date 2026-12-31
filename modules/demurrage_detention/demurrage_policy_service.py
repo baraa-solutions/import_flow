@@ -24,6 +24,11 @@ from sqlalchemy.orm.attributes import flag_modified
 from fastapi import HTTPException, status
 
 from modules.common.errors import best_effort
+from modules.common.record_version import (
+    bump_version_only,
+    check_version_conflict,
+    verify_and_bump_version_or_409,
+)
 from modules.common.system_parameters import get_float_parameter, get_parameter
 from modules.common.validators import not_found, require_active
 from modules.import_files.model import ImportFile
@@ -171,6 +176,8 @@ def update_demurrage_policy_service(
     if not policy:
         raise not_found("سياسة غرامات الخط الملاحي", policy_id)
 
+    check_version_conflict(policy, expected_version=req.version, table_name="demurrage_policies")
+
     if req.demurrage_tiers is not None:
         if len(req.demurrage_tiers) == 0:
             raise HTTPException(
@@ -194,7 +201,9 @@ def update_demurrage_policy_service(
         validate_no_duplicate_active_policy(existing, new_carrier, new_container)
 
     update_payload = req.model_dump(exclude_unset=True)
+    update_payload.pop("version", None)
     old_data_snapshot = {k: getattr(policy, k, None) for k in update_payload.keys()}
+    verify_and_bump_version_or_409(policy, expected_version=req.version, table_name="demurrage_policies", db=db)
     repository.update_policy(db, policy, update_payload, user=user)
     db.commit()
     db.refresh(policy)
@@ -217,8 +226,11 @@ def update_demurrage_policy_service(
     return policy
 
 
-def delete_demurrage_policy_service(db: Session, policy_id: int, user: str = "System") -> DemurragePolicy:
+def delete_demurrage_policy_service(
+    db: Session, policy_id: int, user: str = "System", expected_version: Optional[int] = None
+) -> DemurragePolicy:
     policy = get_demurrage_policy_by_id_service(db, policy_id)
+    verify_and_bump_version_or_409(policy, expected_version=expected_version, table_name="demurrage_policies", db=db)
     repository.delete_policy(db, policy, user=user)
     db.commit()
     db.refresh(policy)
@@ -342,6 +354,7 @@ def register_free_days_agreement_service(
         if warning:
             stale_codes.append(trk.tracking_code)
         trk.updated_by = user
+        bump_version_only(trk, table_name="demurrage_trackings", db=db)
 
     # 4. Cost avoidance against the standard free days (system parameters)
     standard_free_days = _standard_free_days(db)
@@ -537,7 +550,9 @@ def get_terminal_by_id_service(db: Session, terminal_id: int) -> Terminal:
 
 def update_terminal_service(db: Session, terminal_id: int, req: TerminalUpdate, user: str = "System") -> Terminal:
     terminal = get_terminal_by_id_service(db, terminal_id)
+    check_version_conflict(terminal, expected_version=req.version, table_name="terminals")
     update_data = req.model_dump(exclude_unset=True)
+    update_data.pop("version", None)
     if "terminal_code" in update_data and update_data["terminal_code"] != terminal.terminal_code:
         dup = repository.get_terminal_by_code(db, update_data["terminal_code"])
         if dup and dup.terminal_id != terminal_id:
@@ -545,6 +560,7 @@ def update_terminal_service(db: Session, terminal_id: int, req: TerminalUpdate, 
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"كود المحطة '{update_data['terminal_code']}' مسجل مسبقاً.",
             )
+    verify_and_bump_version_or_409(terminal, expected_version=req.version, table_name="terminals", db=db)
     for k, v in update_data.items():
         setattr(terminal, k, v)
     terminal.updated_by = user
@@ -633,7 +649,9 @@ def get_carrier_by_id_service(db: Session, carrier_id: int) -> Carrier:
 
 def update_carrier_service(db: Session, carrier_id: int, req: CarrierUpdate, user: str = "System") -> Carrier:
     carrier = get_carrier_by_id_service(db, carrier_id)
+    check_version_conflict(carrier, expected_version=req.version, table_name="carriers")
     update_data = req.model_dump(exclude_unset=True)
+    update_data.pop("version", None)
     if "carrier_code" in update_data and update_data["carrier_code"] != carrier.carrier_code:
         dup = repository.get_carrier_by_code(db, update_data["carrier_code"])
         if dup and dup.carrier_id != carrier_id:
@@ -641,6 +659,7 @@ def update_carrier_service(db: Session, carrier_id: int, req: CarrierUpdate, use
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"كود الخط الملاحي '{update_data['carrier_code']}' مسجل مسبقاً.",
             )
+    verify_and_bump_version_or_409(carrier, expected_version=req.version, table_name="carriers", db=db)
     for k, v in update_data.items():
         setattr(carrier, k, v)
     carrier.updated_by = user

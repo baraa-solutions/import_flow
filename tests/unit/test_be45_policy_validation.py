@@ -68,7 +68,7 @@ def test_policy_update_duplicate_rejected_409(db_session):
         update_demurrage_policy_service(
             db_session,
             p2.policy_id,
-            DemurragePolicyUpdate(carrier_name="MSC"),
+            DemurragePolicyUpdate(carrier_name="MSC", version=p2.version),
             user="tester",
         )
     assert "409" in str(exc_info.value)
@@ -77,7 +77,7 @@ def test_policy_update_duplicate_rejected_409(db_session):
     updated = update_demurrage_policy_service(
         db_session,
         p1.policy_id,
-        DemurragePolicyUpdate(carrier_name="MSC", notes="Updated notes"),
+        DemurragePolicyUpdate(carrier_name="MSC", notes="Updated notes", version=p1.version),
         user="tester",
     )
     assert updated.notes == "Updated notes"
@@ -94,7 +94,7 @@ def test_empty_tiers_on_update_rejected_422(db_session):
         update_demurrage_policy_service(
             db_session,
             p.policy_id,
-            DemurragePolicyUpdate(demurrage_tiers=[]),
+            DemurragePolicyUpdate(demurrage_tiers=[], version=p.version),
             user="tester",
         )
     assert "422" in str(exc_info.value)
@@ -104,7 +104,7 @@ def test_empty_tiers_on_update_rejected_422(db_session):
         update_demurrage_policy_service(
             db_session,
             p.policy_id,
-            DemurragePolicyUpdate(detention_tiers=[]),
+            DemurragePolicyUpdate(detention_tiers=[], version=p.version),
             user="tester",
         )
     assert "422" in str(exc_info.value)
@@ -139,8 +139,8 @@ def test_reactivate_inactive_duplicate_rejected_409(db_session):
         user="tester",
     )
     # Deactivate p1
-    update_demurrage_policy_service(
-        db_session, p1.policy_id, DemurragePolicyUpdate(is_active=False), user="tester"
+    p1 = update_demurrage_policy_service(
+        db_session, p1.policy_id, DemurragePolicyUpdate(is_active=False, version=p1.version), user="tester"
     )
 
     # Now create another 40HC policy
@@ -153,6 +153,6 @@ def test_reactivate_inactive_duplicate_rejected_409(db_session):
     # Trying to reactivate p1 now conflicts with p3
     with pytest.raises(Exception) as exc_info:
         update_demurrage_policy_service(
-            db_session, p1.policy_id, DemurragePolicyUpdate(is_active=True), user="tester"
+            db_session, p1.policy_id, DemurragePolicyUpdate(is_active=True, version=p1.version), user="tester"
         )
     assert "409" in str(exc_info.value)

@@ -60,6 +60,7 @@ class ContainerDepositLedger(Base):
 
     # Audit & Soft-Delete Fields
     is_active = Column(Boolean, default=True, index=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     created_by = Column(String(100), default="System", nullable=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)

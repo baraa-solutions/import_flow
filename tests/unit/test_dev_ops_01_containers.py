@@ -203,6 +203,7 @@ class TestContainersService:
             truck_plate_number="ط ص ع 9876",
             driver_name="محمود عبد العزيز",
             notes="تم الخروج مع حراسة جمركية",
+            version=container.version,
         )
         gated = gate_out_container_service(db_session, container.container_id, gate_out_req, user="logistics_agent")
         assert gated.status == "Gate Out"
@@ -216,6 +217,7 @@ class TestContainersService:
             depot_name="مستودع العامرية للخطوط الملاحية",
             condition_at_return="Good",
             notes="تم استلام إيصال EIR بدون ملاحظات",
+            version=gated.version,
         )
         returned = empty_return_container_service(db_session, container.container_id, return_req, user="logistics_agent")
         assert returned.status == "Returned Empty"
@@ -353,6 +355,7 @@ class TestContainersService:
             gate_out_date=date(2026, 9, 11),
             empty_return_date=date(2026, 9, 21),
             exchange_rate=50.0,
+            version=tracking.version,
         )
         recalculate_and_update_tracking_service(db_session, tracking.tracking_id, req, user="demurrage_officer")
 
@@ -373,7 +376,7 @@ class TestContainersService:
                 import_file_id=sample_import_file.import_file_id,
             ),
         )
-        deleted = delete_container_service(db_session, c.container_id, user="admin")
+        deleted = delete_container_service(db_session, c.container_id, user="admin", expected_version=c.version)
         assert deleted.is_active is False
 
         # Attempt to get should 404
@@ -424,6 +427,7 @@ class TestContainersAPIEndpoints:
                 "gate_out_date": "2026-09-08",
                 "truck_plate_number": "د ق ط 1122",
                 "driver_name": "أحمد حسن",
+                "version": data["version"],
             },
         )
         assert go_resp.status_code == 200
@@ -436,6 +440,7 @@ class TestContainersAPIEndpoints:
                 "empty_return_date": "2026-09-14",
                 "eir_number": "EIR-2026-MEDU",
                 "depot_name": "ساحة كنج مريوط",
+                "version": go_resp.json()["version"],
             },
         )
         assert ret_resp.status_code == 200
@@ -443,6 +448,6 @@ class TestContainersAPIEndpoints:
         assert ret_resp.json()["eir_number"] == "EIR-2026-MEDU"
 
         # 6. DELETE /api/v1/containers/{id}
-        del_resp = client.delete(f"/api/v1/containers/{container_id}")
+        del_resp = client.delete(f"/api/v1/containers/{container_id}?version={ret_resp.json()['version']}")
         assert del_resp.status_code == 200
         assert del_resp.json()["is_active"] is False

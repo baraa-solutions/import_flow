@@ -228,7 +228,7 @@ def test_tracking_creation_and_update_future_dates_rejected(db):
         dd.recalculate_and_update_tracking_service(
             db,
             tracking.tracking_id,
-            DemurrageTrackingUpdate(gate_out_date=tomorrow),
+            DemurrageTrackingUpdate(gate_out_date=tomorrow, version=tracking.version),
         )
     assert exc.value.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
@@ -238,7 +238,7 @@ def test_tracking_creation_and_update_future_dates_rejected(db):
             db,
             tracking.tracking_id,
             "MSCU1234567",
-            ContainerIndividualUpdate(gate_out_date=tomorrow),
+            ContainerIndividualUpdate(gate_out_date=tomorrow, version=tracking.version),
         )
     assert exc.value.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 

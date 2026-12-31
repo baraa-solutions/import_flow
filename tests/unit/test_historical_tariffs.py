@@ -436,7 +436,7 @@ def test_terminal_and_carrier_service_crud(db: Session):
     assert term_fetched.terminal_name_en == "Tahya Misr Test Terminal"
 
     term_updated = update_terminal_service(
-        db, term.terminal_id, TerminalUpdate(notes="ملاحظات محدثة"), user="test_user"
+        db, term.terminal_id, TerminalUpdate(notes="ملاحظات محدثة", version=term.version), user="test_user"
     )
     assert term_updated.notes == "ملاحظات محدثة"
 
@@ -477,7 +477,7 @@ def test_terminal_and_carrier_service_crud(db: Session):
     assert carr_fetched.carrier_name == "CMA CGM Service Test"
 
     carr_updated = update_carrier_service(
-        db, carr.carrier_id, CarrierUpdate(carrier_name_ar="سي إم إيه المحدثة"), user="test_user"
+        db, carr.carrier_id, CarrierUpdate(carrier_name_ar="سي إم إيه المحدثة", version=carr.version), user="test_user"
     )
     assert carr_updated.carrier_name_ar == "سي إم إيه المحدثة"
 
