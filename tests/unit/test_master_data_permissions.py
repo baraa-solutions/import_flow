@@ -187,6 +187,7 @@ def _seed_fixtures(db: Session) -> dict[str, int]:
         "currency_id": usd.currency_id,
         "incoterm_id": incoterm.incoterm_id,
         "responsibility_id": resp.responsibility_id,
+        "responsibility_version": resp.version,
     }
 
 
@@ -348,6 +349,7 @@ def test_master_data_crud_role_matrix_http(
     # delete
     delete_resp = client.delete(
         f"/api/v1/incoterm-responsibilities/{fixtures['responsibility_id']}",
+        params={"version": fixtures["responsibility_version"]},
         headers=headers,
     )
     if can_delete:
@@ -432,5 +434,9 @@ def test_delete_incoterm_responsibility_denied_for_non_admin_roles(rbac_env):
         assert resp.status_code == 403, f"Expected 403 for {role_code}, got {resp.status_code}: {resp.text}"
 
     _admin, admin_headers = users["ADMIN"]
-    resp = client.delete(f"/api/v1/incoterm-responsibilities/{rid}", headers=admin_headers)
+    resp = client.delete(
+        f"/api/v1/incoterm-responsibilities/{rid}",
+        params={"version": fixtures["responsibility_version"]},
+        headers=admin_headers,
+    )
     assert resp.status_code == 200, resp.text

@@ -449,12 +449,19 @@ def test_ticket_rules(db, imp):
         import_file_id=imp.import_file_id, issue_category="Other", severity="critical", description="valid one"))
     assert t.severity == "Critical"
     resolved = dca_service.resolve_rectification_ticket_service(
-        db, t.ticket_id, dca_service.DiscrepancyTicketResolve(supplier_response="ok", resolved_by="spoof"),
-        current_user_name="real-user")
+        db,
+        t.ticket_id,
+        dca_service.DiscrepancyTicketResolve(supplier_response="ok", resolved_by="spoof", version=t.version),
+        current_user_name="real-user",
+    )
     assert resolved.resolved_by == "real-user"
     with pytest.raises(HTTPException) as e:
         dca_service.resolve_rectification_ticket_service(
-            db, t.ticket_id, dca_service.DiscrepancyTicketResolve(supplier_response="again"), current_user_name="u")
+            db,
+            t.ticket_id,
+            dca_service.DiscrepancyTicketResolve(supplier_response="again", version=resolved.version),
+            current_user_name="u",
+        )
     assert e.value.status_code == 409
     assert e.value.detail["code"] == "DCA_TICKET_CLOSED"
 

@@ -209,11 +209,13 @@ def test_delete_responsibility_soft_deletes_and_hides_from_defaults():
         db.commit()
         db.refresh(resp_row)
         rid = resp_row.responsibility_id
+        rver = resp_row.version
 
         # Permission check: master_data.view alone must NOT be allowed to delete
         viewer_client = _build_client(db, viewer_only)
         denied = viewer_client.delete(
             f"/api/v1/incoterm-responsibilities/{rid}",
+            params={"version": rver},
             headers={"X-User-Name": viewer_only.username},
         )
         assert denied.status_code == 403, denied.text
@@ -222,6 +224,7 @@ def test_delete_responsibility_soft_deletes_and_hides_from_defaults():
         deleter_client = _build_client(db, deleter)
         deleted = deleter_client.delete(
             f"/api/v1/incoterm-responsibilities/{rid}",
+            params={"version": rver},
             headers={"X-User-Name": deleter.username},
         )
         assert deleted.status_code == 200, deleted.text

@@ -298,7 +298,7 @@ def test_supplier_create_update_records_actor(strict_client, operator, admin):
     assert forbidden.status_code == 403, forbidden.text
     updated = strict_client.put(
         f"/api/v1/suppliers/{body['supplier_id']}",
-        json={"notes": "checked", "updated_by": "spoofed"},
+        json={"notes": "checked", "updated_by": "spoofed", "version": body["version"]},
         headers=_bearer(admin),
     )
     assert updated.status_code == 200, updated.text
@@ -362,7 +362,11 @@ def test_incoterm_create_and_delete_record_actor(strict_client, admin):
     assert created.status_code == 200, created.text
     body = created.json()
     assert body["created_by"] == admin.username
-    deleted = strict_client.delete(f"/api/v1/incoterms/{body['incoterm_id']}", headers=_bearer(admin))
+    deleted = strict_client.delete(
+        f"/api/v1/incoterms/{body['incoterm_id']}",
+        params={"row_version": body["row_version"]},
+        headers=_bearer(admin),
+    )
     assert deleted.status_code == 200, deleted.text
     assert deleted.json()["updated_by"] == admin.username
 

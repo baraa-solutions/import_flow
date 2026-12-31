@@ -901,18 +901,30 @@ def test_bex_t05_rest_actor_stamping_projects_locations_expense_catalog(import_e
     proj = db.query(Project).filter(Project.project_id == proj_id).first()
     assert proj.created_by == user.username
 
-    p_upd = client.put(f"/api/v1/projects/{proj_id}", headers=headers, json={"notes": "updated"})
+    p_upd = client.put(
+        f"/api/v1/projects/{proj_id}",
+        headers=headers,
+        json={"notes": "updated", "version": p_resp.json()["version"]},
+    )
     assert p_upd.status_code == 200, p_upd.text
     db.refresh(proj)
     assert proj.updated_by == user.username
 
-    p_del = client.delete(f"/api/v1/projects/{proj_id}", headers=headers)
+    p_del = client.delete(
+        f"/api/v1/projects/{proj_id}",
+        params={"version": p_upd.json()["version"]},
+        headers=headers,
+    )
     assert p_del.status_code == 200, p_del.text
     db.refresh(proj)
     assert proj.is_active is False
     assert proj.updated_by == user.username
 
-    p_res = client.post(f"/api/v1/projects/{proj_id}/restore", headers=headers)
+    p_res = client.post(
+        f"/api/v1/projects/{proj_id}/restore",
+        params={"version": p_del.json()["version"]},
+        headers=headers,
+    )
     assert p_res.status_code == 200, p_res.text
     db.refresh(proj)
     assert proj.is_active is True
@@ -935,18 +947,30 @@ def test_bex_t05_rest_actor_stamping_projects_locations_expense_catalog(import_e
     loc = db.query(TransportLocation).filter(TransportLocation.location_id == loc_id).first()
     assert loc.created_by == user.username
 
-    l_upd = client.put(f"/api/v1/transport-locations/{loc_id}", headers=headers, json={"notes": "loc updated"})
+    l_upd = client.put(
+        f"/api/v1/transport-locations/{loc_id}",
+        headers=headers,
+        json={"notes": "loc updated", "version": l_resp.json()["version"]},
+    )
     assert l_upd.status_code == 200, l_upd.text
     db.refresh(loc)
     assert loc.updated_by == user.username
 
-    l_del = client.delete(f"/api/v1/transport-locations/{loc_id}", headers=headers)
+    l_del = client.delete(
+        f"/api/v1/transport-locations/{loc_id}",
+        params={"version": l_upd.json()["version"]},
+        headers=headers,
+    )
     assert l_del.status_code == 200, l_del.text
     db.refresh(loc)
     assert loc.is_active is False
     assert loc.updated_by == user.username
 
-    l_res = client.post(f"/api/v1/transport-locations/{loc_id}/restore", headers=headers)
+    l_res = client.post(
+        f"/api/v1/transport-locations/{loc_id}/restore",
+        params={"version": l_del.json()["version"]},
+        headers=headers,
+    )
     assert l_res.status_code == 200, l_res.text
     db.refresh(loc)
     assert loc.is_active is True
@@ -971,7 +995,7 @@ def test_bex_t05_rest_actor_stamping_projects_locations_expense_catalog(import_e
     e_upd = client.put(
         f"/api/v1/expense-catalog/{exp_code}",
         headers=headers,
-        json={"canonical_name_en": "Actor Test Updated"},
+        json={"canonical_name_en": "Actor Test Updated", "version": e_resp.json()["version"]},
     )
     assert e_upd.status_code == 200, e_upd.text
     db.refresh(exp)
@@ -980,13 +1004,17 @@ def test_bex_t05_rest_actor_stamping_projects_locations_expense_catalog(import_e
     e_pat = client.post(
         f"/api/v1/expense-catalog/{exp_code}/patterns",
         headers=headers,
-        json={"pattern": "ACTOR_MATCH"},
+        json={"pattern": "ACTOR_MATCH", "version": e_upd.json()["version"]},
     )
     assert e_pat.status_code == 200, e_pat.text
     db.refresh(exp)
     assert exp.updated_by == user.username
 
-    e_del = client.delete(f"/api/v1/expense-catalog/{exp_code}", headers=headers)
+    e_del = client.delete(
+        f"/api/v1/expense-catalog/{exp_code}",
+        params={"version": e_pat.json()["version"]},
+        headers=headers,
+    )
     assert e_del.status_code == 200, e_del.text
     db.refresh(exp)
     assert exp.is_active is False

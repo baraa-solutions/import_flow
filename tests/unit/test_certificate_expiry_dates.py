@@ -36,7 +36,11 @@ def test_company_expiries_are_saved_returned_and_updated(db):
     response = ImportCompanyResponse.model_validate(company, from_attributes=True)
     assert response.wipo_expiry == date(2026, 12, 1)
 
-    updated = update_import_company(db, company.company_id, ImportCompanyUpdate(iso_9001_expiry=date(2027, 3, 1)))
+    updated = update_import_company(
+        db,
+        company.company_id,
+        ImportCompanyUpdate(iso_9001_expiry=date(2027, 3, 1), version=company.version),
+    )
     assert updated.iso_9001_expiry == date(2027, 3, 1)
     assert updated.wipo_expiry == date(2026, 12, 1)
 
@@ -72,7 +76,11 @@ def test_supplier_update_clears_expiry_on_explicit_null_but_keeps_other_fields(d
 
     # Explicit null on an expiry clears it; null on a regular field (notes) is still ignored;
     # unset fields (euipo_expiry) are untouched.
-    updated = update_supplier_service(db, supplier.supplier_id, SupplierUpdate(wipo_expiry=None, notes=None))
+    updated = update_supplier_service(
+        db,
+        supplier.supplier_id,
+        SupplierUpdate(wipo_expiry=None, notes=None, version=supplier.version),
+    )
     assert updated.wipo_expiry is None
     assert updated.euipo_expiry == date(2027, 2, 1)
     assert updated.notes == "keep me"
