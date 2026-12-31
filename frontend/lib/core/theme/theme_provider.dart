@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'app_semantic_colors.dart';
+
 /// Persisted theme mode state for Sorour Logistics / ImportFlow ERP.
 /// Saved to secure storage so preference survives app restarts.
 ///
@@ -10,6 +12,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 ///   ref.read(themeModeProvider.notifier).setThemeMode(ThemeMode.dark);
 final themeModeProvider =
     StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) => ThemeModeNotifier());
+
+/// Persisted palette selection (`beigePalette` / `classic`).
+/// Defaults to [ThemePalette.beigePalette] (owner-approved Wave F palette).
+final themePaletteProvider =
+    StateNotifierProvider<ThemePaletteNotifier, ThemePalette>(
+        (ref) => ThemePaletteNotifier());
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   static const _storageKey = 'importflow_theme_mode';
@@ -56,4 +64,42 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   }
 
   bool get isDarkMode => state == ThemeMode.dark;
+}
+
+class ThemePaletteNotifier extends StateNotifier<ThemePalette> {
+  static const _storageKey = 'importflow_theme_palette';
+  static const _storage = FlutterSecureStorage();
+
+  ThemePaletteNotifier() : super(ThemePalette.beigePalette) {
+    _loadSavedPalette();
+  }
+
+  Future<void> _loadSavedPalette() async {
+    try {
+      final saved = await _storage.read(key: _storageKey);
+      if (saved == ThemePalette.classic.name) {
+        state = ThemePalette.classic;
+      } else if (saved == ThemePalette.beigePalette.name) {
+        state = ThemePalette.beigePalette;
+      }
+    } catch (_) {
+      // fallback to default beigePalette
+    }
+  }
+
+  Future<void> setPalette(ThemePalette palette) async {
+    state = palette;
+    try {
+      await _storage.write(key: _storageKey, value: palette.name);
+    } catch (_) {}
+  }
+
+  Future<void> togglePalette() async {
+    final next = state == ThemePalette.beigePalette
+        ? ThemePalette.classic
+        : ThemePalette.beigePalette;
+    await setPalette(next);
+  }
+
+  bool get isBeigePalette => state == ThemePalette.beigePalette;
 }

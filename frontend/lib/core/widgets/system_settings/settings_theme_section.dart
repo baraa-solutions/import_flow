@@ -24,6 +24,9 @@ class SettingsThemeSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final currentPalette = ref.watch(themePaletteProvider);
+    final semantic = context.semanticColors;
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -86,6 +89,47 @@ class SettingsThemeSection extends StatelessWidget {
             borderColor: borderColor,
           ),
           const SizedBox(height: 16),
+          Text(
+            isArabic ? 'لوحة الألوان:' : 'Color Palette:',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: semantic.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SettingsOptionCard(
+            isDark: isDark,
+            isSelected: currentPalette == ThemePalette.beigePalette,
+            icon: Icons.layers_outlined,
+            title: isArabic ? 'لوحة الدفتر الدافئ' : 'Beige Ledger (palette_tokens)',
+            badge: isArabic ? 'المعتمدة' : 'Approved',
+            subtitle: isArabic
+                ? 'بيج دافئ للوضع الفاتح وداكن كحلي من 3 طبقات مع خط Cairo و JetBrains Mono'
+                : 'Warm beige light mode and 3-layer navy dark mode with Cairo & JetBrains Mono',
+            onTap: () {
+              ref.read(themePaletteProvider.notifier).setPalette(ThemePalette.beigePalette);
+            },
+            cardBg: cardBg,
+            borderColor: borderColor,
+          ),
+          const SizedBox(height: 10),
+          SettingsOptionCard(
+            isDark: isDark,
+            isSelected: currentPalette == ThemePalette.classic,
+            icon: Icons.palette_outlined,
+            title: isArabic ? 'اللوحة الكلاسيكية' : 'Classic Enterprise',
+            badge: isArabic ? 'تقليدي' : 'Legacy',
+            subtitle: isArabic
+                ? 'اللوحة الرمادية والزرقاء السابقة للتوافق مع التفضيلات القديمة'
+                : 'Previous slate and blue palette retained for compatibility',
+            onTap: () {
+              ref.read(themePaletteProvider.notifier).setPalette(ThemePalette.classic);
+            },
+            cardBg: cardBg,
+            borderColor: borderColor,
+          ),
+          const SizedBox(height: 16),
           // Enterprise Palette Display
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -110,15 +154,15 @@ class SettingsThemeSection extends StatelessWidget {
                 ),
                 Row(
                   children: [
-                    _buildColorBadge('Charcoal', AppTheme.charcoal),
+                    _buildColorBadge('Primary', semantic.accent),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Cobalt', AppTheme.cobalt),
+                    _buildColorBadge('Brand', semantic.brand),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Emerald', AppTheme.emerald),
+                    _buildColorBadge('Success', semantic.successFg),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Orange', AppTheme.orange),
+                    _buildColorBadge('Warning', semantic.warningFg),
                     const SizedBox(width: 6),
-                    _buildColorBadge('Crimson', AppTheme.crimson),
+                    _buildColorBadge('Danger', semantic.dangerFg),
                   ],
                 ),
               ],

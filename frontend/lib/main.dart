@@ -325,6 +325,7 @@ class _SorourLogisticsAppState extends ConsumerState<SorourLogisticsApp>
     final reloadKey = ref.watch(appReloadKeyProvider);
     final locale = ref.watch(localeProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final themePalette = ref.watch(themePaletteProvider);
     final density = ref.watch(displayDensityProvider);
 
     return KeyedSubtree(
@@ -338,8 +339,16 @@ class _SorourLogisticsAppState extends ConsumerState<SorourLogisticsApp>
           navigatorKey: rootNavigatorKey,
           debugShowCheckedModeBanner: false,
           title: 'Sorour Logistics ERP (v${ApiConstants.clientVersion})',
-          theme: AppTheme.lightTheme.copyWith(visualDensity: density.visualDensity),
-          darkTheme: AppTheme.darkTheme.copyWith(visualDensity: density.visualDensity),
+          theme: AppTheme.buildTheme(
+            Brightness.light,
+            palette: themePalette,
+            density: density,
+          ),
+          darkTheme: AppTheme.buildTheme(
+            Brightness.dark,
+            palette: themePalette,
+            density: density,
+          ),
           themeMode: themeMode,
           scrollBehavior: AppCustomScrollBehavior(),
           locale: locale,
