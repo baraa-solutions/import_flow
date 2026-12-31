@@ -39,13 +39,16 @@ _DIGIT_MAP = (
     ("۰", "0"), ("۱", "1"), ("۲", "2"), ("۳", "3"), ("۴", "4"),
     ("۵", "5"), ("۶", "6"), ("۷", "7"), ("۸", "8"), ("۹", "9"),
 )
-_STRIP_CHARS = (" ", "-", "–", "—")
+_STRIP_CHARS = (" ", "-", "–", "—", "\u00a0")
 
 
 def _sql_normalize_acid(col_expr: str) -> str:
     """Return a pure SQLite expression normalizing whitespace, hyphens, and Arabic-Indic/Persian digits."""
     expr = f"TRIM(COALESCE({col_expr}, ''))"
-    expr = f"REPLACE(REPLACE(REPLACE({expr}, CHAR(9), ''), CHAR(10), ''), CHAR(13), '')"
+    expr = (
+        f"REPLACE(REPLACE(REPLACE(REPLACE(REPLACE({expr}, "
+        f"CHAR(9), ''), CHAR(10), ''), CHAR(11), ''), CHAR(12), ''), CHAR(13), '')"
+    )
     for ch in _STRIP_CHARS:
         expr = f"REPLACE({expr}, '{ch}', '')"
     for src, dst in _DIGIT_MAP:
@@ -195,7 +198,11 @@ END;
 
 
 def _check_existing_root_acid_duplicates(conn: sa.Connection) -> None:
-    """Fail loudly (with masked ACIDs) if duplicate active root ACIDs already exist."""
+    """Fail loudly (with masked ACIDs) if duplicate active root non-placeholder ACIDs exist.
+
+    Predicate matches ``uq_import_files_root_acid`` (all non-empty active root values
+    outside ``ACID_PENDING_VALUES`` — including non-19-digit strings like ``'TBD'``).
+    """
     rows = conn.execute(
         sa.text(
             "SELECT import_file_id, acid_number FROM import_files "
@@ -203,12 +210,12 @@ def _check_existing_root_acid_duplicates(conn: sa.Connection) -> None:
         )
     ).fetchall()
     from collections import defaultdict
-    from modules.common.acid_rules import is_valid_issued_acid, mask_acid, normalize_acid_value
+    from modules.common.acid_rules import ACID_PENDING_VALUES, mask_acid, normalize_acid_value
 
     buckets: dict[str, list[int]] = defaultdict(list)
     for fid, acid in rows:
-        norm = normalize_acid_value(acid)
-        if is_valid_issued_acid(norm):
+        norm = normalize_acid_value(acid).upper()
+        if norm and norm not in ACID_PENDING_VALUES:
             buckets[norm].append(fid)
     dups = {k: v for k, v in buckets.items() if len(v) > 1}
     if dups:
@@ -221,7 +228,11 @@ def upgrade() -> None:
     if not _table_exists(conn, "import_files"):
         return
 
-    # 1. OD-07: Add reopened_after_export flag idempotently.
+    # 1. Pre-flight check BEFORE any schema DDL so failure leaves the DB untouched.
+    if conn.dialect.name == "sqlite":
+        _check_existing_root_acid_duplicates(conn)
+
+    # 2. OD-07: Add reopened_after_export flag idempotently.
     if not _column_exists(conn, "import_files", "reopened_after_export"):
         with op.batch_alter_table("import_files") as batch_op:
             batch_op.add_column(
@@ -235,9 +246,6 @@ def upgrade() -> None:
 
     if conn.dialect.name != "sqlite":
         return
-
-    # 2. Pre-flight check for existing active root duplicates.
-    _check_existing_root_acid_duplicates(conn)
 
     # 3. Partial unique index on active root rows (excluding waiting/placeholder values).
     conn.exec_driver_sql(f"DROP INDEX IF EXISTS {INDEX_NAME}")

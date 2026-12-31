@@ -480,9 +480,11 @@ def detect_modality_from_fields(
     if is_courier or is_air:
         if acid_requirement == "EXEMPT_POSTAL":
             return MODALITY_COURIER_EXEMPT if is_courier else MODALITY_AIR_EXEMPT
-        elif acid_requirement == "MANDATORY" and (total_weight_kg == 0.0 and total_fob_usd == 0.0):
+        elif acid_requirement == "MANDATORY" and (
+            total_fob_usd is None or (total_weight_kg == 0.0 and total_fob_usd == 0.0)
+        ):
             return MODALITY_COURIER_COMMERCIAL if is_courier else MODALITY_AIR_COMMERCIAL
-        return auto_detect_modality(is_courier=is_courier, total_weight_kg=total_weight_kg, total_fob_usd=total_fob_usd)
+        return auto_detect_modality(is_courier=is_courier, total_weight_kg=total_weight_kg, total_fob_usd=total_fob_usd or 0.0)
 
     if "BULK" in mode_str or "صب" in (shipment_mode or ""):
         return MODALITY_SEA_BULK
@@ -670,11 +672,19 @@ def evaluate_acid_requirement(
     mode_str = (shipment_mode or "").strip().lower()
     sub_mode_str = (shipment_sub_mode or "").strip().lower()
     weight = float(gross_weight_kg or 0.0)
-    value = float(customs_value_usd or 0.0)
 
     # Ocean shipments are always mandatory
     if "sea" in mode_str or "ocean" in mode_str or mode_str in ["fcl", "lcl"]:
         return "MANDATORY", "Ocean shipments require mandatory ACID"
+
+    # Fail closed: unknown / unconvertible customs value (e.g. mixed or missing currencies)
+    if customs_value_usd is None:
+        return (
+            "MANDATORY",
+            "Customs value unavailable (mixed or unknown invoice currencies); ACID is mandatory",
+        )
+
+    value = float(customs_value_usd or 0.0)
 
     # Air Freight & Express Courier
     if weight > 50.0 or value > 2000.0:
@@ -709,7 +719,7 @@ def _extract_weight_and_value(
     packing_lists: Optional[List[Dict[str, Any]]],
     invoices: Optional[List[Dict[str, Any]]],
     estimated_cost: Optional[float] = 0.0,
-) -> Tuple[float, float]:
+) -> Tuple[float, Optional[float]]:
     from decimal import Decimal
     from modules.financial_settlement.commercial_value import invoice_value
 
@@ -727,18 +737,43 @@ def _extract_weight_and_value(
                 raw_curr = inv.get("currency")
                 if raw_curr and str(raw_curr).strip():
                     currencies.add(str(raw_curr).strip().upper())
+                else:
+                    currencies.add("UNKNOWN")
                 val_dec += invoice_value(inv).goods
-    if len(currencies) > 1:
+    if len(currencies) > 1 or "UNKNOWN" in currencies:
         logger.warning(
-            "Mixed invoice currencies %s in _extract_weight_and_value; refusing to sum without FX conversion.",
+            "Mixed or unknown invoice currencies %s in _extract_weight_and_value; returning unknown value so ACID gate fails closed.",
             sorted(currencies),
         )
-        val = 0.0
-    else:
-        val = float(val_dec)
+        return weight, None
+    val = float(val_dec)
     if val == 0.0 and len(currencies) <= 1 and estimated_cost:
         val = float(estimated_cost or 0.0)
     return weight, val
+
+
+def _raise_acid_conflict_error(acid_number: Optional[str]) -> None:
+    from modules.common.acid_rules import mask_acid
+    from modules.common.errors import CodedHTTPException
+
+    masked = mask_acid(acid_number)
+    raise CodedHTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        code="DOC_ACID_CONFLICT",
+        message_ar=f"رقم الـ ACID ({masked}) مستخدم بالفعل في عائلة ملف استيراد نشط أخرى.",
+        acid_number=masked,
+        current_acid_number=masked,
+        import_file_code="",
+    )
+
+
+def _is_acid_integrity_error(exc: IntegrityError) -> bool:
+    err_text = str(exc)
+    return (
+        "ACID_NUMBER_CONFLICT" in err_text
+        or "uq_import_files_root_acid" in err_text
+        or "import_files.acid_number" in err_text
+    )
 
 def _invoice_subjects(db: Session, supplier_id: int | None, rows: list[dict]) -> list[dict]:
     from modules.common.withholding_tax import validate_supplier_invoice
@@ -909,15 +944,8 @@ def create_import_file_service(
             break
         except IntegrityError as exc:
             db.rollback()
-            err_text = str(exc)
-            if "ACID_NUMBER_CONFLICT" in err_text or "uq_import_files_root_acid" in err_text:
-                from modules.common.acid_rules import mask_acid
-                from modules.common.errors import CodedHTTPException
-                raise CodedHTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    code="DOC_ACID_CONFLICT",
-                    detail=f"ACID number {mask_acid(payload.acid_number)} is already assigned to another active import file family.",
-                ) from exc
+            if _is_acid_integrity_error(exc):
+                _raise_acid_conflict_error(payload.acid_number)
             if attempt == 2 or explicit_custom_num:
                 raise
 
@@ -1241,15 +1269,8 @@ def update_import_file_service(
         updated_file = repo.update_import_file(db, import_file_id, update_dict)
     except IntegrityError as exc:
         db.rollback()
-        err_text = str(exc)
-        if "ACID_NUMBER_CONFLICT" in err_text or "uq_import_files_root_acid" in err_text:
-            from modules.common.acid_rules import mask_acid
-            from modules.common.errors import CodedHTTPException
-            raise CodedHTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                code="DOC_ACID_CONFLICT",
-                detail=f"ACID number {mask_acid(eff_acid)} is already assigned to another active import file family.",
-            ) from exc
+        if _is_acid_integrity_error(exc):
+            _raise_acid_conflict_error(eff_acid)
         raise
     if updated_file and updated_file.acid_requirement == "EXEMPT_POSTAL" and existing.acid_requirement != "EXEMPT_POSTAL":
         try:

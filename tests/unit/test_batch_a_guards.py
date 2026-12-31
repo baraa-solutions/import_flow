@@ -123,12 +123,13 @@ def test_acid_db_guard_upgrade_constraints_downgrade_reupgrade(tmp_path: Path, m
         with pytest.raises(sqlite3.IntegrityError):
             _insert_min_import_file(conn, code="IMP-ROOT-A-DUP", acid=acid_a)
 
-        # 4. Duplicate active root using Arabic-Indic digits, Persian digits, or dashes fails
+        # 4. Duplicate active root using Arabic-Indic digits, Persian digits, dashes, NBSP, or \v/\f fails
         for variant_idx, variant in enumerate((
             "١٢٣٤٥٦٧٨٩٠١٢٣٤٥٦٧٨٩",
             "۱۲۳۴۵۶۷۸۹۰۱۲۳۴۵۶۷۸۹",
             "12345-67890-12345-6789",
             "12345 67890—12345–6789",
+            "12345\u00a067890\x0b12345\x0c6789",
         )):
             with pytest.raises(sqlite3.IntegrityError, match="ACID_NUMBER_CONFLICT"):
                 _insert_min_import_file(conn, code=f"IMP-ROOT-VAR-{variant_idx}", acid=variant)
@@ -306,7 +307,7 @@ def test_three_invoices_data_readers_report_52k_for_prepaid_invoice():
     _w, val = _extract_weight_and_value([], [prepaid_inv], estimated_cost=0.0)
     assert val == 52000.0
 
-    # Mixed currencies must NOT silently sum without FX
+    # Mixed currencies must NOT silently sum without FX -> returns None (fail closed)
     _w2, mixed_val = _extract_weight_and_value(
         [],
         [
@@ -315,7 +316,18 @@ def test_three_invoices_data_readers_report_52k_for_prepaid_invoice():
         ],
         estimated_cost=0.0,
     )
-    assert mixed_val == 0.0
+    assert mixed_val is None
+
+    # Missing currency must NOT silently fold into {"USD"} -> returns None (fail closed)
+    _w3, missing_curr_val = _extract_weight_and_value(
+        [],
+        [
+            {"invoice_no": "A", "currency": "USD", "amount": 500.0},
+            {"invoice_no": "B", "amount": 500.0},
+        ],
+        estimated_cost=0.0,
+    )
+    assert missing_curr_val is None
 
     engine, db = _memory_session()
     try:
@@ -427,6 +439,126 @@ def test_lifespan_invokes_token_revocation_init_from_db(monkeypatch):
     asyncio.run(_run())
     assert len(init_calls) == 1
     assert init_calls[0] is not None
+
+
+# ----------------------------------------------------------------------------
+# Round 2 regressions: fail-closed ACID gate, TBD preflight, IntegrityError map
+# ----------------------------------------------------------------------------
+
+def test_mixed_and_unknown_currency_fail_closed_to_mandatory_acid():
+    from modules.import_files.import_file_lifecycle_service import (
+        detect_modality_from_fields,
+        evaluate_acid_requirement,
+    )
+
+    _w, val_mixed = _extract_weight_and_value(
+        [{"gross_weight_kg": 5.0}],
+        [{"currency": "USD", "amount": 100.0}, {"currency": "EUR", "amount": 50.0}],
+        estimated_cost=150.0,
+    )
+    assert val_mixed is None
+
+    req, reason = evaluate_acid_requirement("Courier", "Express", 5.0, val_mixed)
+    assert req == "MANDATORY"
+    assert "unavailable" in reason.lower() or "mandatory" in reason.lower()
+
+    modality = detect_modality_from_fields("Courier", "Express", "DHL", 5.0, val_mixed, req)
+    assert modality == "COURIER_COMMERCIAL"
+
+
+@pytest.mark.skipif(not DRILL_BASE_DB.exists(), reason="uat_base_d9f1b3c5e7a9.db snapshot unavailable")
+def test_migration_preflight_blocks_duplicate_tbd_without_altering_schema(tmp_path: Path):
+    db_copy = tmp_path / "tbd_dup.db"
+    shutil.copy2(DRILL_BASE_DB, db_copy)
+
+    conn = sqlite3.connect(str(db_copy))
+    try:
+        now = datetime.now(timezone.utc).isoformat()
+        for code, val in (("IMP-TBD-1", "TBD"), ("IMP-TBD-2", "tbd")):
+            conn.execute(
+                """
+                INSERT INTO import_files (
+                    import_file_code, company_name, supplier_name, shipment_mode,
+                    incoterm_code, priority, shipment_category, estimated_cost,
+                    estimated_cost_currency, current_module, current_stage, next_action,
+                    status, owner, is_active, created_at, created_by, updated_at, updated_by,
+                    is_customs_released, is_mock, is_simulated, version, po_linkage_enforced,
+                    is_partial_shipment, is_uninsured, deemed_insurance_rate,
+                    deemed_insurance_amount_egp, form4_classification_enforced, acid_number
+                ) VALUES (
+                    ?, 'Test Co', 'Test Sup', 'SEA_FCL',
+                    'FOB', 'High', 'New Purchase', 0,
+                    'USD', 'BP-001', 'Phase 1', 'Review',
+                    'Open', 'tester', 1, ?, 'tester', ?, 'tester',
+                    0, 0, 0, 1, 0,
+                    0, 0, 0.005,
+                    0, 0, ?
+                )
+                """,
+                (code, now, now, val),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    cfg = _make_alembic_cfg(db_copy)
+    with pytest.raises(RuntimeError, match="Duplicate active root ACID numbers block migration"):
+        command.upgrade(cfg, "a8c4e2f1b9d3")
+
+    # Preflight ran BEFORE add_column -> schema must remain untouched
+    conn = sqlite3.connect(str(db_copy))
+    try:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info('import_files')").fetchall()]
+        assert "reopened_after_export" not in cols
+    finally:
+        conn.close()
+
+
+def test_sqlite_unique_constraint_maps_to_409_doc_acid_conflict_masked(monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+    from modules.common.errors import CodedHTTPException
+    from modules.import_files import import_file_lifecycle_service as lsvc
+    from modules.import_files.schemas import ImportFileCreate
+
+    assert lsvc._is_acid_integrity_error(
+        IntegrityError("INSERT", {"acid_number": "123"}, Exception("UNIQUE constraint failed: import_files.acid_number"))
+    )
+    assert lsvc._is_acid_integrity_error(
+        IntegrityError("INSERT", {}, Exception("ACID_NUMBER_CONFLICT"))
+    )
+    assert lsvc._is_acid_integrity_error(
+        IntegrityError("INSERT", {}, Exception("uq_import_files_root_acid"))
+    )
+    assert not lsvc._is_acid_integrity_error(
+        IntegrityError("INSERT", {}, Exception("UNIQUE constraint failed: import_files.custom_file_number"))
+    )
+
+    engine, db = _memory_session()
+    try:
+        raw_acid = "1234567890123456789"
+
+        def _boom(_db, _data):
+            raise IntegrityError(
+                "INSERT INTO import_files ...",
+                {"acid_number": raw_acid},
+                Exception("UNIQUE constraint failed: import_files.acid_number"),
+            )
+
+        monkeypatch.setattr(lsvc.repo, "create_import_file", _boom)
+        payload = ImportFileCreate(
+            company_name="Co",
+            supplier_name="Sup",
+            acid_number=raw_acid,
+        )
+        with pytest.raises(CodedHTTPException) as exc:
+            lsvc.create_import_file_service(db, payload, current_user="tester")
+        assert exc.value.status_code == 409
+        assert exc.value.code == "DOC_ACID_CONFLICT"
+        assert "1234***6789" in str(exc.value.detail)
+        assert raw_acid not in str(exc.value.detail)
+    finally:
+        db.close()
+        engine.dispose()
 
 
 # ----------------------------------------------------------------------------

@@ -115,27 +115,77 @@ def _find_duplicate_active_acids(conn: sqlite3.Connection, tables: set[str]) -> 
 
 def _exchange_rates_seed_status(conn: sqlite3.Connection, tables: set[str]) -> Dict[str, Any]:
     if "exchange_rates" not in tables:
-        return {"total_rows": None, "matches_seed_511": None, "aed_id_44": None}
+        return {
+            "total_rows": None,
+            "seed_count_ge_511": None,
+            "aed_id_44_present": None,
+            "date_range": {"min": None, "max": None},
+            "per_currency_counts": {},
+        }
     total = int(conn.execute("SELECT COUNT(*) FROM exchange_rates").fetchone()[0])
     cols = _table_columns(conn, "exchange_rates")
-    aed_44 = None
-    if {"currency_id", "rate_id"}.issubset(cols):
-        row = conn.execute(
-            "SELECT rate_id, currency_id FROM exchange_rates WHERE currency_id = 44 OR rate_id = 44 LIMIT 1"
+
+    # Date range (informational)
+    date_range: Dict[str, Optional[str]] = {"min": None, "max": None}
+    if "effective_date" in cols:
+        min_d, max_d = conn.execute(
+            "SELECT MIN(effective_date), MAX(effective_date) FROM exchange_rates"
         ).fetchone()
-        aed_44 = bool(row)
-    elif "currency_id" in cols:
-        aed_44 = bool(
-            conn.execute("SELECT 1 FROM exchange_rates WHERE currency_id = 44 LIMIT 1").fetchone()
-        )
+        date_range = {
+            "min": str(min_d) if min_d is not None else None,
+            "max": str(max_d) if max_d is not None else None,
+        }
+
+    # Per-currency counts & AED rate_id=44 check joined via currencies
+    per_currency_counts: Dict[str, int] = {}
+    aed_44: Optional[bool] = None
+    has_currencies_join = (
+        "currencies" in tables
+        and "currency_id" in cols
+        and {"currency_id", "currency_code"}.issubset(_table_columns(conn, "currencies"))
+    )
+    if has_currencies_join:
+        rows = conn.execute(
+            "SELECT UPPER(c.currency_code), COUNT(*) "
+            "FROM exchange_rates er "
+            "LEFT JOIN currencies c ON c.currency_id = er.currency_id "
+            "GROUP BY UPPER(c.currency_code) "
+            "ORDER BY UPPER(c.currency_code)"
+        ).fetchall()
+        per_currency_counts = {(code or "UNKNOWN"): int(cnt) for code, cnt in rows}
+        if "rate_id" in cols:
+            aed_row = conn.execute(
+                "SELECT 1 FROM exchange_rates er "
+                "JOIN currencies c ON c.currency_id = er.currency_id "
+                "WHERE er.rate_id = 44 AND UPPER(c.currency_code) = 'AED' "
+                "LIMIT 1"
+            ).fetchone()
+            aed_44 = bool(aed_row)
     elif "currency_code" in cols:
-        aed_44 = bool(
-            conn.execute("SELECT 1 FROM exchange_rates WHERE UPPER(currency_code) = 'AED' LIMIT 1").fetchone()
-        )
+        rows = conn.execute(
+            "SELECT UPPER(currency_code), COUNT(*) FROM exchange_rates "
+            "GROUP BY UPPER(currency_code) ORDER BY UPPER(currency_code)"
+        ).fetchall()
+        per_currency_counts = {(code or "UNKNOWN"): int(cnt) for code, cnt in rows}
+        if "rate_id" in cols:
+            aed_44 = bool(
+                conn.execute(
+                    "SELECT 1 FROM exchange_rates WHERE rate_id = 44 AND UPPER(currency_code) = 'AED' LIMIT 1"
+                ).fetchone()
+            )
+    elif "currency_id" in cols:
+        rows = conn.execute(
+            "SELECT currency_id, COUNT(*) FROM exchange_rates "
+            "GROUP BY currency_id ORDER BY currency_id"
+        ).fetchall()
+        per_currency_counts = {str(cid): int(cnt) for cid, cnt in rows}
+
     return {
         "total_rows": total,
-        "matches_seed_511": total == 511,
+        "seed_count_ge_511": total >= 511,
         "aed_id_44_present": aed_44,
+        "date_range": date_range,
+        "per_currency_counts": per_currency_counts,
     }
 
 
@@ -193,12 +243,17 @@ def _foreign_vendor_counts(conn: sqlite3.Connection, tables: set[str]) -> Dict[s
 def compare_env_files(env_paths: Sequence[Path]) -> Dict[str, Any]:
     """Compare .env files and return ONLY key names — never secret values."""
     missing_files: List[str] = []
+    unreadable_files: List[str] = []
     parsed: Dict[str, Dict[str, str]] = {}
     for p in env_paths:
         if not p.is_file():
             missing_files.append(str(p))
             continue
-        parsed[str(p)] = parse_env_file(p)
+        try:
+            parsed[str(p)] = parse_env_file(p)
+        except (OSError, UnicodeDecodeError):
+            # Never include exception details (UnicodeDecodeError may quote raw secret bytes).
+            unreadable_files.append(str(p))
 
     all_keys = sorted({k for entries in parsed.values() for k in entries})
     conflicting_keys: List[str] = []
@@ -218,6 +273,7 @@ def compare_env_files(env_paths: Sequence[Path]) -> Dict[str, Any]:
     return {
         "files_checked": list(parsed.keys()),
         "missing_files": missing_files,
+        "unreadable_files": unreadable_files,
         "conflicting_keys": conflicting_keys,
         "missing_keys_by_file": missing_keys_by_file,
     }
@@ -277,10 +333,14 @@ def format_text(report: Dict[str, Any]) -> str:
         lines.append(f"  - {tbl}: {cnt if cnt is not None else 'MISSING_TABLE'}")
 
     er = report["exchange_rates_seed"]
+    dr = er.get("date_range") or {}
     lines.append("")
     lines.append(
         f"Exchange rates seed: total={er['total_rows']}, "
-        f"matches_511={er['matches_seed_511']}, aed_id_44_present={er['aed_id_44_present']}"
+        f"seed_count_ge_511={er['seed_count_ge_511']}, "
+        f"aed_id_44_present={er['aed_id_44_present']}, "
+        f"date_range={dr.get('min')}..{dr.get('max')}, "
+        f"currencies={len(er.get('per_currency_counts') or {})}"
     )
 
     fv = report["foreign_vendors"]
@@ -302,6 +362,8 @@ def format_text(report: Dict[str, Any]) -> str:
         lines.append(".env comparison (KEY NAMES ONLY — NO VALUES):")
         if ec["missing_files"]:
             lines.append(f"  Missing files: {', '.join(ec['missing_files'])}")
+        if ec.get("unreadable_files"):
+            lines.append(f"  Unreadable files: {', '.join(ec['unreadable_files'])}")
         lines.append(f"  Conflicting keys: {', '.join(ec['conflicting_keys']) or 'NONE'}")
         for label, keys in ec["missing_keys_by_file"].items():
             lines.append(f"  Missing in {label}: {', '.join(keys) or 'NONE'}")
