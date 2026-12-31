@@ -6,8 +6,9 @@ Request & Response schemas for every supported module.
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -297,7 +298,10 @@ class InvoiceApplyData(BaseModel):
     incoterms: Optional[str] = None
     loading_port: Optional[str] = Field(None, max_length=100)
     discharge_port: Optional[str] = Field(None, max_length=100)
-    invoice_value: Optional[float] = Field(None, gt=0)
+    invoice_value: Optional[Decimal] = Field(None, ge=0, max_digits=48)
+    advance_deducted_amount: Optional[Decimal] = Field(None, ge=0, max_digits=48)
+    amount_is_net_after_advance: bool = Field(False, strict=True)
+    origin_tax_amount: Optional[Decimal] = Field(None, ge=0, max_digits=48)
     freight_amount: Optional[float] = None
     currency: Optional[str] = None
     total_gross_weight_kg: Optional[float] = None
@@ -320,24 +324,22 @@ class InvoiceApplyData(BaseModel):
     preferential_exemption_blocked: Optional[bool] = False
     save_as_draft: Optional[bool] = False
 
+    @model_validator(mode="after")
+    def _explicit_advance(self):
+        if bool(self.advance_deducted_amount) != self.amount_is_net_after_advance:
+            raise ValueError("A positive deducted advance requires an explicit net-after-advance flag.")
+        if self.amount_is_net_after_advance and self.invoice_value is None:
+            raise ValueError("A deducted advance requires the net payable.")
+        if self.invoice_value == 0 and not self.amount_is_net_after_advance:
+            self.invoice_value = None
+        return self
+
     @field_validator("invoice_value", mode="before")
     @classmethod
     def _no_total_is_none(cls, value: Any) -> Any:
-        """The invoice extractor returns 0.0 when it finds no total: 0 / "" / None mean "not extracted"
-        (the file keeps its value), only a real amount must be > 0."""
-        if value is None:
-            return None
-        if isinstance(value, str):
-            text = value.strip().replace(",", "")
-            if not text:
-                return None
-            try:
-                return None if float(text) == 0 else value
-            except ValueError:
-                return value  # non-numeric -> 422 from the float field
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0:
-            return None
-        return value
+        # A printed zero may be valid for a fully prepaid invoice. Validate it with the
+        # advance fields before applying the legacy no-total convention.
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 class ApplyInvoiceRequest(BaseModel):

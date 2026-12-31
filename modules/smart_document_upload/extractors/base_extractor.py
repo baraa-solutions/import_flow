@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from typing import Any, Dict, List, Optional, Tuple
 
 
@@ -80,22 +80,38 @@ class BaseExtractor(ABC):
           - ``"mismatch"``: line totals sum differs from header total beyond tolerance (includes structured warning).
           - ``"unverifiable"``: missing items, missing header total, or missing line totals (NEVER treated as matched).
         """
+        # Allow enough significant digits for sums of 48-digit amounts and advances.
+        with localcontext() as ctx:
+            ctx.prec = max(ctx.prec, 104)
+            return BaseExtractor._verify_invoice_lines(extracted)
+
+    @staticmethod
+    def _verify_invoice_lines(extracted: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(extracted, dict):
             return {"status": "unverifiable", "reason": "invalid_payload", "warning": None}
         items = extracted.get("items") or []
         if not isinstance(items, list) or not items:
             return {"status": "unverifiable", "reason": "missing_items", "warning": None}
 
+        net_after_advance = extracted.get("amount_is_net_after_advance") is True
         header_total: Optional[Decimal] = None
         header_key = ""
         for key in ("total_amount", "invoice_value", "subtotal"):
             dec = BaseExtractor._to_decimal(extracted.get(key))
-            if dec is not None and dec > Decimal("0"):
+            if dec is not None and dec.is_finite() and (dec > 0 or (dec == 0 and net_after_advance)):
                 header_total = dec
                 header_key = key
                 break
         if header_total is None:
             return {"status": "unverifiable", "reason": "missing_header_total", "warning": None}
+
+        # Invoice items are valued before settlement of an explicitly deducted advance.
+        # Origin tax is already included in the printed price and is never added again.
+        if net_after_advance:
+            advance = BaseExtractor._to_decimal(extracted.get("advance_deducted_amount"))
+            if advance is None or not advance.is_finite() or advance <= 0:
+                return {"status": "unverifiable", "reason": "invalid_advance", "warning": None}
+            header_total += advance
 
         sum_net = Decimal("0")
         sum_customs = Decimal("0")

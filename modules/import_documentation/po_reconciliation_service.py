@@ -37,7 +37,7 @@ from modules.import_documentation.ai_document_parser import (
     extract_commercial_invoice_data,
     extract_packing_list_data,
 )
-from modules.import_documentation.document_upload_ocr_service import extract_text_from_uploaded_file
+from modules.import_documentation.document_upload_ocr_service import extract_text_and_boxes_from_uploaded_file
 from modules.import_documentation.doc_common import (
     SYSTEM_ACTOR,
     LABEL_IMPORT_FILE,
@@ -494,21 +494,19 @@ def extract_and_compare_po_documents_service(
         reconcile_po_documents_with_system,
     )
 
-    # 1. Extract Invoice Data
-    inv_data = dict(request.invoice_data or {})
-    if request.invoice_raw_text and request.invoice_raw_text.strip():
-        extracted_inv = extract_commercial_invoice_data(request.invoice_raw_text)
-        for k, v in extracted_inv.items():
-            if k not in inv_data or not inv_data[k]:
-                inv_data[k] = v
+    def parse_fields(supplied, text, parse):
+        fields = dict(supplied or {})
+        if text and text.strip():
+            for key, value in parse(text).items():
+                if key == "extraction_warnings":
+                    # Parser findings and file-layer warnings are independent.
+                    fields[key] = [*(fields.get(key) or []), *value]
+                elif not fields.get(key):
+                    fields[key] = value
+        return fields
 
-    # 2. Extract Packing List Data
-    pl_data = dict(request.packing_data or {})
-    if request.packing_list_raw_text and request.packing_list_raw_text.strip():
-        extracted_pl = extract_packing_list_data(request.packing_list_raw_text)
-        for k, v in extracted_pl.items():
-            if k not in pl_data or not pl_data[k]:
-                pl_data[k] = v
+    inv_data = parse_fields(request.invoice_data, request.invoice_raw_text, extract_commercial_invoice_data)
+    pl_data = parse_fields(request.packing_data, request.packing_list_raw_text, extract_packing_list_data)
 
     # 3. Fetch System PO Items and File Metadata if import_file_id is provided
     system_items, file_metadata, system_packing_items = _build_po_recon_system_inputs(
@@ -547,7 +545,10 @@ def extract_and_compare_po_documents_service(
             reconciled["header_discrepancies"].append(v_finding)
             reconciled["warning_discrepancies_count"] = (reconciled.get("warning_discrepancies_count") or 0) + 1
 
-    if system_items_missing:
+    if system_items_missing or any(
+        fields.get("requires_review") or fields.get("extraction_warnings")
+        for fields in (inv_data, pl_data)
+    ):
         overall_status = "DRAFT"
         is_safe_for_certification = False
     else:
@@ -968,16 +969,28 @@ def extract_po_files_and_compare_service(
     invoice_text: Optional[str] = None,
     packing_text: Optional[str] = None,
 ) -> POExtractAndCompareResponse:
-    inv_raw = invoice_text or ""
-    pl_raw = packing_text or ""
-    if invoice:
-        inv_raw = extract_text_from_uploaded_file(invoice[0], invoice[1])
-    if packing:
-        pl_raw = extract_text_from_uploaded_file(packing[0], packing[1])
+    from modules.smart_document_upload.service import _apply_extraction_meta_warnings, _extract_meta_from_boxes
+
+    def read_source(upload, raw_text):
+        fields = {}
+        if upload:
+            filename, content = upload
+            raw_text, boxes = extract_text_and_boxes_from_uploaded_file(filename, content)
+            metadata = _extract_meta_from_boxes(boxes)
+            if metadata:
+                _apply_extraction_meta_warnings(fields, [(filename, metadata)])
+                if fields.get("extraction_warnings"):
+                    fields["requires_review"] = True
+        return raw_text or "", fields
+
+    inv_raw, inv_fields = read_source(invoice, invoice_text)
+    pl_raw, pl_fields = read_source(packing, packing_text)
     req = POExtractAndCompareRequest(
         import_file_id=import_file_id,
         invoice_raw_text=inv_raw,
         packing_list_raw_text=pl_raw,
+        invoice_data=inv_fields,
+        packing_data=pl_fields,
     )
     return extract_and_compare_po_documents_service(db, req)
 

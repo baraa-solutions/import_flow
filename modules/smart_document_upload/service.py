@@ -41,6 +41,7 @@ from modules.smart_document_upload.extractors.other_extractors import (
 )
 from modules.smart_document_upload.extractors.master_data_entity import MasterDataEntityExtractor
 from modules.smart_document_upload.extractors.base_extractor import BaseExtractor
+from modules.import_documentation.invoice_payment_fields import json_money
 from modules.smart_document_upload.ocr_pipeline import (
     NO_TEXT_FOUND_MESSAGE,
     OCR_UNAVAILABLE_MESSAGE,
@@ -966,6 +967,8 @@ def apply_extracted_invoice_service(db: Session, payload: ApplyInvoiceRequest, u
     sum_check = BaseExtractor.verify_items_sum_status(
         {
             "invoice_value": data.invoice_value,
+            "advance_deducted_amount": data.advance_deducted_amount,
+            "amount_is_net_after_advance": data.amount_is_net_after_advance,
             "items": data.items,
         }
     )
@@ -1063,7 +1066,12 @@ def apply_extracted_invoice_service(db: Session, payload: ApplyInvoiceRequest, u
         "invoice_no": inv_no,
         "invoice_date": data.invoice_date,
         "date": data.invoice_date,
-        "amount": data.invoice_value or 0.0,
+        "amount": json_money(data.invoice_value) if data.invoice_value is not None else 0.0,
+        "amount_is_net_after_advance": data.amount_is_net_after_advance,
+        "advance_deducted_amount": (
+            json_money(data.advance_deducted_amount) if data.advance_deducted_amount is not None else 0
+        ),
+        "origin_tax_amount": json_money(data.origin_tax_amount) if data.origin_tax_amount is not None else None,
         "currency": currency or file_record.estimated_cost_currency,  # no invented default currency
         "items_count": len(data.items),
         "supplier_name": data.supplier_name,
