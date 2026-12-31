@@ -697,7 +697,10 @@ class LifecycleAutoSyncEngine:
             details = {"shipment_category": imp.shipment_category}
 
         elif stage_code == "STEP_04":
-            details = {"estimated_cost": imp.estimated_cost, "currency": imp.estimated_cost_currency}
+            details = {
+                "estimated_cost": float(imp.estimated_cost) if imp.estimated_cost is not None else None,
+                "currency": imp.estimated_cost_currency,
+            }
 
         elif stage_code == "STEP_05":
             planned_dt = _to_dt(imp.acid_request_date) or running_planned_date

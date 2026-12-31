@@ -14,6 +14,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Numeric,
     func,
     text,
 )
@@ -64,9 +65,9 @@ class LogisticsException(Base):
     suspension_reason = Column(Text, nullable=True)
 
     # Valuation & Tariff dispute
-    valuation_dispute_amount = Column(Float, nullable=True)
-    valuation_original_customs_val = Column(Float, nullable=True)
-    valuation_declared_val = Column(Float, nullable=True)
+    valuation_dispute_amount = Column(Numeric(20, 6), nullable=True)
+    valuation_original_customs_val = Column(Numeric(20, 6), nullable=True)
+    valuation_declared_val = Column(Numeric(20, 6), nullable=True)
     appeal_status = Column(String(30), nullable=True)  # NONE, PENDING_APPEAL, COMMITTEE_HEARING, APPEAL_ACCEPTED, APPEAL_REJECTED
     resolution_strategy = Column(Text, nullable=True)
 

@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, Float, Integer, String
+from decimal import Decimal
+from sqlalchemy import Boolean, Column, DateTime, Float, Integer, Numeric, String
 from database.database import Base
 
 
@@ -85,7 +86,7 @@ class ExternalServiceProvider(Base):
     # ==================================================
     payment_type = Column(String(50), default="Credit")  # Cash, Credit, Deferred
     payment_terms = Column(String(100), nullable=True)  # Net 30, Net 60, Advance, etc.
-    credit_limit = Column(Float, default=0.0)
+    credit_limit = Column(Numeric(20, 6), default=Decimal("0"))
     rating = Column(Float, default=5.0)  # 1 to 5 stars
 
     # ==================================================
