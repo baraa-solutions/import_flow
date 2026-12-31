@@ -30,7 +30,38 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    inspector = sa.inspect(op.get_bind())
-    for table, name, _, _ in reversed(list(_fields())):
-        if inspector.has_table(table) and name in {col["name"] for col in inspector.get_columns(table)}:
-            op.drop_column(table, name)
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    by_table: dict[str, list[tuple[str, sa.CheckConstraint | None]]] = {}
+    for table, name, _, constraint in reversed(list(_fields())):
+        by_table.setdefault(table, []).append((name, constraint))
+    for table, fields in by_table.items():
+        if not inspector.has_table(table):
+            continue
+        existing_cols = {col["name"] for col in inspector.get_columns(table)}
+        to_drop = [name for name, _ in fields if name in existing_cols]
+        if not to_drop:
+            continue
+        drop_names = set(to_drop)
+        needs_check_drop = any(
+            any(col in (ck.get("sqltext") or "") for col in drop_names)
+            for ck in inspector.get_check_constraints(table)
+        )
+        if not needs_check_drop:
+            # Avoid rebuilding tables without CHECKs on the dropped columns (SQLite batch
+            # rebuild promotes unrelated inline CHECKs to table-level, breaking earlier downgrades).
+            for name in to_drop:
+                op.drop_column(table, name)
+            continue
+        reflected = sa.Table(table, sa.MetaData(), autoload_with=bind)
+        reflected.constraints = {
+            c
+            for c in reflected.constraints
+            if not (
+                isinstance(c, sa.CheckConstraint)
+                and any(col in str(c.sqltext) for col in drop_names)
+            )
+        }
+        with op.batch_alter_table(table, recreate="always", copy_from=reflected) as batch_op:
+            for name in to_drop:
+                batch_op.drop_column(name)

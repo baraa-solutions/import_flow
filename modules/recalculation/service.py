@@ -17,10 +17,13 @@ SoD, hard block) commits its audit log row and then raises.
 """
 
 from datetime import datetime, date, timezone
+from decimal import Decimal
 from typing import List, Optional, Any, Dict, Tuple
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
+
+from modules.common.decimal_money import q_money, to_decimal
 
 from modules.recalculation.model import RecalculationDependencyMap, RecalculationLog
 import modules.recalculation.repository as repo
@@ -743,12 +746,17 @@ def _refresh_file_landed_cost(db: Session, settlement: Any) -> None:
         return
     old_total = imp.actual_landed_cost_total_egp
     old_var = imp.actual_landed_cost_variance_egp
-    new_total = settlement.total_landed_cost_egp
+    new_total_d = to_decimal(settlement.total_landed_cost_egp)
     if old_total is not None and old_var is not None:
-        estimated = old_total - old_var
-        imp.actual_landed_cost_variance_egp = round(new_total - estimated, 2)
-        imp.actual_landed_cost_variance_pct = round((new_total - estimated) / estimated * 100, 2) if estimated > 0 else 0.0
-    imp.actual_landed_cost_total_egp = new_total
+        estimated_d = to_decimal(old_total) - to_decimal(old_var)
+        diff_d = new_total_d - estimated_d
+        imp.actual_landed_cost_variance_egp = q_money(diff_d)
+        imp.actual_landed_cost_variance_pct = (
+            q_money(diff_d / estimated_d * Decimal("100"))
+            if estimated_d > Decimal("0")
+            else Decimal("0")
+        )
+    imp.actual_landed_cost_total_egp = q_money(new_total_d)
     imp.actual_landed_cost_markup_factor = settlement.average_markup_factor
     imp.actual_landed_cost_calculated_at = datetime.now(timezone.utc)
 

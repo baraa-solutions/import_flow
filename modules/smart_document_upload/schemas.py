@@ -308,6 +308,8 @@ class InvoiceApplyData(BaseModel):
     total_net_weight_kg: Optional[float] = None
     pallets_count: Optional[int] = None
     packages_count: Optional[int] = None
+    total_packages: Optional[int] = None
+    total_cbm: Optional[float] = None
     container_number: Optional[str] = None
     seal_number: Optional[str] = None
     purchase_order: Optional[str] = None

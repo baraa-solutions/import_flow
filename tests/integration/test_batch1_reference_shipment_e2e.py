@@ -12,6 +12,7 @@ Reference Shipment Data:
 - Container: NZLU4212407 / seal NZL124852 / 40'HQ, delivery agent Vertex Express
 """
 
+from datetime import date
 from unittest.mock import MagicMock
 import pytest
 
@@ -125,7 +126,17 @@ def test_batch1_e2e_reference_shipment_full_workflow():
     mock_quote.currency_code = "USD"
     mock_quote.provider_name = "Vertex Express"
 
-    def query_side_effect(model_cls):
+    mock_currency = MagicMock()
+    mock_currency.currency_id = 1
+    mock_currency.currency_code = "USD"
+    mock_rate = MagicMock()
+    mock_rate.rate_id = 1
+    mock_rate.effective_date = date(2026, 9, 1)
+    mock_rate.commercial_rate = 50.0
+    mock_rate.customs_rate = 50.0
+
+    def query_side_effect(*args, **kwargs):
+        model_cls = args[0] if args else None
         m = MagicMock()
         if "FreightRFQRequest" in str(model_cls):
             m.filter.return_value.order_by.return_value.first.return_value = mock_rfq
@@ -133,6 +144,10 @@ def test_batch1_e2e_reference_shipment_full_workflow():
             m.filter.return_value.first.return_value = mock_quote
         elif "LogisticsServiceInvoice" in str(model_cls):
             m.filter.return_value.count.return_value = 0
+        elif "ExchangeRate" in str(model_cls):
+            m.filter.return_value.order_by.return_value.first.return_value = (mock_rate, "50.00", "50.00")
+        elif "Currency" in str(model_cls):
+            m.filter.return_value.first.return_value = mock_currency
         return m
 
     mock_db.query.side_effect = query_side_effect

@@ -1996,6 +1996,12 @@ const Map<String, Map<String, String>> systemMessageCatalogEn = {
   'WHT_VAT_REQUIRED': {
     'note': 'Enter the explicit VAT amount for a VAT-inclusive invoice before applying withholding tax.',
   },
+  'INVOICE_PAYMENT_REVIEW': {
+    'note': 'Invoice payment terms (advance deduction, tax, or multiple net totals) require manual review before applying.',
+  },
+  'LINE_ARITHMETIC_MISMATCH': {
+    'note': 'Invoice line item quantity × unit price does not match the printed line total; manual review required.',
+  },
   'RECALC_NO_VARIANCE': {
     'note': 'No variance: all costs match the live sources.',
   },

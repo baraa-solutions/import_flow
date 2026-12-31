@@ -6,7 +6,7 @@ They pin the money outputs that the 06-07 quality wave must keep identical
 keeps the development fee and the customs service fees in `total_duty_payable` (before the fix it dropped them).
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 import pytest
@@ -44,7 +44,7 @@ from modules.customs_clearance_quotations.service import (
     update_quotation_service,
 )
 from modules.external_service_providers.model import ExternalServiceProvider
-from modules.financial_settlement.model import LandedCostSettlementRecord
+from modules.financial_settlement.model import LandedCostSettlementRecord, TaxRate, WHT_CLEARANCE_SERVICES
 from modules.import_files.model import ImportFile
 
 
@@ -241,11 +241,24 @@ def test_t4_cl03_variance_unrounded_amount_pct_rounded(db):
 def test_t5_invoice_fx_and_net_formula_vat_included_does_not_add(db):
     imp = _import_file(db)
     _clearance(db, imp)
+    provider = ExternalServiceProvider(
+        partner_code="BRK-CHAR-T5",
+        partner_name="Broker X",
+        partner_type="Customs Broker",
+        country="Egypt",
+        wht_subject=True,
+        is_active=True,
+    )
+    db.add(provider)
+    db.add(TaxRate(tax_code=WHT_CLEARANCE_SERVICES, rate_percent=Decimal("1"), effective_from=date(2000, 1, 1)))
+    db.commit()
+    db.refresh(provider)
     inv = record_clearance_invoice_service(
         db,
         ClearanceExpenseInvoiceCreate(
             import_file_id=imp.import_file_id,
             invoice_number="INV-FX-1",
+            provider_id=provider.provider_id,
             provider_name="Broker X",
             expense_category="BROKER_FEES",
             currency="USD",
@@ -254,13 +267,17 @@ def test_t5_invoice_fx_and_net_formula_vat_included_does_not_add(db):
             amount_egp=0.0,
             vat_included=True,
             vat_amount=680.9,
-            wht_amount=97.27,
+            wht_subject=True,
         ),
         current_user="tester",
     )
     expected_egp = (Decimal("100.55") * Decimal("48.37")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    expected_base = expected_egp - Decimal("680.9")
+    expected_wht = (expected_base * Decimal("1") / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     assert inv.amount_egp == expected_egp
-    assert inv.net_payable_egp == (expected_egp - Decimal("97.27")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    assert inv.wht_amount == expected_wht
+    # VAT-included must NOT add VAT on top; net = gross - WHT.
+    assert inv.net_payable_egp == (expected_egp - expected_wht).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 # ─── T-6: category split ─────────────────────────────────────────────────────

@@ -338,7 +338,10 @@ def test_review_high1_clearance_invoice_aggregator_decimal_fx():
             invoice_number="INV-CL-1",
             invoice_code="CLI-2026-0001",
             expense_category="BROKER_FEE",
+            provider_id=None,
             provider_name="Broker Co",
+            provider=None,
+            vat_included=False,
             currency=currency,
             amount_fx=amount_fx,
             exchange_rate=exchange_rate,
@@ -346,6 +349,7 @@ def test_review_high1_clearance_invoice_aggregator_decimal_fx():
             vat_amount=Decimal("0.000000"),
             wht_amount=Decimal("0.000000"),
             wht_deducted=False,
+            wht_subject=None,
             net_payable_egp=Decimal("0.000000"),
             payment_status="Unpaid",
             payment_ref=None,
@@ -408,6 +412,35 @@ def test_review_high2_demurrage_settlement_rows_decimal():
     assert rows[0]["amount_fx"] == 151.0
     assert rows[0]["amount_egp"] == 7550.0
     assert rows[1]["amount_egp"] == 1200.0
+
+
+def test_s5_demurrage_simulate_accepts_decimal_policy_rate_and_fx():
+    from datetime import date
+    from modules.demurrage_detention.demurrage_calculation_service import (
+        simulate_demurrage_and_detention,
+    )
+    from modules.demurrage_detention.schemas import DemurrageSimulationRequest
+
+    base = DemurrageSimulationRequest(
+        carrier_name="Maersk",
+        container_type="40ft High Cube",
+        containers_count=1,
+        demurrage_free_days=5,
+        detention_free_days=7,
+        port_storage_free_days=7,
+        port_storage_daily_rate_egp=250.0,
+        discharge_date=date(2026, 1, 1),
+        calculation_date=date(2026, 1, 15),
+        currency="USD",
+        exchange_rate=50.0,
+    )
+    req = base.model_copy(update={
+        "port_storage_daily_rate_egp": Decimal("250.00000000"),
+        "exchange_rate": Decimal("50.00000000"),
+    })
+    res = simulate_demurrage_and_detention(req)
+    assert res.storage_fee_egp == 1750.0
+    assert res.total_cost_egp > 0
 
 
 def test_review_high3_lifecycle_tracking_demurrage_decimal():

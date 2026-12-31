@@ -260,8 +260,21 @@ def test_put_settlement_rejects_unknown_expense_field_422(db, client):
 
 
 def test_put_settlement_allows_all_legitimate_internal_metadata_and_recalc_adj(db, client):
+    from modules.external_service_providers.model import ExternalServiceProvider
+
     admin = _create_user(db, "m6_admin_rt", "ADMIN")
     imp = _seed_import_file(db, "IMP-M6-ROUNDTRIP")
+    db.add(
+        ExternalServiceProvider(
+            partner_code="BRK-M6-RT",
+            partner_name="Carrier Co",
+            partner_type="Customs Broker",
+            country="Egypt",
+            wht_subject=True,
+            is_active=True,
+        )
+    )
+    db.commit()
 
     stored_metadata_row = _base_expense(
         "INV-META-1",

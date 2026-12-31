@@ -811,7 +811,7 @@ def _packing_fields(raw_text: str) -> dict:
 
     # 3b. Packing List Number
     m_pl_no = re.search(
-        r'(?:PACKING\s*N[º°o]\.?|PACKING\s*SLIP\s*Nr\.?|PACKING\s*LIST\s*N[º°o]?\.?|PACKING\s*LIST\s*NO\.?|PACKING\s*LIST\s*#)[: \t]*([A-Z0-9/_-]{3,35})',
+        r'(?:PACKING[ \t]*N[º°o](?![A-Za-z0-9])\.?|PACKING[ \t]*SLIP[ \t]*Nr\.?|PACKING[ \t]*LIST[ \t]*(?:N[º°o](?![A-Za-z0-9])\.?|NO(?![A-Za-z0-9])\.?|#))[: \t]*([A-Z0-9/_-]{3,35})',
         raw_text,
         re.IGNORECASE,
     )

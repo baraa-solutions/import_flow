@@ -182,7 +182,7 @@ def _resolve_tariff(
     c_free = policy.demurrage_free_days if policy else fallback.demurrage_free_days
     det_free = policy.detention_free_days if policy else fallback.detention_free_days
     s_free = policy.port_storage_free_days if policy else fallback.storage_free_days
-    s_rate_egp = policy.port_storage_daily_rate_egp if policy else fallback.storage_rate_egp
+    s_rate_egp = float(policy.port_storage_daily_rate_egp) if policy else float(fallback.storage_rate_egp)
     dem_tiers = policy.demurrage_tiers if policy and policy.demurrage_tiers else fallback.demurrage_tiers
     det_tiers = policy.detention_tiers if policy and policy.detention_tiers else fallback.detention_tiers
     stor_tiers = None
@@ -241,7 +241,7 @@ def _resolve_tariff(
         stor_tiers = s_rec.storage_tiers
         stor_curr = s_rec.currency
         imo_free = s_rec.imo_free_days
-        imo_mult = s_rec.imo_rate_multiplier
+        imo_mult = float(s_rec.imo_rate_multiplier) if s_rec.imo_rate_multiplier is not None else 2.0
 
     return Tariff(
         demurrage_free_days=c_free,
@@ -556,12 +556,16 @@ def _recalculate_containers(
 
 
 def _apply_totals(tracking: DemurrageTracking, containers: List[Dict[str, Any]], dem: float, det: float, stor: float, rate: float) -> None:
+    rate_d = to_decimal(rate)
+    dem_d = to_decimal(dem)
+    det_d = to_decimal(det)
+    stor_d = to_decimal(stor)
     tracking.containers = containers
     flag_modified(tracking, "containers")
-    tracking.total_demurrage_fx = round(dem, 2)
-    tracking.total_detention_fx = round(det, 2)
-    tracking.total_storage_egp = round(stor, 2)
-    tracking.total_cost_egp = round(((dem + det) * rate) + stor, 2)
+    tracking.total_demurrage_fx = q_money(dem_d)
+    tracking.total_detention_fx = q_money(det_d)
+    tracking.total_storage_egp = q_money(stor_d)
+    tracking.total_cost_egp = q_money(((dem_d + det_d) * rate_d) + stor_d)
 
 
 def _incurred_status(dem: float, det: float) -> str:
@@ -698,6 +702,9 @@ def simulate_demurrage_and_detention(req: DemurrageSimulationRequest) -> Demurra
 
     storage_days_overdue = max(0, storage_days_consumed - effective_storage_free_days)
 
+    exchange_rate_f = float(to_decimal(req.exchange_rate))
+    daily_storage_rate_f = float(to_decimal(req.port_storage_daily_rate_egp))
+
     storage_tier_breakdown = []
     storage_fee_fx = 0.0
     storage_fee_egp = 0.0
@@ -710,14 +717,14 @@ def simulate_demurrage_and_detention(req: DemurrageSimulationRequest) -> Demurra
 
         if (req.storage_currency or "USD").upper() == "USD":
             storage_fee_fx = round(base_storage_fee * req.containers_count, 2)
-            storage_fee_egp = round(storage_fee_fx * req.exchange_rate, 2)
+            storage_fee_egp = round(storage_fee_fx * exchange_rate_f, 2)
         else:
             storage_fee_egp = round(base_storage_fee * req.containers_count, 2)
-            storage_fee_fx = round(storage_fee_egp / req.exchange_rate, 2) if req.exchange_rate else 0.0
+            storage_fee_fx = round(storage_fee_egp / exchange_rate_f, 2) if exchange_rate_f else 0.0
     else:
         # Legacy daily rate fallback
-        storage_fee_egp = round(storage_days_overdue * req.port_storage_daily_rate_egp * req.containers_count * imo_multiplier, 2)
-        storage_fee_fx = round(storage_fee_egp / req.exchange_rate, 2) if req.exchange_rate else 0.0
+        storage_fee_egp = round(storage_days_overdue * daily_storage_rate_f * req.containers_count * imo_multiplier, 2)
+        storage_fee_fx = round(storage_fee_egp / exchange_rate_f, 2) if exchange_rate_f else 0.0
 
     # 4. Ancillary fees calculation (Inspection, Weighing, Reefer Monitoring)
     ancillary_fee_fx = 0.0
@@ -730,17 +737,17 @@ def simulate_demurrage_and_detention(req: DemurrageSimulationRequest) -> Demurra
                 egp = float(f.get("amount_egp", 0.0))
                 if usd > 0:
                     ancillary_fee_fx += usd
-                    ancillary_fee_egp += usd * req.exchange_rate
+                    ancillary_fee_egp += usd * exchange_rate_f
                 elif egp > 0:
                     ancillary_fee_egp += egp
-                    ancillary_fee_fx += (egp / req.exchange_rate) if req.exchange_rate else 0.0
+                    ancillary_fee_fx += (egp / exchange_rate_f) if exchange_rate_f else 0.0
                 ancillary_items.append(f)
         ancillary_fee_fx = round(ancillary_fee_fx * req.containers_count, 2)
         ancillary_fee_egp = round(ancillary_fee_egp * req.containers_count, 2)
 
     # 5. Totals and Currency Conversions
     total_fee_fx = round(total_demurrage_fx + total_detention_fx, 2)
-    total_cost_egp = round((total_fee_fx * req.exchange_rate) + storage_fee_egp + ancillary_fee_egp, 2)
+    total_cost_egp = round((total_fee_fx * exchange_rate_f) + storage_fee_egp + ancillary_fee_egp, 2)
 
     # 6. Status & Countdown Summary
     if demurrage_days_overdue > 0 and detention_days_overdue > 0:

@@ -141,6 +141,7 @@ class PackingListExtractor(BaseExtractor):
             "total_net_weight_kg": total_net_weight,
             "pallet_gross_weight_kg": parsed.get("pallet_gross_weight_kg"),
             "total_cbm": total_cbm,
+            "loading_volume_cbm": parsed.get("loading_volume_cbm"),
             "pallet_cbm": parsed.get("pallet_cbm"),
             "items": items,
             "items_count": len(items),

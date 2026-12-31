@@ -884,9 +884,9 @@ def test_approved_settlement_recalculation_refreshes_file_and_stays_approved(db:
     # 2. Import file KPIs updated:
     # new_total = 155,000; estimated = 150,000 - 10,000 = 140,000
     # new_var = 155,000 - 140,000 = 15,000; variance_pct = 15,000 / 140,000 * 100 = 10.71%
-    assert imp.actual_landed_cost_total_egp == 155000.0
-    assert imp.actual_landed_cost_variance_egp == 15000.0
-    assert imp.actual_landed_cost_variance_pct == 10.71
+    assert imp.actual_landed_cost_total_egp == Decimal("155000.00")
+    assert imp.actual_landed_cost_variance_egp == Decimal("15000.00")
+    assert imp.actual_landed_cost_variance_pct == Decimal("10.71")
 
     # 3. Direct updates on the approved settlement are rejected with 409 SETTLEMENT_NOT_EDITABLE
     with pytest.raises(HTTPException) as exc_info:

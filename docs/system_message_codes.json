@@ -4316,6 +4316,12 @@
       "note"
     ]
   },
+  "INVOICE_PAYMENT_REVIEW": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "INV_AMOUNT_WORDS_MISMATCH": {
     "params": [],
     "parts": [
@@ -4793,6 +4799,12 @@
     "parts": [
       "title",
       "body",
+      "note"
+    ]
+  },
+  "LINE_ARITHMETIC_MISMATCH": {
+    "params": [],
+    "parts": [
       "note"
     ]
   },
@@ -7440,6 +7452,18 @@
       "note"
     ]
   },
+  "WHT_FOREIGN_FORBIDDEN": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "WHT_PROVIDER_REQUIRED": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
   "WHT_RATE_MISSING_WARNING": {
     "params": [
       "invoice_no",
@@ -7456,6 +7480,18 @@
       "on_date",
       "tax_code"
     ],
+    "parts": [
+      "note"
+    ]
+  },
+  "WHT_VAT_INVALID": {
+    "params": [],
+    "parts": [
+      "note"
+    ]
+  },
+  "WHT_VAT_REQUIRED": {
+    "params": [],
     "parts": [
       "note"
     ]

@@ -85,7 +85,8 @@ class CommercialInvoiceExtractor(BaseExtractor):
 
         importer_name = parsed.get("importer_name") or parsed.get("consignee") or self.find_first([
             r"(?:المستورد\s*(?:\(المشتري\))?|المشتري|المستورد)[:\s]+(?:شركة\s+)?([^\n|,]{3,60}?)(?:\n|,|\||\()",
-            r"(?:Buyer|Importer|Consignee|To|Bill\s+To)[:\s]+([A-Za-z0-9\s&,.'-]{3,60}?)(?:\n|,|\|)",
+            r"(?:Buyer|Importer|Consignee|Bill\s+To)[:\s]+([A-Za-z0-9\s&,.'-]{3,60}?)(?:\n|,|\|)",
+            r"(?m)^[ \t]*To[ \t]*:[ \t]*([A-Za-z0-9\s&,.'-]{3,60}?)(?:\n|,|\|)",
         ], text)
 
         origin_country = parsed.get("origin_country") or self.find_first([
@@ -180,6 +181,14 @@ class CommercialInvoiceExtractor(BaseExtractor):
             "insurance_amount": insurance_amount,
             "total_gross_weight_kg": total_gross_weight_kg,
             "total_net_weight_kg": total_net_weight_kg,
+            "total_cbm": parsed.get("total_cbm") if parsed.get("total_cbm") is not None else parsed.get("gross_volume_cbm"),
+            "total_packages": (
+                parsed.get("total_packages")
+                if parsed.get("total_packages") is not None
+                else parsed.get("qty_pkg")
+                if parsed.get("qty_pkg") is not None
+                else parsed.get("packages_count")
+            ),
             "payment_terms": parsed.get("payment_terms") or self.find_first([
                 r"(?:شروط\s*الدفع|طريقة\s*الدفع)[:\s]+([^\n\r(]{3,60})",
                 r"(?:Payment\s+Terms?|Terms\s+of\s+Payment)[:\s]+([^\n]{3,60})",

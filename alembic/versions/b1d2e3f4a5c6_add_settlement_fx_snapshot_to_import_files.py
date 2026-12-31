@@ -27,8 +27,8 @@ def upgrade() -> None:
         return
     existing_cols = {col["name"] for col in inspector.get_columns("import_files")}
     if "financial_settlement_fx_snapshot" not in existing_cols:
-        with op.batch_alter_table("import_files") as batch_op:
-            batch_op.add_column(sa.Column("financial_settlement_fx_snapshot", sa.JSON(), nullable=True))
+        # Direct ADD/DROP avoids SQLite batch rebuilds that promote inline CHECKs to table-level CHECKs.
+        op.add_column("import_files", sa.Column("financial_settlement_fx_snapshot", sa.JSON(), nullable=True))
 
 
 def downgrade() -> None:
@@ -38,5 +38,4 @@ def downgrade() -> None:
         return
     existing_cols = {col["name"] for col in inspector.get_columns("import_files")}
     if "financial_settlement_fx_snapshot" in existing_cols:
-        with op.batch_alter_table("import_files") as batch_op:
-            batch_op.drop_column("financial_settlement_fx_snapshot")
+        op.drop_column("import_files", "financial_settlement_fx_snapshot")
