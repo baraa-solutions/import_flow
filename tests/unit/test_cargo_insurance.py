@@ -1,4 +1,5 @@
 from datetime import datetime, date
+from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
@@ -374,7 +375,7 @@ def test_set_uninsured_uses_approved_fx_rate_for_non_usd(db_session):
     res = service.set_uninsured(imp_file.import_file_id, True, current_user="tester")
 
     assert res["is_uninsured"] is True
-    assert res["deemed_insurance_rate"] == 0.01
+    assert res["deemed_insurance_rate"] == Decimal("0.01")
     assert res["deemed_insurance_amount_egp"] == 5500.0
     db_session.refresh(imp_file)
     assert imp_file.deemed_insurance_amount_egp == 5500.0
@@ -415,7 +416,7 @@ def test_set_uninsured_egp_currency_no_fx_row_needed(db_session):
     res = service.set_uninsured(imp_file.import_file_id, True, current_user="tester")
 
     assert res["is_uninsured"] is True
-    assert res["deemed_insurance_rate"] == 0.01
+    assert res["deemed_insurance_rate"] == Decimal("0.01")
     assert res["deemed_insurance_amount_egp"] == 100.0
 
 
@@ -458,9 +459,9 @@ def test_set_uninsured_on_cif_cip_zeroes_deemed_insurance(db_session, incoterm_c
 
     assert res["is_uninsured"] is True
     assert res["deemed_insurance_amount_egp"] == 0.0
-    assert res["deemed_insurance_rate"] == 0.01
+    assert res["deemed_insurance_rate"] == Decimal("0.01")
     db_session.refresh(imp_file)
     assert imp_file.is_uninsured is True
     assert imp_file.deemed_insurance_amount_egp == 0.0
-    assert imp_file.deemed_insurance_rate == 0.01
+    assert imp_file.deemed_insurance_rate == Decimal("0.01")
 

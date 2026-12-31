@@ -1271,10 +1271,10 @@ class CargoInsuranceService:
             else:
                 ccy = (imp_file.estimated_cost_currency or "USD").strip().upper() or "USD"
                 fx_rate = 1.0 if ccy == "EGP" else resolve_insurance_fx_rate(self.db, ccy, "EGP", date.today())
-                c_and_f_egp = round(float(imp_file.estimated_cost or 0.0) * fx_rate, 2)
+                c_and_f_egp = to_decimal(imp_file.estimated_cost) * to_decimal(fx_rate)
                 imp_file.is_uninsured = True
                 imp_file.deemed_insurance_rate = deemed_rate
-                imp_file.deemed_insurance_amount_egp = round(c_and_f_egp * deemed_rate, 2)
+                imp_file.deemed_insurance_amount_egp = c_and_f_egp * to_decimal(deemed_rate)
 
             cert = self.repo.get_active_for_file(import_file_id)
             if cert and cert.status == "DRAFT":
