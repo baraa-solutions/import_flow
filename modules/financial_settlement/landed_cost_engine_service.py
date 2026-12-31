@@ -1059,7 +1059,13 @@ def _validate_expense_wht_policy(db: Session, expenses: List[Dict[str, Any]]) ->
         if has_wht:
             if e.get("is_foreign") is True or (master is not None and master.is_foreign):
                 raise foreign_error()
-            if e.get("wht_subject") is False or (master is not None and master.wht_subject is False):
+            if master is None:
+                raise CodedHTTPException(
+                    422,
+                    "WHT_PROVIDER_REQUIRED",
+                    "اختر موردًا مسجلاً قبل تطبيق الخصم من المنبع.",
+                )
+            if e.get("wht_subject") is False:
                 raise CodedHTTPException(
                     422,
                     "WHT_VAT_INVALID",

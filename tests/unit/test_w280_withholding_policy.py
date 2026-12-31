@@ -362,6 +362,25 @@ def test_odoo_export_guard_rejects_foreign_or_nonsubject_wht(db):
         generate_odoo_journal_entry_service(db, settlement.settlement_id)
     assert exc.value.detail["code"] == "WHT_VAT_INVALID"
 
+    # R3 Finding #3: live DB master overrides stale is_foreign=False snapshot, plus provider_name fallback
+    settlement.expense_invoices = [
+        {"invoice_no": "F-STALE", "category": "Freight", "currency": "EGP",
+         "amount_egp": 1000, "wht_amount_egp": 10, "provider_id": 2, "is_foreign": False}
+    ]
+    db.flush()
+    with pytest.raises(HTTPException) as exc:
+        generate_odoo_journal_entry_service(db, settlement.settlement_id)
+    assert exc.value.detail["code"] == "WHT_FOREIGN_FORBIDDEN"
+
+    settlement.expense_invoices = [
+        {"invoice_no": "F-NAME", "category": "Freight", "currency": "EGP",
+         "amount_egp": 1000, "wht_amount_egp": 10, "provider_name": "Broker 2"}
+    ]
+    db.flush()
+    with pytest.raises(HTTPException) as exc:
+        generate_odoo_journal_entry_service(db, settlement.settlement_id)
+    assert exc.value.detail["code"] == "WHT_FOREIGN_FORBIDDEN"
+
 
 def test_r2_settlement_crud_and_expense_row_propagate_and_enforce_wht(db):
     from modules.financial_settlement.actual_settlement_service import settlement_expense_row
@@ -379,14 +398,28 @@ def test_r2_settlement_crud_and_expense_row_propagate_and_enforce_wht(db):
     assert row["is_foreign"] is True
     assert row["wht_subject"] is False
 
-    for bad in [
-        [{"invoice_no": "X1", "provider_id": 2, "wht_amount_egp": 10}],
-        [{"invoice_no": "X2", "provider_name": "Broker 2", "wht_amount_egp": 10}],
-        [{"invoice_no": "X3", "provider_id": 3, "wht_amount_egp": 10}],
+    for bad, code in [
+        ([{"invoice_no": "X1", "provider_id": 2, "wht_amount_egp": 10}], "WHT_FOREIGN_FORBIDDEN"),
+        ([{"invoice_no": "X2", "provider_name": "Broker 2", "wht_amount_egp": 10}], "WHT_FOREIGN_FORBIDDEN"),
+        ([{"invoice_no": "X3", "provider_id": 3, "wht_amount_egp": 10}], "WHT_VAT_INVALID"),
+        # R3 Finding #1: missing/unknown provider fails closed with WHT_PROVIDER_REQUIRED
+        ([{"invoice_no": "X4", "wht_amount_egp": 10, "is_foreign": False}], "WHT_PROVIDER_REQUIRED"),
+        ([{"invoice_no": "X5", "provider_name": "Nonexistent", "wht_amount_egp": 10}], "WHT_PROVIDER_REQUIRED"),
     ]:
         with pytest.raises(HTTPException) as exc:
             _validate_expense_wht_policy(db, bad)
-        assert exc.value.detail["code"] in ("WHT_FOREIGN_FORBIDDEN", "WHT_VAT_INVALID")
+        assert exc.value.detail["code"] == code
+
+    # R3 Finding #2: domestic master with wht_subject=False allows explicit wht_subject=True override
+    override_row = [{"invoice_no": "OK-OVR", "provider_id": 3, "wht_subject": True, "wht_amount_egp": 10}]
+    _validate_expense_wht_policy(db, override_row)
+    assert override_row[0]["wht_subject"] is True
+    # Foreign master still rejects explicit wht_subject=True override
+    with pytest.raises(HTTPException) as exc:
+        _validate_expense_wht_policy(
+            db, [{"invoice_no": "BAD-OVR", "provider_id": 2, "wht_subject": True, "wht_amount_egp": 10}]
+        )
+    assert exc.value.detail["code"] == "WHT_FOREIGN_FORBIDDEN"
 
 
 def test_r2_is_foreign_country_conflict_and_supplier_update(db):
@@ -540,3 +573,7 @@ def test_r2_unpriced_lsi_and_fx_repriced_clearance_warning(db):
     imp = db.get(ImportFile, 1)
     aggregate_clearance_invoices(db, 1, SettlementFx(db, "commercial"), imp, msgs, [], preview=True)
     assert any(m.code == "WHT_VAT_INVALID" for m in msgs)
+    # R3 Finding #4: preview=False blocks ambiguous FX-repriced tax/WHT amounts
+    with pytest.raises(HTTPException) as exc:
+        aggregate_clearance_invoices(db, 1, SettlementFx(db, "commercial"), imp, [], [], preview=False)
+    assert exc.value.detail["code"] == "WHT_VAT_INVALID"

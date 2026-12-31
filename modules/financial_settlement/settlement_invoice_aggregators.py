@@ -652,14 +652,18 @@ def aggregate_clearance_invoices(
         else:
             subject = _invoice_subject(cl_inv, cl_inv.provider)
             if fx_repriced and (to_decimal(cl_inv.vat_amount) > 0 or to_decimal(cl_inv.wht_amount) > 0):
+                fx_tax_msg = (
+                    f"تمت إعادة تسعير فاتورة التخليص {inv_ref} بعملة {inv_ccy}؛ "
+                    "يرجى مراجعة عملة قيمة الضريبة والخصم المسجلة يدوياً."
+                )
+                if not preview:
+                    from modules.common.errors import CodedHTTPException
+                    raise CodedHTTPException(422, "WHT_VAT_INVALID", fx_tax_msg)
                 messages.append(
                     SettlementMessage(
                         code="WHT_VAT_INVALID",
                         severity="warning",
-                        message=(
-                            f"تمت إعادة تسعير فاتورة التخليص {inv_ref} بعملة {inv_ccy}؛ "
-                            "يرجى مراجعة عملة قيمة الضريبة والخصم المسجلة يدوياً."
-                        ),
+                        message=fx_tax_msg,
                     )
                 )
             base = taxable_base(amt, cl_inv.vat_included, cl_inv.vat_amount, subject=subject)
@@ -847,7 +851,7 @@ def aggregate_logistics_service_invoices(
             net_egp = float(lsi.net_payable_egp or 0.0)
         elif stored_rate > 0 and stored_rate != 1.0:
             lsi_rate = stored_rate
-            amt_egp = float(lsi.total_amount_egp or 0.0) or round(amt_fx * stored_rate, 2)
+            amt_egp = float(lsi.total_amount_egp or 0.0) or float(q_money(to_decimal(amt_fx) * to_decimal(stored_rate)))
             rem_egp = float(lsi.remaining_amount_egp or 0.0)
             net_egp = float(lsi.net_payable_egp or 0.0)
         else:
@@ -1015,7 +1019,7 @@ def aggregate_inland_transport_invoices(
                 is_pw = tr.status in ("Delivered", "Arrived at Warehouse", "COMPLETED")
                 wait_curr = (getattr(tr, "waiting_currency", None) or "EGP").strip().upper()
                 wait_fc_raw = getattr(tr, "waiting_cost_amount", None)
-                wait_fc = round(float(wait_fc_raw if wait_fc_raw is not None else wait_egp), 2)
+                wait_fc = float(q_money(to_decimal(wait_fc_raw if wait_fc_raw is not None else wait_egp)))
                 wait_fx = round(wait_egp / wait_fc, 4) if wait_fc > 0 else 1.0
                 doc_note = f" | مستند: {tr.waiting_document_ref}" if getattr(tr, "waiting_document_ref", None) else ""
                 if getattr(tr, "waiting_document_url", None):
