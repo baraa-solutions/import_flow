@@ -39,6 +39,7 @@ class SavedSimulationScenario(Base):
     risk_level = Column(String(50), default="LOW")
     recommendations = Column(JSON, nullable=True)
     scenario_data = Column(JSON, nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_by = Column(String(100), default="System User")
     created_at = Column(
         DateTime,

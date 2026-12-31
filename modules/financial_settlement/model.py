@@ -166,6 +166,7 @@ class TaxRate(Base):
     description = Column(String(255), nullable=True)
 
     is_active = Column(Boolean, default=True, server_default="1", nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     deleted_at = Column(DateTime, nullable=True)
     deleted_by = Column(String(100), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

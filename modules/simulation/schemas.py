@@ -89,5 +89,6 @@ class SavedScenarioResponse(BaseModel):
     acid_risk_status: str
     risk_level: str
     recommendations: Optional[List[str]] = None
+    version: int = 1
     created_at: str
     created_by: str

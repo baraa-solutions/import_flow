@@ -199,10 +199,11 @@ def update_guide_entry(
 )
 def delete_guide_entry(
     entry_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
 ):
     service = ExperienceGuideService(db)
-    service.delete_entry(entry_id)
+    service.delete_entry(entry_id, expected_version=version)
     return {"message": "Guide entry deactivated successfully", "entry_id": entry_id}
 
 
@@ -214,10 +215,11 @@ def delete_guide_entry(
 )
 def upvote_guide_entry(
     entry_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
 ):
     service = ExperienceGuideService(db)
-    return service.upvote_entry(entry_id)
+    return service.upvote_entry(entry_id, expected_version=version)
 
 
 @router.post("/match", response_model=GuideMatchResponse, summary="Match shipment against guide entries")

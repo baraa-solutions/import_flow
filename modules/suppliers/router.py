@@ -435,7 +435,7 @@ def update_supplier_credit_limit_endpoint(
 ):
     return update_supplier_credit_limit(
         db, supplier_id, payload.credit_limit, payload.credit_limit_currency, payload.credit_limit_policy,
-        user.username,
+        user.username, expected_version=payload.version,
     )
 
 
@@ -493,10 +493,11 @@ def update_supplier(
 )
 def delete_supplier(
     supplier_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    deleted = delete_supplier_service(db, supplier_id, actor=current_user.username)
+    deleted = delete_supplier_service(db, supplier_id, expected_version=version, actor=current_user.username)
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -516,10 +517,11 @@ def delete_supplier(
 )
 def restore_supplier(
     supplier_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    restored = restore_supplier_service(db, supplier_id, actor=current_user.username)
+    restored = restore_supplier_service(db, supplier_id, expected_version=version, actor=current_user.username)
     if not restored:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

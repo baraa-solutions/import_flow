@@ -44,6 +44,7 @@ class ProjectUpdate(BaseModel):
     status: Optional[str] = Field(None, max_length=50)  # Open, Closed, On Hold
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = None
 
 
 class ProjectResponse(ProjectBase):
@@ -51,6 +52,7 @@ class ProjectResponse(ProjectBase):
     project_code: str
     status: str
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     company_name: Optional[str] = None

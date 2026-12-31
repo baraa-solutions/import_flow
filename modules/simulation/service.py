@@ -356,6 +356,7 @@ def save_scenario_service(
         "acid_risk_status": saved.acid_risk_status,
         "risk_level": saved.risk_level,
         "recommendations": saved.recommendations or [],
+        "version": saved.version if getattr(saved, "version", None) is not None else 1,
         "created_at": saved.created_at.isoformat() if saved.created_at else "",
         "created_by": saved.created_by,
     }
@@ -387,6 +388,7 @@ def list_saved_scenarios_service(
             "acid_risk_status": s.acid_risk_status,
             "risk_level": s.risk_level,
             "recommendations": s.recommendations or [],
+            "version": s.version if getattr(s, "version", None) is not None else 1,
             "created_at": s.created_at.isoformat() if s.created_at else "",
             "created_by": s.created_by,
         }

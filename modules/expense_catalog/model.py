@@ -6,7 +6,7 @@ Canonical reference catalog for Egyptian customs clearance, transport, port hand
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, String, JSON
+from sqlalchemy import Boolean, DateTime, Integer, String, JSON
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database.database import Base
@@ -43,6 +43,9 @@ class ExpenseCatalog(Base):
     )
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, index=True, nullable=False
+    )
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc), nullable=False

@@ -78,6 +78,7 @@ class EmailSettings(Base):
     msg_params = Column(JSON, nullable=True)
 
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     created_by = Column(String(100), default="Admin", nullable=False)

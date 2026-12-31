@@ -227,6 +227,7 @@ def test_create_rule_version_increments(db_session):
 
     update_dto = LogisticsRuleUpdate(
         conservative_default="21",
+        version=created.version,
     )
     updated = service.update_rule(
         rule_id=created.id, payload=update_dto, current_user_id=2

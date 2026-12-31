@@ -47,6 +47,7 @@ class MasterItemUpdate(BaseModel):
     product_subcategory: Optional[str] = Field(None, max_length=100)
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = None
 
 
 class MasterItemResponse(MasterItemBase):
@@ -58,6 +59,7 @@ class MasterItemResponse(MasterItemBase):
     last_schedule_tax_pct: Optional[float] = None
     hs_code: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: Optional[str] = None
     updated_at: Optional[datetime] = None
@@ -106,6 +108,7 @@ class ItemSupplierCatalogUpdate(BaseModel):
     is_preferred_supplier: Optional[bool] = None
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = None
 
 
 class ItemSupplierCatalogResponse(ItemSupplierCatalogBase):
@@ -115,6 +118,7 @@ class ItemSupplierCatalogResponse(ItemSupplierCatalogBase):
     supplier_name: Optional[str] = None
     item_code: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: Optional[datetime] = None
 

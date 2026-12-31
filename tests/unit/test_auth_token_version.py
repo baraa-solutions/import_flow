@@ -120,7 +120,7 @@ def test_admin_update_password_invalidates_user_token(client: TestClient, db: Se
     update_resp = client.patch(
         f"/api/v1/auth/users/{normal_user.user_id}",
         headers={"Authorization": f"Bearer {admin_token}"},
-        json={"password": "ResetByAdmin123"},
+        json={"password": "ResetByAdmin123", "version": normal_user.version},
     )
     assert update_resp.status_code == 200
 
@@ -145,6 +145,7 @@ def test_toggle_user_status_bumps_token_version(client: TestClient, db: Session,
     # Toggle status to inactive
     t1 = client.patch(
         f"/api/v1/auth/users/{normal_user.user_id}/toggle-status",
+        params={"version": normal_user.version},
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert t1.status_code == 200
@@ -155,6 +156,7 @@ def test_toggle_user_status_bumps_token_version(client: TestClient, db: Session,
     # Toggle status back to active
     t2 = client.patch(
         f"/api/v1/auth/users/{normal_user.user_id}/toggle-status",
+        params={"version": normal_user.version},
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert t2.status_code == 200
@@ -174,7 +176,7 @@ def test_unknown_role_rejected_with_400(client: TestClient, db: Session, admin_u
     resp = client.patch(
         f"/api/v1/auth/users/{normal_user.user_id}",
         headers={"Authorization": f"Bearer {admin_token}"},
-        json={"role": "SUPER_NONEXISTENT_ROLE_99"},
+        json={"role": "SUPER_NONEXISTENT_ROLE_99", "version": normal_user.version},
     )
     assert resp.status_code == 400
     assert "AUTH_ROLE_UNKNOWN" in str(resp.json())

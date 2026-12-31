@@ -67,10 +67,20 @@ class TransportLocationService:
         location = self.get_by_id(location_id)
         return self.repo.update(location, data, actor=actor)
 
-    def soft_delete(self, location_id: int, actor: str = SYSTEM_ACTOR) -> TransportLocation:
+    def soft_delete(
+        self,
+        location_id: int,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> TransportLocation:
         location = self.get_by_id(location_id)
-        return self.repo.soft_delete(location, actor=actor)
+        return self.repo.soft_delete(location, expected_version=expected_version, actor=actor)
 
-    def restore(self, location_id: int, actor: str = SYSTEM_ACTOR) -> TransportLocation:
+    def restore(
+        self,
+        location_id: int,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> TransportLocation:
         location = self.get_by_id(location_id)
-        return self.repo.restore(location, actor=actor)
+        return self.repo.restore(location, expected_version=expected_version, actor=actor)

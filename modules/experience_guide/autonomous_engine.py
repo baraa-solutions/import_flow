@@ -654,6 +654,8 @@ class AutonomousLearningEngine:
                 # If confidence dropped below threshold or sample size < MIN_SAMPLE_SIZE
                 if confidence < MIN_CONFIDENCE_THRESHOLD or cand.sample_size < MIN_SAMPLE_SIZE:
                     if existing_entry.status != "CONFIRMED":
+                        from modules.common.record_version import bump_version_only
+                        bump_version_only(existing_entry, table_name="guide_entries", db=db)
                         # Auto-retire
                         existing_entry.status = "ARCHIVED"
                         existing_entry.is_active = False
@@ -676,6 +678,8 @@ class AutonomousLearningEngine:
                             created_at=now,
                         ))
                 else:
+                    from modules.common.record_version import bump_version_only
+                    bump_version_only(existing_entry, table_name="guide_entries", db=db)
                     # Update active or confirmed entry
                     existing_entry.confidence_score = confidence
                     existing_entry.confidence_level = confidence_level
@@ -770,6 +774,8 @@ class AutonomousLearningEngine:
         for old in old_inferred:
             p_scope = next((s for s in old.scopes if s.scope_type == "pattern_key"), None)
             if p_scope and p_scope.scope_value not in active_pattern_keys:
+                from modules.common.record_version import bump_version_only
+                bump_version_only(old, table_name="guide_entries", db=db)
                 old.status = "ARCHIVED"
                 old.is_active = False
                 old.last_recalculated_at = now

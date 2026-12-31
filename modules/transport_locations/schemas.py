@@ -39,11 +39,13 @@ class TransportLocationUpdate(BaseModel):
     city: Optional[str] = Field(None, min_length=2, max_length=100)
     notes: Optional[str] = Field(None, max_length=500)
     is_active: Optional[bool] = None
+    version: Optional[int] = None
 
 
 class TransportLocationResponse(TransportLocationBase):
     location_id: int
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
 

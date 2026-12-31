@@ -327,18 +327,20 @@ def update_partner(
 @router.delete("/{provider_id}", dependencies=[Depends(require_permission("master_data.delete"))])
 def delete_partner(
     provider_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     service = ExternalServiceProviderService(db)
-    return service.soft_delete_partner(provider_id, actor=current_user.username)
+    return service.soft_delete_partner(provider_id, expected_version=version, actor=current_user.username)
 
 
 @router.patch("/{provider_id}/restore", dependencies=[Depends(require_permission("master_data.delete"))])
 def restore_partner(
     provider_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     service = ExternalServiceProviderService(db)
-    return service.restore_partner(provider_id, actor=current_user.username)
+    return service.restore_partner(provider_id, expected_version=version, actor=current_user.username)

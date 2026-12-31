@@ -85,6 +85,7 @@ class LogisticsRuleUpdate(BaseModel):
     effective_from: Optional[date] = None
     effective_to: Optional[date] = None
     review_due_on: Optional[date] = None
+    version: Optional[int] = None
 
 
 class LogisticsRuleVerify(BaseModel):
@@ -98,6 +99,7 @@ class LogisticsRuleVerify(BaseModel):
     review_due_on: Optional[date] = Field(
         default=None, description="Next review due date if subject to change"
     )
+    version: Optional[int] = None
 
 
 class LogisticsRuleOut(LogisticsRuleBase):
@@ -107,6 +109,7 @@ class LogisticsRuleOut(LogisticsRuleBase):
     verified_by_user_id: Optional[int] = None
     verified_on: Optional[datetime] = None
     version_id: int
+    version: int = 1
     is_latest: bool
     is_active: bool
     created_by_user_id: Optional[int] = None

@@ -69,6 +69,7 @@ class SmartTaskUpdate(BaseModel):
     evidence_required: Optional[bool] = None
     evidence_note: Optional[str] = None
     na_reason: Optional[str] = None
+    version: Optional[int] = None
 
     @field_validator("execution_kind", mode="before")
     @classmethod
@@ -78,6 +79,7 @@ class SmartTaskUpdate(BaseModel):
 
 class SmartTaskMarkNARequest(BaseModel):
     na_reason: str = Field(..., min_length=1, description="Justification for marking the task Not Applicable")
+    version: Optional[int] = None
 
 
 class SmartTaskResponse(SmartTaskBase):
@@ -88,6 +90,7 @@ class SmartTaskResponse(SmartTaskBase):
     reminder_48h_sent_at: Optional[datetime] = None
     is_auto_closed: bool
     is_active: bool
+    version: int = 1
     msg_code: Optional[str] = None
     msg_params: Optional[Dict[str, Any]] = None
     step_code: Optional[str] = None

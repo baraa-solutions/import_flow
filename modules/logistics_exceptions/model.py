@@ -81,6 +81,7 @@ class LogisticsException(Base):
 
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("1"))
     is_deleted = Column(Boolean, nullable=False, default=False, server_default=text("0"))
+    version = Column(Integer, nullable=False, default=1, server_default="1")
 
     created_by_user_id = Column(
         Integer, ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True

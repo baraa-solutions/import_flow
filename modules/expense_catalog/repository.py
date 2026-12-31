@@ -75,7 +75,13 @@ class ExpenseCatalogRepository:
 
     @staticmethod
     def update(db: Session, db_obj: ExpenseCatalog, schema: ExpenseCatalogUpdate, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         data = schema.model_dump(exclude_unset=True)
+        expected_version = data.pop("version", None)
+        verify_and_bump_version_or_409(
+            db_obj, expected_version=expected_version, table_name="expense_catalog", db=db
+        )
         if "recognition_patterns" in data and data["recognition_patterns"] is not None:
             clean_patterns = [p.strip() for p in data["recognition_patterns"] if p and p.strip()]
             data["recognition_patterns"] = clean_patterns
@@ -87,24 +93,45 @@ class ExpenseCatalogRepository:
         return db_obj
 
     @staticmethod
-    def add_pattern(db: Session, code: str, pattern: str, actor: str = SYSTEM_ACTOR) -> Optional[ExpenseCatalog]:
+    def add_pattern(
+        db: Session,
+        code: str,
+        pattern: str,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> Optional[ExpenseCatalog]:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         clean_pat = pattern.strip()
         if not clean_pat:
             return None
         obj = ExpenseCatalogRepository.get_by_code(db, code)
         if not obj:
             return None
+        verify_and_bump_version_or_409(
+            obj, expected_version=expected_version, table_name="expense_catalog", db=db
+        )
         current = list(obj.recognition_patterns or [])
         if clean_pat not in current:
             current.append(clean_pat)
             obj.recognition_patterns = current
             set_updated_info(obj, actor)
-            db.commit()
-            db.refresh(obj)
+        db.commit()
+        db.refresh(obj)
         return obj
 
     @staticmethod
-    def deactivate(db: Session, db_obj: ExpenseCatalog, actor: str = SYSTEM_ACTOR) -> ExpenseCatalog:
+    def deactivate(
+        db: Session,
+        db_obj: ExpenseCatalog,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> ExpenseCatalog:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
+        verify_and_bump_version_or_409(
+            db_obj, expected_version=expected_version, table_name="expense_catalog", db=db
+        )
         db_obj.is_active = False
         set_updated_info(db_obj, actor)
         db.commit()

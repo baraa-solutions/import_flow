@@ -137,10 +137,18 @@ class LogisticsExceptionsService:
         data: LogisticsExceptionUpdate,
         current_user_id: Optional[int] = None,
     ) -> LogisticsException:
-        item = self.get_by_id(exception_id)
-        validate_acid_dates(data.acid_original_expiry or item.acid_original_expiry, data.acid_adjusted_expiry or item.acid_adjusted_expiry)
+        from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
 
-        for field, value in data.model_dump(exclude_unset=True).items():
+        item = self.get_by_id(exception_id)
+        update_data = data.model_dump(exclude_unset=True)
+        expected_version = update_data.pop("version", None)
+        check_version_conflict(item, expected_version=expected_version, table_name="logistics_exceptions")
+        validate_acid_dates(data.acid_original_expiry or item.acid_original_expiry, data.acid_adjusted_expiry or item.acid_adjusted_expiry)
+        verify_and_bump_version_or_409(
+            item, expected_version=expected_version, table_name="logistics_exceptions", db=self.db
+        )
+
+        for field, value in update_data.items():
             setattr(item, field, value)
 
         item.updated_at = datetime.now(timezone.utc)
@@ -154,8 +162,14 @@ class LogisticsExceptionsService:
         resolution: AcidImpactResolution,
         current_user_id: Optional[int] = None,
     ) -> LogisticsException:
+        from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+
         item = self.get_by_id(exception_id)
+        check_version_conflict(item, expected_version=resolution.version, table_name="logistics_exceptions")
         validate_acid_dates(item.acid_original_expiry, resolution.acid_adjusted_expiry)
+        verify_and_bump_version_or_409(
+            item, expected_version=resolution.version, table_name="logistics_exceptions", db=self.db
+        )
 
         item.acid_adjusted_expiry = resolution.acid_adjusted_expiry
         item.acid_impact_status = resolution.acid_impact_status
@@ -174,11 +188,17 @@ class LogisticsExceptionsService:
         appeal: ValuationDisputeAppeal,
         current_user_id: Optional[int] = None,
     ) -> LogisticsException:
+        from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+
         item = self.get_by_id(exception_id)
+        check_version_conflict(item, expected_version=appeal.version, table_name="logistics_exceptions")
         validate_valuation_dispute(
             appeal.valuation_original_customs_val,
             appeal.valuation_declared_val,
             appeal.valuation_dispute_amount,
+        )
+        verify_and_bump_version_or_409(
+            item, expected_version=appeal.version, table_name="logistics_exceptions", db=self.db
         )
 
         item.valuation_original_customs_val = appeal.valuation_original_customs_val
@@ -189,6 +209,7 @@ class LogisticsExceptionsService:
             item.resolution_strategy = appeal.resolution_strategy
 
         prev_desc = item.description or ""
+            
         item.description = f"{prev_desc}\n[Valuation Appeal]: {appeal.appeal_grounds}".strip()
         item.updated_at = datetime.now(timezone.utc)
 
@@ -202,8 +223,14 @@ class LogisticsExceptionsService:
         request: ExceptionResolveRequest,
         current_user_id: Optional[int] = None,
     ) -> LogisticsException:
+        from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+
         item = self.get_by_id(exception_id)
+        check_version_conflict(item, expected_version=request.version, table_name="logistics_exceptions")
         validate_resolution_requirements(request.resolution_strategy)
+        verify_and_bump_version_or_409(
+            item, expected_version=request.version, table_name="logistics_exceptions", db=self.db
+        )
 
         item.status = request.status
         item.resolution_strategy = request.resolution_strategy
@@ -216,8 +243,13 @@ class LogisticsExceptionsService:
         self.db.commit()
         return updated
 
-    def delete_exception(self, exception_id: int) -> None:
+    def delete_exception(self, exception_id: int, expected_version: Optional[int] = None) -> None:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         item = self.get_by_id(exception_id)
+        verify_and_bump_version_or_409(
+            item, expected_version=expected_version, table_name="logistics_exceptions", db=self.db
+        )
         self.repo.soft_delete(item)
         self.db.commit()
 

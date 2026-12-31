@@ -310,6 +310,8 @@ class Supplier(Base):
         nullable=False
     )
 
+    version = Column(Integer, nullable=False, default=1, server_default="1")
+
 
     # ==================================================
     # Audit Fields
@@ -455,6 +457,7 @@ class SupplierCreditOverride(Base):
     reason = Column(Text, nullable=False)
 
     is_active = Column(Boolean, nullable=False, default=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(
         DateTime, nullable=False, default=lambda: datetime.now(timezone.utc),

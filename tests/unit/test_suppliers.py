@@ -80,12 +80,12 @@ class TestSuppliersBackend(unittest.TestCase):
         created = create_supplier_service(self.db, supplier_data)
 
         # Delete
-        delete_supplier_service(self.db, created.supplier_id)
+        deleted = delete_supplier_service(self.db, created.supplier_id, expected_version=created.version)
         active = get_all_suppliers_service(self.db)
         self.assertEqual(len(active), 0)
 
         # Restore
-        restored = restore_supplier_service(self.db, created.supplier_id)
+        restored = restore_supplier_service(self.db, created.supplier_id, expected_version=deleted.version)
         self.assertTrue(restored.is_active)
         active_after_restore = get_all_suppliers_service(self.db)
         self.assertEqual(len(active_after_restore), 1)
@@ -131,6 +131,7 @@ class TestSuppliersBackend(unittest.TestCase):
                     white_list_registered_industries=[
                         {"factory": "Plant", "hs_codes": ["BAD-HS"]}
                     ],
+                    version=created.version,
                 ),
             )
         self.assertEqual(ctx.exception.status_code, 422)
@@ -139,7 +140,7 @@ class TestSuppliersBackend(unittest.TestCase):
         cleared = update_supplier_service(
             self.db,
             created.supplier_id,
-            SupplierUpdate(white_list_registered=False),
+            SupplierUpdate(white_list_registered=False, version=created.version),
         )
         cleared_resp = SupplierResponse.model_validate(cleared)
         self.assertFalse(cleared_resp.white_list_registered)

@@ -128,6 +128,7 @@ def test_update_master_item(db_session):
         MasterItemUpdate(
             description_ar="صنف تم تحديثه",
             cbm_per_unit=2.5,
+            version=created.version,
         ),
         current_username="editor_user",
     )
@@ -146,7 +147,9 @@ def test_soft_delete_master_item(db_session):
         ),
     )
 
-    res = MasterItemService.delete_item(db_session, created.item_id, current_username="deleter")
+    res = MasterItemService.delete_item(
+        db_session, created.item_id, expected_version=created.version, current_username="deleter"
+    )
     assert res["success"] is True
 
     # Ensure get fails with 404

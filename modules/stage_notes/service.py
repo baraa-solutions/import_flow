@@ -115,6 +115,7 @@ def _format_note_response(note) -> StageNoteResponse:
         note_text=note.note_text,
         created_by=note.created_by,
         created_at=note.created_at,
+        version=note.version if getattr(note, "version", None) is not None else 1,
         attachments=active_attachments,
     )
 
@@ -255,8 +256,11 @@ def delete_note_service(
     note_id: int,
     user_name: str,
     is_admin: bool = False,
+    expected_version: Optional[int] = None,
 ) -> bool:
     """Soft-delete note and its attachments. Only the note's author or an admin may delete it."""
+    from modules.common.record_version import verify_and_bump_version_or_409
+
     note = repo.get_note_by_id(db, note_id)
     if not note:
         raise HTTPException(
@@ -264,6 +268,9 @@ def delete_note_service(
             detail=f"Stage note with id {note_id} not found",
         )
     validators.validate_can_delete_note(note, user_name, is_admin)
+    verify_and_bump_version_or_409(
+        note, expected_version=expected_version, table_name="stage_notes", db=db
+    )
     repo.soft_delete_note(db, note_id)
     db.commit()
     logger.info(f"StageNote deleted: id={note_id} by user={user_name}")

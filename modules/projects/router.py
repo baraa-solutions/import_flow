@@ -328,18 +328,20 @@ def update_project(
 @router.delete("/{project_id}", response_model=ProjectResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def soft_delete_project(
     project_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     service = ProjectService(db)
-    return service.soft_delete(project_id, actor=current_user.username)
+    return service.soft_delete(project_id, expected_version=version, actor=current_user.username)
 
 
 @router.post("/{project_id}/restore", response_model=ProjectResponse, dependencies=[Depends(require_permission("master_data.delete"))])
 def restore_project(
     project_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     service = ProjectService(db)
-    return service.restore(project_id, actor=current_user.username)
+    return service.restore(project_id, expected_version=version, actor=current_user.username)

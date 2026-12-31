@@ -150,6 +150,8 @@ class ImportCompanyUpdate(BaseModel):
 
     updated_by: str | None = None
 
+    version: int | None = None
+
     _parse_whitelist_lists = field_validator(
         "white_list_distribution_centers", "white_list_registered_industries", mode="before"
     )(_parse_json_list_field)
@@ -176,6 +178,8 @@ class ImportCompanyResponse(ImportCompanyBase):
     white_list_days_to_renew: int | None = None
 
     is_active: bool
+
+    version: int = 1
 
     created_at: datetime
     updated_at: datetime

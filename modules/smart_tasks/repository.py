@@ -217,12 +217,26 @@ def get_paginated_tasks(
     )
 
 
-def update_task(db: Session, task_id: int, update_data: dict, updated_by: str = "System") -> Optional[SmartTask]:
+def update_task(
+    db: Session,
+    task_id: int,
+    update_data: dict,
+    updated_by: str = "System",
+    expected_version: Optional[int] = None,
+) -> Optional[SmartTask]:
+    from modules.common.record_version import verify_and_bump_version_or_409
+
     db_obj = get_task_by_id(db, task_id)
     if not db_obj:
         return None
 
-    for key, value in update_data.items():
+    clean_data = dict(update_data)
+    ver = clean_data.pop("version", expected_version)
+    verify_and_bump_version_or_409(
+        db_obj, expected_version=ver, table_name="smart_tasks", db=db
+    )
+
+    for key, value in clean_data.items():
         if hasattr(db_obj, key):
             setattr(db_obj, key, value)
 
@@ -233,11 +247,21 @@ def update_task(db: Session, task_id: int, update_data: dict, updated_by: str = 
     return db_obj
 
 
-def soft_delete_task(db: Session, task_id: int, deleted_by: str = "System") -> bool:
+def soft_delete_task(
+    db: Session,
+    task_id: int,
+    deleted_by: str = "System",
+    expected_version: Optional[int] = None,
+) -> bool:
+    from modules.common.record_version import verify_and_bump_version_or_409
+
     db_obj = get_task_by_id(db, task_id)
     if not db_obj:
         return False
 
+    verify_and_bump_version_or_409(
+        db_obj, expected_version=expected_version, table_name="smart_tasks", db=db
+    )
     db_obj.is_active = False
     db_obj.updated_at = datetime.now(timezone.utc)
     db_obj.updated_by = deleted_by
@@ -245,11 +269,20 @@ def soft_delete_task(db: Session, task_id: int, deleted_by: str = "System") -> b
     return True
 
 
-def restore_task(db: Session, task_id: int) -> Optional[SmartTask]:
+def restore_task(
+    db: Session,
+    task_id: int,
+    expected_version: Optional[int] = None,
+) -> Optional[SmartTask]:
+    from modules.common.record_version import verify_and_bump_version_or_409
+
     db_obj = db.query(SmartTask).filter(SmartTask.task_id == task_id).first()
     if not db_obj:
         return None
 
+    verify_and_bump_version_or_409(
+        db_obj, expected_version=expected_version, table_name="smart_tasks", db=db
+    )
     db_obj.is_active = True
     db_obj.updated_at = datetime.now(timezone.utc)
     db.commit()

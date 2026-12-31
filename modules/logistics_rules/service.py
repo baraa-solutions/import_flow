@@ -224,6 +224,9 @@ class LogisticsRulesService:
             )
 
         dump = payload.model_dump(exclude_unset=True)
+        expected_version = dump.pop("version", None)
+        from modules.common.record_version import check_version_conflict
+        check_version_conflict(old_rule, expected_version=expected_version, table_name="logistics_operational_rules")
         eff_from = dump.get("effective_from", old_rule.effective_from)
         eff_to = dump.get("effective_to", old_rule.effective_to)
         validate_effective_dates(eff_from, eff_to)
@@ -241,7 +244,10 @@ class LogisticsRulesService:
             dump["enforcement_level"] = dump["enforcement_level"].value
 
         new_rule = self.repo.update_rule_version(
-            old_rule=old_rule, update_data=dump, updated_by_user_id=current_user_id
+            old_rule=old_rule,
+            update_data=dump,
+            updated_by_user_id=current_user_id,
+            expected_version=expected_version,
         )
         return self.enrich_rule_out(new_rule)
 
@@ -257,6 +263,9 @@ class LogisticsRulesService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Logistics operational rule {rule_id} not found",
             )
+
+        from modules.common.record_version import check_version_conflict
+        check_version_conflict(rule, expected_version=payload.version, table_name="logistics_operational_rules")
 
         # Maker-Checker validation
         try:
@@ -274,6 +283,7 @@ class LogisticsRulesService:
             evidence_ref=payload.evidence_ref,
             source_ref=payload.source_ref,
             review_due_on=payload.review_due_on,
+            expected_version=payload.version,
         )
         return self.enrich_rule_out(verified_rule)
 

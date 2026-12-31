@@ -112,6 +112,7 @@ def download_attachment(
 )
 def delete_stage_note(
     note_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("import_files.edit")),
 ):
@@ -124,5 +125,6 @@ def delete_stage_note(
         note_id=note_id,
         user_name=user_name,
         is_admin=is_admin_user(current_user),
+        expected_version=version,
     )
     return {"message": "Stage note deleted successfully", "note_id": note_id}

@@ -78,14 +78,14 @@ class ExperienceGuideService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guide entry not found")
         return GuideEntryResponse.model_validate(updated)
 
-    def delete_entry(self, entry_id: int) -> bool:
-        success = self.repo.delete_entry(entry_id)
+    def delete_entry(self, entry_id: int, expected_version: Optional[int] = None) -> bool:
+        success = self.repo.delete_entry(entry_id, expected_version=expected_version)
         if not success:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guide entry not found")
         return True
 
-    def upvote_entry(self, entry_id: int) -> GuideEntryResponse:
-        entry = self.repo.upvote_entry(entry_id)
+    def upvote_entry(self, entry_id: int, expected_version: Optional[int] = None) -> GuideEntryResponse:
+        entry = self.repo.upvote_entry(entry_id, expected_version=expected_version)
         if not entry:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guide entry not found")
         return GuideEntryResponse.model_validate(entry)
@@ -588,6 +588,7 @@ class ExperienceGuideService:
             edited_title=payload.edited_title,
             edited_content=payload.edited_content,
             edited_severity=payload.edited_severity,
+            expected_version=payload.version,
         )
         if not entry:
             raise HTTPException(
@@ -605,6 +606,7 @@ class ExperienceGuideService:
             entry_id=entry_id,
             rejected_by=payload.rejected_by,
             rejection_reason=payload.rejection_reason,
+            expected_version=payload.version,
         )
         if not entry:
             raise HTTPException(

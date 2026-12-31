@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from modules.common.audit_stamp import SYSTEM_ACTOR, set_created_info, set_updated_info
 from modules.common.pagination import PageParams, like_term, paginate
+from modules.common.record_version import verify_and_bump_version_or_409
 from modules.transport_locations.model import TransportLocation
 from modules.transport_locations.schemas import TransportLocationCreate, TransportLocationUpdate
 
@@ -132,6 +133,10 @@ class TransportLocationRepository:
 
     def update(self, location: TransportLocation, data: TransportLocationUpdate, actor: str = SYSTEM_ACTOR) -> TransportLocation:
         update_data = data.model_dump(exclude_unset=True)
+        expected_version = update_data.pop("version", None)
+        verify_and_bump_version_or_409(
+            location, expected_version=expected_version, table_name="transport_locations", db=self.db
+        )
         for field, value in update_data.items():
             if value is not None and isinstance(value, str):
                 value = value.strip()
@@ -142,14 +147,30 @@ class TransportLocationRepository:
         self.db.refresh(location)
         return location
 
-    def soft_delete(self, location: TransportLocation, actor: str = SYSTEM_ACTOR) -> TransportLocation:
+    def soft_delete(
+        self,
+        location: TransportLocation,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> TransportLocation:
+        verify_and_bump_version_or_409(
+            location, expected_version=expected_version, table_name="transport_locations", db=self.db
+        )
         location.is_active = False
         set_updated_info(location, actor)
         self.db.commit()
         self.db.refresh(location)
         return location
 
-    def restore(self, location: TransportLocation, actor: str = SYSTEM_ACTOR) -> TransportLocation:
+    def restore(
+        self,
+        location: TransportLocation,
+        expected_version: Optional[int] = None,
+        actor: str = SYSTEM_ACTOR,
+    ) -> TransportLocation:
+        verify_and_bump_version_or_409(
+            location, expected_version=expected_version, table_name="transport_locations", db=self.db
+        )
         location.is_active = True
         set_updated_info(location, actor)
         self.db.commit()

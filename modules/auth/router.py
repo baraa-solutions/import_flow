@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 from database.database import get_db
 from modules.users.model import User
@@ -263,12 +263,13 @@ def update_user(
 @router.patch("/users/{user_id}/toggle-status", response_model=UserResponse)
 def toggle_user_status(
     user_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("users.manage"))
 ):
     """Activate or deactivate a user — Requires 'users.manage' permission or Admin. Cannot deactivate yourself."""
     service = AuthService(db)
-    return service.toggle_user_status(user_id, actor=current_user)
+    return service.toggle_user_status(user_id, actor=current_user, expected_version=version)
 
 
 @router.post("/users/{user_id}/release-session")

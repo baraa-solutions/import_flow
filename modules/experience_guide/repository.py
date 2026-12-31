@@ -104,9 +104,15 @@ class ExperienceGuideRepository:
         return entry
 
     def update_entry(self, entry_id: int, data: GuideEntryUpdate) -> Optional[GuideEntry]:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         entry = self.get_by_id(entry_id)
         if not entry:
             return None
+
+        verify_and_bump_version_or_409(
+            entry, expected_version=data.version, table_name="guide_entries", db=self.db
+        )
 
         if data.title is not None or data.content is not None:
             _drop_system_message_if_text_changed(
@@ -145,19 +151,29 @@ class ExperienceGuideRepository:
         self.db.refresh(entry)
         return entry
 
-    def delete_entry(self, entry_id: int) -> bool:
+    def delete_entry(self, entry_id: int, expected_version: Optional[int] = None) -> bool:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         entry = self.get_by_id(entry_id)
         if not entry:
             return False
+        verify_and_bump_version_or_409(
+            entry, expected_version=expected_version, table_name="guide_entries", db=self.db
+        )
         entry.is_active = False
         entry.updated_at = datetime.now(timezone.utc)
         self.db.commit()
         return True
 
-    def upvote_entry(self, entry_id: int) -> Optional[GuideEntry]:
+    def upvote_entry(self, entry_id: int, expected_version: Optional[int] = None) -> Optional[GuideEntry]:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         entry = self.get_by_id(entry_id)
         if not entry:
             return None
+        verify_and_bump_version_or_409(
+            entry, expected_version=expected_version, table_name="guide_entries", db=self.db
+        )
         entry.upvotes = (entry.upvotes or 0) + 1
         entry.updated_at = datetime.now(timezone.utc)
         self.db.commit()
@@ -694,13 +710,20 @@ class ExperienceGuideRepository:
         edited_title: Optional[str] = None,
         edited_content: Optional[str] = None,
         edited_severity: Optional[str] = None,
+        expected_version: Optional[int] = None,
     ) -> Optional[GuideEntry]:
         """
         Promotes a system-inferred note into a confirmed institutional standard (Section 5A.6).
         """
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         entry = self.get_by_id(entry_id)
         if not entry:
             return None
+
+        verify_and_bump_version_or_409(
+            entry, expected_version=expected_version, table_name="guide_entries", db=self.db
+        )
 
         now = datetime.now(timezone.utc)
         entry.status = "CONFIRMED"
@@ -741,13 +764,20 @@ class ExperienceGuideRepository:
         entry_id: int,
         rejected_by: str,
         rejection_reason: str,
+        expected_version: Optional[int] = None,
     ) -> Optional[GuideEntry]:
         """
         Rejects/suppresses a system-inferred pattern with reason (Section 5A.6).
         """
+        from modules.common.record_version import verify_and_bump_version_or_409
+
         entry = self.get_by_id(entry_id)
         if not entry:
             return None
+
+        verify_and_bump_version_or_409(
+            entry, expected_version=expected_version, table_name="guide_entries", db=self.db
+        )
 
         now = datetime.now(timezone.utc)
         entry.status = "REJECTED"

@@ -375,6 +375,7 @@ def update_company(
 )
 def delete_company(
     company_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -382,6 +383,7 @@ def delete_company(
     deleted_company = delete_import_company(
         db,
         company_id,
+        expected_version=version,
         actor=current_user.username,
     )
 
@@ -405,6 +407,7 @@ def delete_company(
 )
 def restore_company(
     company_id: int,
+    version: Optional[int] = Query(None, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -412,6 +415,7 @@ def restore_company(
     restored_company = restore_import_company(
         db,
         company_id,
+        expected_version=version,
         actor=current_user.username,
     )
 

@@ -60,18 +60,20 @@ class TestSmartTasksBackend:
         task = service.create_task_service(db_session, schema)
 
         # Update
-        update_schema = SmartTaskUpdate(status="Completed", notes="تمت المراجعة والاعتماد")
+        update_schema = SmartTaskUpdate(
+            status="Completed", notes="تمت المراجعة والاعتماد", version=task.version
+        )
         updated = service.update_task_service(db_session, task.task_id, update_schema)
         assert updated.status == "Completed"
         assert updated.notes == "تمت المراجعة والاعتماد"
 
         # Soft Delete
-        success = repo.soft_delete_task(db_session, task.task_id)
+        success = repo.soft_delete_task(db_session, task.task_id, expected_version=updated.version)
         assert success is True
         assert repo.get_task_by_id(db_session, task.task_id) is None
 
         # Restore
-        restored = repo.restore_task(db_session, task.task_id)
+        restored = repo.restore_task(db_session, task.task_id, expected_version=updated.version)
         assert restored is not None
         assert restored.is_active is True
 

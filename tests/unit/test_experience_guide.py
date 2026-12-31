@@ -68,9 +68,9 @@ def test_experience_guide_crud_and_validation(db_session):
     assert positive_created.severity == "positive"
 
     # 3. Upvote test
-    upvoted = service.upvote_entry(created.entry_id)
+    upvoted = service.upvote_entry(created.entry_id, expected_version=created.version)
     assert upvoted.upvotes == 1
-    upvoted2 = service.upvote_entry(created.entry_id)
+    upvoted2 = service.upvote_entry(created.entry_id, expected_version=upvoted.version)
     assert upvoted2.upvotes == 2
 
     # 4. Get entry by ID
@@ -82,6 +82,7 @@ def test_experience_guide_crud_and_validation(db_session):
     update_in = GuideEntryUpdate(
         severity="warning",
         content="تحديث: يلزم فحص المعامل بالإسكندرية قبل الإفراج الجمركي.",
+        version=upvoted2.version,
     )
     updated = service.update_entry(created.entry_id, update_in)
     assert updated.severity == "warning"
@@ -140,7 +141,7 @@ def test_experience_guide_crud_and_validation(db_session):
     assert exc.value.status_code == 422
 
     # 9. Delete entry
-    deleted = service.delete_entry(created.entry_id)
+    deleted = service.delete_entry(created.entry_id, expected_version=updated.version)
     assert deleted is True
 
     # 10. Non-existent entry

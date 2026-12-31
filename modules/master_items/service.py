@@ -249,12 +249,24 @@ class MasterItemService:
                 detail={"code": "ITEM_NOT_FOUND", "message": f"الصنف رقم {item_id} غير موجود."},
             )
 
+        from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+        check_version_conflict(item, expected_version=payload.version, table_name="master_items")
+
+        tariff = None
+        if payload.tariff_id is not None:
+            tariff = MasterItemValidator.validate_tariff_exists(db, payload.tariff_id)
+
         if payload.item_code and payload.item_code != item.item_code:
             MasterItemValidator.validate_item_code_unique(db, payload.item_code, exclude_item_id=item_id)
+
+        verify_and_bump_version_or_409(
+            item, expected_version=payload.version, table_name="master_items", db=db
+        )
+
+        if payload.item_code and payload.item_code != item.item_code:
             item.item_code = payload.item_code.strip()
 
         if payload.tariff_id is not None:
-            tariff = MasterItemValidator.validate_tariff_exists(db, payload.tariff_id)
             item.tariff_id = payload.tariff_id
             if tariff:
                 item.last_customs_duty_pct = float(tariff.customs_duty_rate or 0.0)
@@ -291,6 +303,7 @@ class MasterItemService:
         cls,
         db: Session,
         item_id: int,
+        expected_version: Optional[int] = None,
         current_username: Optional[str] = None,
     ) -> dict:
         item = MasterItemRepository.get_by_id(db, item_id)
@@ -299,6 +312,10 @@ class MasterItemService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "ITEM_NOT_FOUND", "message": f"الصنف رقم {item_id} غير موجود."},
             )
+        from modules.common.record_version import verify_and_bump_version_or_409
+        verify_and_bump_version_or_409(
+            item, expected_version=expected_version, table_name="master_items", db=db
+        )
         MasterItemRepository.soft_delete(db, item, deleted_by=current_username)
         db.commit()
         return {"success": True, "message": f"تم تعطيل الصنف '{item.item_code}' بنجاح."}
@@ -540,7 +557,9 @@ class MasterItemService:
                         )
                         db.add(cat_link)
                     elif len(cat_links) == 1:
+                        from modules.common.record_version import bump_version_only
                         cat_link = cat_links[0]
+                        bump_version_only(cat_link, table_name="item_supplier_catalog", db=db)
                         cat_link.last_confirmed_price = price_fx
                         cat_link.last_confirmed_currency = curr
                         cat_link.last_confirmed_date = po_date_str

@@ -228,9 +228,11 @@ def _close_budget_tasks(db: Session, import_file_id: int, budget_code: Optional[
         SmartTask.status.in_(["Pending", "In Progress"]),
         SmartTask.is_active == True,
     ).all()
+    from modules.common.record_version import bump_version_only
     for task in tasks:
         notes = task.notes or ""
         if by_code is not None and by_code.search(notes + " " + (task.title or "")):
+            bump_version_only(task, table_name="smart_tasks", db=db)
             task.status = "Completed"
             task.is_auto_closed = True
     db.commit()
@@ -877,12 +879,18 @@ def get_variance_threshold_setting_service(db: Session) -> Any:
         setting_key=VARIANCE_THRESHOLD_KEY,
         setting_value=str(DEFAULT_VARIANCE_THRESHOLD),
         description="Maximum allowed cost variance percentage before triggering Hard Block",
+        version=1,
         updated_by=None,
         updated_at=_now(),
     )
 
 
-def update_variance_threshold_service(db: Session, threshold_percentage: float, updated_by: Optional[str] = "Admin") -> BudgetVarianceSetting:
+def update_variance_threshold_service(
+    db: Session,
+    threshold_percentage: float,
+    updated_by: Optional[str] = "Admin",
+    expected_version: Optional[int] = None,
+) -> BudgetVarianceSetting:
     setting = _threshold_setting(db)
     now = _now()
     actor = resolve_actor(updated_by, default="Admin")
@@ -897,6 +905,13 @@ def update_variance_threshold_service(db: Session, threshold_percentage: float, 
         )
         db.add(setting)
     else:
+        from modules.common.record_version import verify_and_bump_version_or_409
+        verify_and_bump_version_or_409(
+            setting,
+            expected_version=expected_version,
+            table_name="budget_variance_settings",
+            db=db,
+        )
         setting.setting_value = val_str
         setting.updated_by = actor
         setting.updated_at = now

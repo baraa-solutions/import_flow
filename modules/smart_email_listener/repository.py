@@ -435,30 +435,37 @@ def get_email_settings(db: Session) -> Optional[EmailSettings]:
 
 
 def save_or_update_email_settings(db: Session, data: dict, user: str = "Admin") -> EmailSettings:
+    from modules.common.record_version import verify_and_bump_version_or_409
+
+    payload = dict(data)
+    expected_version = payload.pop("version", None)
     settings = db.query(EmailSettings).first()
     if not settings:
         settings = EmailSettings(
-            provider_type=data.get("provider_type", "CUSTOM"),
-            email_address=data["email_address"],
-            username=data.get("username", data["email_address"]),
-            password=data.get("password", ""),
-            imap_host=data.get("imap_host", "imap.gmail.com"),
-            imap_port=data.get("imap_port", 993),
-            imap_use_ssl=data.get("imap_use_ssl", True),
-            smtp_host=data.get("smtp_host", "smtp.gmail.com"),
-            smtp_port=data.get("smtp_port", 587),
-            smtp_use_tls=data.get("smtp_use_tls", True),
-            smtp_use_ssl=data.get("smtp_use_ssl", False),
-            sender_display_name=data.get("sender_display_name", "Sorour Logistics Operations"),
-            auto_fetch_enabled=data.get("auto_fetch_enabled", False),
-            fetch_interval_minutes=data.get("fetch_interval_minutes", 15),
+            provider_type=payload.get("provider_type", "CUSTOM"),
+            email_address=payload["email_address"],
+            username=payload.get("username", payload["email_address"]),
+            password=payload.get("password", ""),
+            imap_host=payload.get("imap_host", "imap.gmail.com"),
+            imap_port=payload.get("imap_port", 993),
+            imap_use_ssl=payload.get("imap_use_ssl", True),
+            smtp_host=payload.get("smtp_host", "smtp.gmail.com"),
+            smtp_port=payload.get("smtp_port", 587),
+            smtp_use_tls=payload.get("smtp_use_tls", True),
+            smtp_use_ssl=payload.get("smtp_use_ssl", False),
+            sender_display_name=payload.get("sender_display_name", "Sorour Logistics Operations"),
+            auto_fetch_enabled=payload.get("auto_fetch_enabled", False),
+            fetch_interval_minutes=payload.get("fetch_interval_minutes", 15),
             is_active=True,
             created_by=user,
             updated_by=user,
         )
         db.add(settings)
     else:
-        for k, v in data.items():
+        verify_and_bump_version_or_409(
+            settings, expected_version=expected_version, table_name="email_settings", db=db
+        )
+        for k, v in payload.items():
             if hasattr(settings, k) and v is not None:
                 # If password is empty string in update, don't overwrite existing, but move a value
                 # stored with an older key (or legacy plaintext) to the current SECRET_KEY.
@@ -480,6 +487,8 @@ def rotate_stored_email_passwords(db: Session) -> int:
     """Move every stored mailbox password that is not on the current SECRET_KEY (legacy-key token or
     legacy plaintext) to the current key. Idempotent; undecryptable values are left unchanged.
     Returns the number of rows rewritten."""
+    from modules.common.record_version import bump_version_only
+
     rotated = 0
     for row in db.query(EmailSettings).all():
         stored = row._password
@@ -487,6 +496,7 @@ def rotate_stored_email_passwords(db: Session) -> int:
             continue
         new_value = encrypt_email_password(stored)
         if new_value != stored:
+            bump_version_only(row, table_name="email_settings", db=db)
             row._password = new_value
             rotated += 1
     if rotated:
@@ -498,8 +508,11 @@ def update_email_settings_sync_status(
     db: Session, status_str: str, message: "str | SysMsg"
 ) -> Optional[EmailSettings]:
     """``message`` is plain text (no code) or a ``SysMsg`` (English render in ``last_sync_message``)."""
+    from modules.common.record_version import bump_version_only
+
     settings = db.query(EmailSettings).first()
     if settings:
+        bump_version_only(settings, table_name="email_settings", db=db)
         settings.last_sync_at = datetime.now(timezone.utc)
         settings.last_sync_status = status_str
         if isinstance(message, SysMsg):
@@ -555,6 +568,8 @@ def batch_approve_and_route_tasks(
             )
 
         if task:
+            from modules.common.record_version import bump_version_only
+            bump_version_only(task, table_name="smart_tasks", db=db)
             task.assigned_user = assigned_user
             task.priority = priority
             if due_date:

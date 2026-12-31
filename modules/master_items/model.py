@@ -65,6 +65,7 @@ class MasterItem(Base):
 
     # Soft Delete & Audit Trail
     is_active = Column(Boolean, default=True, nullable=False, index=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(
         DateTime,
         default=lambda: datetime.now(timezone.utc),
@@ -136,6 +137,7 @@ class ItemSupplierCatalog(Base):
 
     notes = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False, index=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(
         DateTime,
         default=lambda: datetime.now(timezone.utc),

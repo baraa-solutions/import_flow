@@ -206,13 +206,17 @@ def update_task_service(
     user_name: str = "System",
     actor: Optional[Any] = None,
 ) -> SmartTask:
+    from modules.common.record_version import check_version_conflict
+
     update_data = schema.model_dump(exclude_unset=True)
+    expected_version = update_data.pop("version", None)
     existing = repo.get_task_by_id(db, task_id)
     if existing is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"المهمة رقم '{task_id}' غير موجودة.",
         )
+    check_version_conflict(existing, expected_version=expected_version, table_name="smart_tasks")
 
     _apply_task_closure_guards(
         db,
@@ -232,7 +236,9 @@ def update_task_service(
         # The stored English render no longer matches the code: drop the code so every client shows the edit.
         update_data["msg_code"] = None
         update_data["msg_params"] = None
-    task = repo.update_task(db, task_id, update_data, updated_by=user_name)
+    task = repo.update_task(
+        db, task_id, update_data, updated_by=user_name, expected_version=expected_version
+    )
     if not task:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -246,15 +252,19 @@ def mark_task_not_applicable_service(
     task_id: int,
     na_reason: str,
     *,
+    expected_version: Optional[int] = None,
     user_name: str = "System",
     actor: Optional[Any] = None,
 ) -> SmartTask:
+    from modules.common.record_version import check_version_conflict
+
     existing = repo.get_task_by_id(db, task_id)
     if existing is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"المهمة رقم '{task_id}' غير موجودة.",
         )
+    check_version_conflict(existing, expected_version=expected_version, table_name="smart_tasks")
     update_data: Dict[str, Any] = {
         "status": "Not Applicable",
         "na_reason": na_reason,
@@ -270,7 +280,9 @@ def mark_task_not_applicable_service(
         actor=actor,
         user_name=user_name,
     )
-    task = repo.update_task(db, task_id, update_data, updated_by=user_name)
+    task = repo.update_task(
+        db, task_id, update_data, updated_by=user_name, expected_version=expected_version
+    )
     if not task:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -369,8 +381,10 @@ def auto_close_completed_phase_tasks(db: Session, import_file_id: int, completed
         SmartTask.is_active == True,
     ).all()
 
+    from modules.common.record_version import bump_version_only
     for t in tasks:
         if t.phase_name and completed_phase in t.phase_name:
+            bump_version_only(t, table_name="smart_tasks", db=db)
             t.status = "Completed"
             t.is_auto_closed = True
             t.updated_at = datetime.now(timezone.utc)
@@ -465,11 +479,11 @@ def get_due_and_overdue_tasks_service(db: Session, target_date_str: str = None):
 def get_task_by_id_service(db: Session, task_id: int):
     return repo.get_task_by_id(db, task_id)
 
-def soft_delete_task_service(db: Session, task_id: int):
-    return repo.soft_delete_task(db, task_id)
+def soft_delete_task_service(db: Session, task_id: int, expected_version: Optional[int] = None):
+    return repo.soft_delete_task(db, task_id, expected_version=expected_version)
 
-def restore_task_service(db: Session, task_id: int):
-    return repo.restore_task(db, task_id)
+def restore_task_service(db: Session, task_id: int, expected_version: Optional[int] = None):
+    return repo.restore_task(db, task_id, expected_version=expected_version)
 
 def generate_phase_tasks_service(db: Session, import_file_id: int) -> dict:
     from modules.import_files.repository import get_import_file_by_id

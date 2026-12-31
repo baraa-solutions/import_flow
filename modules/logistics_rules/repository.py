@@ -100,10 +100,19 @@ class LogisticsRulesRepository:
         old_rule: LogisticsOperationalRule,
         update_data: dict,
         updated_by_user_id: Optional[int] = None,
+        expected_version: Optional[int] = None,
     ) -> LogisticsOperationalRule:
         """
         Creates a new immutable version of the rule and archives the prior version.
         """
+        from modules.common.record_version import verify_and_bump_version_or_409
+
+        verify_and_bump_version_or_409(
+            old_rule,
+            expected_version=expected_version,
+            table_name="logistics_operational_rules",
+            db=self.db,
+        )
         now = datetime.now(timezone.utc)
         today = date.today()
 
@@ -170,7 +179,16 @@ class LogisticsRulesRepository:
         evidence_ref: Optional[str] = None,
         source_ref: Optional[str] = None,
         review_due_on: Optional[date] = None,
+        expected_version: Optional[int] = None,
     ) -> LogisticsOperationalRule:
+        from modules.common.record_version import verify_and_bump_version_or_409
+
+        verify_and_bump_version_or_409(
+            rule,
+            expected_version=expected_version,
+            table_name="logistics_operational_rules",
+            db=self.db,
+        )
         rule.verified_value = verified_value
         rule.verification_status = "VERIFIED"
         rule.verified_by_user_id = verified_by_user_id

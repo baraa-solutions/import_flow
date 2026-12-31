@@ -296,6 +296,8 @@ def update_import_company(
     actor: str = SYSTEM_ACTOR,
 ) -> ImportCompany | None:
     """Updates an existing company's attributes via repository pattern."""
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+
     company = repo_get_company_by_id(db, company_id)
     if company is None:
         return None
@@ -303,6 +305,8 @@ def update_import_company(
     update_dict = company_data.model_dump(
         exclude_unset=True
     )
+    expected_version = update_dict.pop("version", None)
+    check_version_conflict(company, expected_version=expected_version, table_name="import_companies")
 
     wl_fields = {
         "white_list_registered", "white_list_distribution_centers", "white_list_registered_industries"
@@ -340,6 +344,9 @@ def update_import_company(
 
     update_dict.pop("created_by", None)
     update_dict["updated_by"] = resolve_actor(actor)
+    verify_and_bump_version_or_409(
+        company, expected_version=expected_version, table_name="import_companies", db=db
+    )
     updated_company = update_company_data(db, company, update_dict)
     if wl_fields & update_dict.keys():
         _sync_white_list_goeic_registration(db, updated_company, updated_by=company_data.updated_by)
@@ -370,8 +377,15 @@ def update_import_company(
 # Soft Delete Company Service
 # ==================================================
 
-def delete_import_company(db: Session, company_id: int, actor: str = SYSTEM_ACTOR) -> ImportCompany | None:
+def delete_import_company(
+    db: Session,
+    company_id: int,
+    expected_version: Optional[int] = None,
+    actor: str = SYSTEM_ACTOR,
+) -> ImportCompany | None:
     """Soft deletes a company by setting is_active = False."""
+    from modules.common.record_version import verify_and_bump_version_or_409
+
     company = repo_get_company_by_id(db, company_id)
     if not company:
         return None
@@ -379,6 +393,9 @@ def delete_import_company(db: Session, company_id: int, actor: str = SYSTEM_ACTO
     if not company.is_active:
         return add_days_to_renew(company)
 
+    verify_and_bump_version_or_409(
+        company, expected_version=expected_version, table_name="import_companies", db=db
+    )
     set_updated_info(company, actor)
     deleted_company = repo_delete_company(db, company)
     AuditLogService(db).log_activity(
@@ -395,12 +412,22 @@ def delete_import_company(db: Session, company_id: int, actor: str = SYSTEM_ACTO
 # Restore Company Service
 # ==================================================
 
-def restore_import_company(db: Session, company_id: int, actor: str = SYSTEM_ACTOR) -> ImportCompany | None:
+def restore_import_company(
+    db: Session,
+    company_id: int,
+    expected_version: Optional[int] = None,
+    actor: str = SYSTEM_ACTOR,
+) -> ImportCompany | None:
     """Restores a soft-deleted company back to active state."""
+    from modules.common.record_version import verify_and_bump_version_or_409
+
     company = repo_get_company_by_id(db, company_id)
     if not company:
         return None
 
+    verify_and_bump_version_or_409(
+        company, expected_version=expected_version, table_name="import_companies", db=db
+    )
     set_updated_info(company, actor)
     restored_company = repo_restore_company(db, company)
     AuditLogService(db).log_activity(

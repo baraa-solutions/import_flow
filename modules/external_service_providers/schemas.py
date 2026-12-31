@@ -134,6 +134,7 @@ class PartnerUpdate(BaseModel):
     rating: Optional[float] = None
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    version: Optional[int] = None
 
 
 class PartnerResponse(PartnerBase):
@@ -141,6 +142,7 @@ class PartnerResponse(PartnerBase):
     provider_id: int
     partner_code: str
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
 
