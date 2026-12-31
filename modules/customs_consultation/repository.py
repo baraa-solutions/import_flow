@@ -3,6 +3,7 @@ Customs Consultation & Broker Price Lists Database Repository (BP-009)
 """
 
 from datetime import datetime, date, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 from sqlalchemy.orm import Session
 from modules.common.sequence_generator import next_yearly_code, next_global_code
@@ -292,7 +293,7 @@ class CustomsConsultationRepository:
             overall_status=session_in.overall_status,
             estimated_duties_egp=session_in.estimated_duties_egp,
             duty_breakdown_json=session_in.duty_breakdown_json,
-            total_broker_fees_egp=0.0,
+            total_broker_fees_egp=Decimal("0"),
             notes=session_in.notes,
             is_active=True,
         )
@@ -321,7 +322,13 @@ class CustomsConsultationRepository:
 
         # Add broker quote items (frozen snapshot)
         for quote_in in session_in.broker_quote_items:
-            line_total = (quote_in.unit_price * quote_in.qty) if quote_in.is_applicable else 0.0
+            line_total = (
+                (Decimal(str(quote_in.unit_price)) * Decimal(str(quote_in.qty))).quantize(
+                    Decimal("0.000001"), rounding=ROUND_HALF_UP
+                )
+                if quote_in.is_applicable
+                else Decimal("0")
+            )
             db_quote = CustomsBrokerQuoteItem(
                 consultation_id=db_session.consultation_id,
                 expense_type_id=quote_in.expense_type_id,
@@ -436,7 +443,13 @@ class CustomsConsultationRepository:
             ).delete()
 
             for quote_in in update_in.broker_quote_items:
-                line_total = (quote_in.unit_price * quote_in.qty) if quote_in.is_applicable else 0.0
+                line_total = (
+                    (Decimal(str(quote_in.unit_price)) * Decimal(str(quote_in.qty))).quantize(
+                        Decimal("0.000001"), rounding=ROUND_HALF_UP
+                    )
+                    if quote_in.is_applicable
+                    else Decimal("0")
+                )
                 db_quote = CustomsBrokerQuoteItem(
                     consultation_id=db_session.consultation_id,
                     expense_type_id=quote_in.expense_type_id,

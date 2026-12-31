@@ -3,8 +3,9 @@ Customs Consultation Engine & Broker Price Lists Models (BP-009)
 """
 
 from datetime import datetime, date, timezone
+from decimal import Decimal
 from typing import Any, Optional
-from sqlalchemy import String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text, JSON
+from sqlalchemy import String, Float, Numeric, Integer, DateTime, Date, ForeignKey, Boolean, Text, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database.database import Base
 
@@ -115,10 +116,10 @@ class BrokerPriceListItem(Base):
     expense_name: Mapped[str] = mapped_column(String(200), nullable=False)
     category: Mapped[str] = mapped_column(String(100), nullable=False)
     unit_type: Mapped[str] = mapped_column(String(100), nullable=False)
-    standard_price: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    standard_price: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     currency: Mapped[Optional[str]] = mapped_column(String(10), default=None, nullable=True)
-    min_price: Mapped[float] = mapped_column(Float, nullable=True)
-    max_price: Mapped[float] = mapped_column(Float, nullable=True)
+    min_price: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
+    max_price: Mapped[Optional[Decimal]] = mapped_column(Numeric(20, 6), nullable=True)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
@@ -173,9 +174,9 @@ class CustomsConsultationSession(Base):
     readiness_percentage: Mapped[float] = mapped_column(Float, default=0.0)
 
     # Financial & Notes
-    estimated_duties_egp: Mapped[float] = mapped_column(Float, default=0.0)
+    estimated_duties_egp: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
     duty_breakdown_json: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
-    total_broker_fees_egp: Mapped[float] = mapped_column(Float, default=0.0)
+    total_broker_fees_egp: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
     notes: Mapped[str] = mapped_column(Text, nullable=True)
     cloned_from_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("customs_consultation_sessions.consultation_id"), nullable=True
@@ -274,11 +275,11 @@ class CustomsBrokerQuoteItem(Base):
     expense_name: Mapped[str] = mapped_column(String(200), nullable=False)
     category: Mapped[str] = mapped_column(String(100), nullable=False)
     unit_type: Mapped[str] = mapped_column(String(100), nullable=False, default="Per Invoice")
-    unit_price: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     currency: Mapped[Optional[str]] = mapped_column(String(10), default=None, nullable=True)
     qty: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
     is_applicable: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    total_amount: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"), nullable=False)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
 
     session: Mapped["CustomsConsultationSession"] = relationship(
