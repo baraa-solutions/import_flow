@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/localization/domain_enum_labels.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_status_badge.dart';
 import '../../../../core/widgets/ltr_text.dart';
 import '../../models/clearance_expense_invoice_model.dart';
 import '../customs_ui.dart';
@@ -102,6 +103,13 @@ class ClearanceInvoiceCard extends StatelessWidget {
                       '(${invoice.invoiceCode})',
                       style: TextStyle(fontSize: 11, color: AppTheme.textMutedOf(context)),
                     ),
+                    if (invoice.whtSubject != null)
+                      AppStatusBadge(
+                        key: Key('invoiceWhtBadge_${invoice.invoiceId}'),
+                        label: invoice.whtSubject! ? l.whtSubjectBadgeYes : l.whtSubjectBadgeNo,
+                        severity: invoice.whtSubject! ? AppSeverity.warning : AppSeverity.info,
+                        size: AppStatusBadgeSize.small,
+                      ),
                   ],
                 ),
               ),

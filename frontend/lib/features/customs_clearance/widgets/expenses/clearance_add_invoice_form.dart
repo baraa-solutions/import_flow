@@ -5,6 +5,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/buttons/app_button.dart';
 import '../../../../core/widgets/ltr_text.dart';
 import '../../../../core/widgets/searchable_dropdown_field.dart';
+import '../../../../core/widgets/wht_subject_field.dart';
+import '../../../external_service_providers/models/partner_model.dart';
 import '../cc_dialog_shell.dart';
 import '../customs_ui.dart';
 
@@ -16,6 +18,12 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
   final TextEditingController vatAmountController;
   final TextEditingController whtAmountController;
   final TextEditingController notesController;
+  final List<PartnerModel> partners;
+  final int? selectedProviderId;
+  final ValueChanged<PartnerModel?> onProviderChanged;
+  final bool isForeignProvider;
+  final bool whtSubject;
+  final ValueChanged<bool> onWhtSubjectChanged;
   final String expenseCategory;
   final ValueChanged<String> onExpenseCategoryChanged;
   final List<String> expenseCategories;
@@ -40,6 +48,12 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
     required this.vatAmountController,
     required this.whtAmountController,
     required this.notesController,
+    this.partners = const [],
+    this.selectedProviderId,
+    required this.onProviderChanged,
+    this.isForeignProvider = false,
+    this.whtSubject = false,
+    required this.onWhtSubjectChanged,
     required this.expenseCategory,
     required this.onExpenseCategoryChanged,
     required this.expenseCategories,
@@ -55,6 +69,17 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
     required this.onCancel,
     required this.onSubmit,
   });
+
+  /// Mirrors backend `modules/common/withholding_tax.py`:
+  /// pre-VAT WHT base is `amountEgp - vatAmount` when [vatIncluded] is true.
+  static double computeTaxableBase({
+    required double amountEgp,
+    required double vatAmount,
+    required bool vatIncluded,
+  }) {
+    final base = vatIncluded ? (amountEgp - vatAmount) : amountEgp;
+    return base < 0.0 ? 0.0 : base;
+  }
 
   /// Mirrors backend `modules/customs_clearance/service.py` (Q2):
   /// when [vatIncluded] is true, [amountEgp] already includes VAT so
@@ -123,7 +148,34 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // Row 1: provider name, invoice number, date
+            // Row 1: registered provider picker, provider name, invoice number, date
+            if (partners.isNotEmpty) ...[
+              SearchableDropdownField<int?>(
+                key: const Key('invoiceProviderPicker'),
+                value: selectedProviderId,
+                isDense: false,
+                labelText: l.ccExpSelectProviderLabel,
+                hintText: l.ccExpSelectProviderHint,
+                decoration: _dec(context, l.ccExpSelectProviderLabel, hint: l.ccExpSelectProviderHint, icon: Icons.apartment_outlined),
+                items: partners
+                    .map((p) => SearchableDropdownItem<int?>(
+                          value: p.providerId,
+                          label: p.partnerName,
+                          subtitle: p.partnerType,
+                          searchValue: '${p.partnerName} ${p.partnerCode} ${p.country}',
+                        ))
+                    .toList(),
+                onChanged: (id) {
+                  if (id == null) {
+                    onProviderChanged(null);
+                    return;
+                  }
+                  final match = partners.where((p) => p.providerId == id).firstOrNull;
+                  onProviderChanged(match);
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -224,6 +276,18 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
             ),
             const SizedBox(height: 14),
 
+            // WHT Subject toggle (locked to false when selected provider is foreign)
+            Material(
+              type: MaterialType.transparency,
+              child: WhtSubjectField(
+                key: const Key('invoiceWhtSubjectField'),
+                value: whtSubject,
+                isForeign: isForeignProvider,
+                onChanged: onWhtSubjectChanged,
+              ),
+            ),
+            const SizedBox(height: 8),
+
             // Row 3: amount, VAT, WHT
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -267,7 +331,17 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
                         textDirection: TextDirection.ltr,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: _dec(context, l.ccVatAmountLabel, icon: Icons.percent),
-                        validator: (val) => validateOptionalNonNegativeAmount(val, l.ccExpTaxAmountInvalid),
+                        validator: (val) {
+                          final baseErr = validateOptionalNonNegativeAmount(val, l.ccExpTaxAmountInvalid);
+                          if (baseErr != null) return baseErr;
+                          final amountEgp = _parseFiniteNonNegative(amountEgpController.text);
+                          final vatAmount = _parseFiniteNonNegative(val ?? '');
+                          final effectiveSubject = !isForeignProvider && whtSubject;
+                          if (vatIncluded && effectiveSubject && amountEgp > 0 && vatAmount <= 0) {
+                            return l.whtVatRequiredError;
+                          }
+                          return null;
+                        },
                       ),
                     ],
                   ),
@@ -282,14 +356,16 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
                         child: CheckboxListTile(
                           key: const Key('invoiceWhtDeductedCheckbox'),
                           title: Text(l.ccExpWhtCheckbox, overflow: TextOverflow.ellipsis),
-                          value: whtDeducted,
+                          value: !isForeignProvider && whtSubject && whtDeducted,
                           contentPadding: EdgeInsets.zero,
                           dense: true,
                           controlAffinity: ListTileControlAffinity.leading,
-                          onChanged: (val) => onWhtDeductedChanged(val ?? false),
+                          onChanged: (!isForeignProvider && whtSubject)
+                              ? (val) => onWhtDeductedChanged(val ?? false)
+                              : null,
                         ),
                       ),
-                      if (whtDeducted)
+                      if (!isForeignProvider && whtSubject && whtDeducted)
                         TextFormField(
                           key: const Key('invoiceWhtAmountField'),
                           controller: whtAmountController,
@@ -322,9 +398,15 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
               builder: (context, _) {
                 final amountEgp = _parseFiniteNonNegative(amountEgpController.text);
                 final vatAmount = _parseFiniteNonNegative(vatAmountController.text);
-                final whtAmount = whtDeducted
+                final effectiveSubject = !isForeignProvider && whtSubject;
+                final whtAmount = (effectiveSubject && whtDeducted)
                     ? _parseFiniteNonNegative(whtAmountController.text)
                     : 0.0;
+                final taxableBase = computeTaxableBase(
+                  amountEgp: amountEgp,
+                  vatAmount: vatAmount,
+                  vatIncluded: vatIncluded,
+                );
                 final netPayable = computeNetPayable(
                   amountEgp: amountEgp,
                   vatAmount: vatAmount,
@@ -338,21 +420,38 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                     border: Border.all(color: AppTheme.emerald.withValues(alpha: 0.35)),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        l.ccExpNetPreviewLabel,
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                      LtrText(
-                        '${CcFormat.money(netPayable)} ${l.ccCurrencyShort}',
-                        key: const Key('invoiceNetPayablePreview'),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.successForeground,
+                      if (effectiveSubject && amountEgp > 0) ...[
+                        Text(
+                          l.whtBaseHint('${CcFormat.money(taxableBase)} ${l.ccCurrencyShort}'),
+                          key: const Key('invoiceWhtBaseHint'),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppTheme.textSecondaryOf(context),
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
+                        const SizedBox(height: 4),
+                      ],
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            l.ccExpNetPreviewLabel,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                          LtrText(
+                            '${CcFormat.money(netPayable)} ${l.ccCurrencyShort}',
+                            key: const Key('invoiceNetPayablePreview'),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.successForeground,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

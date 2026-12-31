@@ -6,6 +6,8 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/logistics_invoice_models.dart';
 import '../providers/logistics_invoices_provider.dart';
+import '../../external_service_providers/models/partner_model.dart';
+import '../../external_service_providers/providers/partners_provider.dart';
 import '../../import_files/providers/import_files_provider.dart';
 import '../repositories/logistics_invoices_repository.dart';
 import 'bl_container_lock_widget.dart';
@@ -51,6 +53,9 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
   double? _exchangeRate;
   bool _vatIncluded = false;
   double _vatAmount = 0.0;
+  bool _whtSubject = false;
+  bool _isForeignPartner = false;
+  bool _partnerWhtSynced = false;
   bool _whtDeducted = false;
   double _whtAmount = 0.0;
   String? _notes;
@@ -65,6 +70,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
   late TextEditingController _partnerIdCtrl;
   late TextEditingController _partnerNameCtrl;
   late TextEditingController _invoiceNumberCtrl;
+  late TextEditingController _vatAmountCtrl;
   late TextEditingController _notesCtrl;
 
   @override
@@ -86,6 +92,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
     _exchangeRate = inv?.exchangeRate ?? (_currency.toUpperCase() == 'EGP' ? 1.0 : null);
     _vatIncluded = inv?.vatIncluded ?? false;
     _vatAmount = inv?.vatAmount ?? 0.0;
+    _whtSubject = inv?.whtSubject ?? false;
     _whtDeducted = inv?.whtDeducted ?? false;
     _whtAmount = inv?.whtAmount ?? 0.0;
     _notes = inv?.notes;
@@ -97,6 +104,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
     _partnerIdCtrl = TextEditingController(text: _partnerId.toString());
     _partnerNameCtrl = TextEditingController(text: _partnerName);
     _invoiceNumberCtrl = TextEditingController(text: _invoiceNumber);
+    _vatAmountCtrl = TextEditingController(text: _vatAmount > 0 ? _vatAmount.toStringAsFixed(2) : '');
     _notesCtrl = TextEditingController(text: _notes ?? '');
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -113,8 +121,48 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
     _partnerIdCtrl.dispose();
     _partnerNameCtrl.dispose();
     _invoiceNumberCtrl.dispose();
+    _vatAmountCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
+  }
+
+  void _syncPartnerProfile(List<PartnerModel> partners) {
+    final match = partners.where((p) => p.providerId == _partnerId).firstOrNull;
+    if (match == null) return;
+    _isForeignPartner = match.isForeign;
+    if (!_partnerWhtSynced) {
+      _partnerWhtSynced = true;
+      if (widget.initialInvoice?.whtSubject == null) {
+        _whtSubject = match.isForeign ? false : match.whtSubject;
+      }
+    }
+    if (_isForeignPartner) {
+      _whtSubject = false;
+      _whtDeducted = false;
+      _whtAmount = 0.0;
+    }
+  }
+
+  void _applyPartnerSelection(PartnerModel partner) {
+    final pid = partner.providerId;
+    if (pid == null) return;
+    setState(() {
+      _partnerId = pid;
+      _partnerIdCtrl.text = pid.toString();
+      _partnerName = partner.partnerName;
+      _partnerNameCtrl.text = partner.partnerName;
+      _isForeignPartner = partner.isForeign;
+      _partnerWhtSynced = true;
+      _whtSubject = partner.isForeign ? false : partner.whtSubject;
+      if (!_whtSubject) {
+        _whtDeducted = false;
+        _whtAmount = 0.0;
+        for (int i = 0; i < _lines.length; i++) {
+          _lines[i] = _lines[i].copyWith(whtRate: 0.0, whtAmount: 0.0);
+        }
+      }
+      _recalculateTotals();
+    });
   }
 
   Future<void> _loadPrefillLines() async {
@@ -130,7 +178,12 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
       setState(() {
         _currency = prefill.currency;
         _exchangeRate = prefill.exchangeRate;
-        _lines = prefill.lines;
+        _lines = prefill.lines.map((line) {
+          if (!_effectiveWhtSubject) {
+            return line.copyWith(whtRate: 0.0, whtAmount: 0.0);
+          }
+          return line;
+        }).toList();
         _recalculateTotals();
       });
     } catch (_) {
@@ -206,8 +259,8 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
           amountFx: 0.0,
           amountEgp: 0.0,
           taxType: 'professional_fee',
-          vatRate: _vatIncluded ? 14.0 : 0.0,
-          whtRate: _whtDeducted ? 1.0 : 0.0,
+          vatRate: 0.0,
+          whtRate: 0.0,
         ),
       );
     });
@@ -220,19 +273,52 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
     });
   }
 
+  bool get _effectiveWhtSubject => !_isForeignPartner && _whtSubject;
+  bool get _effectiveWhtDeducted => _effectiveWhtSubject && _whtDeducted;
+
   void _recalculateTotals() {
-    double calculatedVat = 0.0;
-    double calculatedWht = 0.0;
     final rate = _exchangeRate;
     final validRate = rate != null && rate > 0;
+    final subtotalEgp = validRate
+        ? _lines.fold(0.0, (acc, item) => acc + (item.quantity * item.unitPriceFx * rate))
+        : 0.0;
+    double calculatedVat = _vatIncluded ? _vatAmount : 0.0;
+    double calculatedWht = 0.0;
+
+    // For VAT-inclusive invoices, allocate explicit header VAT proportionally across lines
+    // so sum(line.vat_amount) matches header vat_amount (required by backend WHT-POLICY).
+    double remainingVat = _vatIncluded ? _vatAmount : 0.0;
 
     for (int i = 0; i < _lines.length; i++) {
       final line = _lines[i];
       final amtFx = line.quantity * line.unitPriceFx;
       final amtEgp = validRate ? amtFx * rate : 0.0;
-      final lineVat = validRate && _vatIncluded && line.vatRate > 0 ? (amtEgp * line.vatRate / 100.0) : 0.0;
-      final lineWht = validRate && _whtDeducted && line.whtRate > 0 ? (amtEgp * line.whtRate / 100.0) : 0.0;
-      final netEgp = validRate ? amtEgp + lineVat - lineWht : 0.0;
+
+      double lineVat = 0.0;
+      if (validRate) {
+        if (_vatIncluded) {
+          if (i == _lines.length - 1) {
+            lineVat = remainingVat;
+          } else if (subtotalEgp > 0) {
+            lineVat = double.parse((_vatAmount * (amtEgp / subtotalEgp)).toStringAsFixed(2));
+            remainingVat = double.parse((remainingVat - lineVat).toStringAsFixed(2));
+          }
+        } else if (line.vatRate > 0) {
+          lineVat = double.parse((amtEgp * line.vatRate / 100.0).toStringAsFixed(2));
+          calculatedVat += lineVat;
+        }
+      }
+
+      final lineTaxable = _effectiveWhtDeducted && line.taxType != 'government_fee';
+      final effectiveLineWhtRate = lineTaxable ? line.whtRate : 0.0;
+      final lineBase = _vatIncluded ? (amtEgp - lineVat) : amtEgp;
+      final clampedBase = lineBase < 0.0 ? 0.0 : lineBase;
+      final lineWht = validRate && lineTaxable && effectiveLineWhtRate > 0
+          ? double.parse((clampedBase * effectiveLineWhtRate / 100.0).toStringAsFixed(2))
+          : 0.0;
+      final netEgp = validRate
+          ? (_vatIncluded ? (amtEgp - lineWht) : (amtEgp + lineVat - lineWht))
+          : 0.0;
 
       _lines[i] = line.copyWith(
         currency: _currency,
@@ -241,17 +327,19 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
         clearExchangeRate: !validRate,
         amountEgp: amtEgp,
         vatAmount: lineVat,
+        whtRate: effectiveLineWhtRate,
         whtAmount: lineWht,
         netAmountEgp: netEgp,
       );
 
-      calculatedVat += lineVat;
       calculatedWht += lineWht;
     }
 
     setState(() {
-      _vatAmount = calculatedVat;
-      _whtAmount = calculatedWht;
+      if (!_vatIncluded) {
+        _vatAmount = calculatedVat;
+      }
+      _whtAmount = _effectiveWhtDeducted ? calculatedWht : 0.0;
     });
   }
 
@@ -259,7 +347,12 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
   double get _subtotalFx => _lines.fold(0.0, (acc, item) => acc + item.amountFx);
   double? get _subtotalEgp => _hasValidExchangeRate ? _subtotalFx * _exchangeRate! : null;
   double? get _netPayableEgp => _subtotalEgp != null
-      ? _subtotalEgp! + (_vatIncluded ? _vatAmount : 0.0) - (_whtDeducted ? _whtAmount : 0.0)
+      ? InvoiceFormTaxesTotals.computeTotals(
+          subtotalEgp: _subtotalEgp!,
+          vatAmount: _vatAmount,
+          whtAmount: _effectiveWhtDeducted ? _whtAmount : 0.0,
+          vatIncluded: _vatIncluded,
+        ).netPayable
       : null;
 
   Future<void> _saveInvoice() async {
@@ -272,6 +365,16 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
           isArabic
               ? 'سعر الصرف غير متاح — لا يمكن حفظ الفاتورة بدون سعر صرف صالح'
               : 'Exchange rate unavailable — cannot save invoice without a valid rate',
+          severity: AppSeverity.danger,
+        ),
+      );
+      return;
+    }
+    if (_vatIncluded && _effectiveWhtSubject && (_subtotalEgp ?? 0.0) > 0 && _vatAmount <= 0.0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(
+          context,
+          context.l10n.whtVatRequiredError,
           severity: AppSeverity.danger,
         ),
       );
@@ -308,8 +411,9 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
         'total_amount_egp': _subtotalEgp,
         'vat_included': _vatIncluded,
         'vat_amount': _vatAmount,
-        'wht_deducted': _whtDeducted,
-        'wht_amount': _whtAmount,
+        'wht_subject': _effectiveWhtSubject,
+        'wht_deducted': _effectiveWhtDeducted,
+        'wht_amount': _effectiveWhtDeducted ? _whtAmount : 0.0,
         'net_payable_egp': _netPayableEgp,
         'notes': _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
         'lines': _lines.map((l) => l.toJson()).toList(),
@@ -374,6 +478,8 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final partners = ref.watch(allPartnersProvider).valueOrNull ?? const <PartnerModel>[];
+    _syncPartnerProfile(partners);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -400,6 +506,30 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (_partnerId > 0) PartnerBalanceCard(partnerId: _partnerId),
+                        if (partners.isNotEmpty) ...[
+                          SearchableDropdownField<int?>(
+                            key: const Key('lsiPartnerPicker'),
+                            value: partners.any((p) => p.providerId == _partnerId) ? _partnerId : null,
+                            labelText: context.l10n.ccExpSelectProviderLabel,
+                            hintText: context.l10n.ccExpSelectProviderHint,
+                            items: partners
+                                .map((p) => SearchableDropdownItem<int?>(
+                                      value: p.providerId,
+                                      label: p.partnerName,
+                                      subtitle: p.partnerType,
+                                      searchValue: '${p.partnerName} ${p.partnerCode} ${p.country}',
+                                    ))
+                                .toList(),
+                            onChanged: widget.initialInvoice != null
+                                ? null
+                                : (id) {
+                                    if (id == null) return;
+                                    final match = partners.where((p) => p.providerId == id).firstOrNull;
+                                    if (match != null) _applyPartnerSelection(match);
+                                  },
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         InvoiceFormBasicFields(
                           isArabic: isArabic,
                           isEditMode: widget.initialInvoice != null,
@@ -497,29 +627,49 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
                         InvoiceFormTaxesTotals(
                           isDark: isDark,
                           isArabic: isArabic,
-                          vatIncluded: _vatIncluded,
-                          onVatChanged: (val) {
+                          isForeignPartner: _isForeignPartner,
+                          whtSubject: _whtSubject,
+                          onWhtSubjectChanged: (val) {
                             setState(() {
-                              _vatIncluded = val;
-                              if (_vatIncluded) {
+                              _whtSubject = _isForeignPartner ? false : val;
+                              if (!_whtSubject) {
+                                _whtDeducted = false;
+                                _whtAmount = 0.0;
                                 for (int i = 0; i < _lines.length; i++) {
-                                  if (_lines[i].taxType == 'professional_fee' && _lines[i].vatRate == 0.0) {
-                                    _lines[i] = _lines[i].copyWith(vatRate: 14.0);
-                                  }
+                                  _lines[i] = _lines[i].copyWith(whtRate: 0.0, whtAmount: 0.0);
                                 }
                               }
                               _recalculateTotals();
                             });
                           },
-                          whtDeducted: _whtDeducted,
+                          vatIncluded: _vatIncluded,
+                          onVatChanged: (val) {
+                            setState(() {
+                              _vatIncluded = val;
+                              if (_vatIncluded) {
+                                final parsed = double.tryParse(_vatAmountCtrl.text.trim());
+                                _vatAmount = (parsed != null && parsed.isFinite && parsed >= 0.0) ? parsed : 0.0;
+                              } else {
+                                _vatAmount = 0.0;
+                                _vatAmountCtrl.clear();
+                              }
+                              _recalculateTotals();
+                            });
+                          },
+                          vatAmountController: _vatAmountCtrl,
+                          onVatAmountChanged: (val) {
+                            setState(() {
+                              _vatAmount = val;
+                              _recalculateTotals();
+                            });
+                          },
+                          whtDeducted: _effectiveWhtDeducted,
                           onWhtChanged: (val) {
                             setState(() {
-                              _whtDeducted = val;
-                              if (_whtDeducted) {
+                              _whtDeducted = _effectiveWhtSubject && val;
+                              if (!_whtDeducted) {
                                 for (int i = 0; i < _lines.length; i++) {
-                                  if (_lines[i].taxType == 'professional_fee' && _lines[i].whtRate == 0.0) {
-                                    _lines[i] = _lines[i].copyWith(whtRate: 1.0);
-                                  }
+                                  _lines[i] = _lines[i].copyWith(whtRate: 0.0, whtAmount: 0.0);
                                 }
                               }
                               _recalculateTotals();
@@ -528,7 +678,7 @@ class _InvoiceFormDialogState extends ConsumerState<InvoiceFormDialog> {
                           subtotalFx: _subtotalFx,
                           subtotalEgp: _subtotalEgp,
                           vatAmount: _hasValidExchangeRate ? _vatAmount : null,
-                          whtAmount: _hasValidExchangeRate ? _whtAmount : null,
+                          whtAmount: _hasValidExchangeRate ? (_effectiveWhtDeducted ? _whtAmount : 0.0) : null,
                           netPayableEgp: _netPayableEgp,
                           currency: _currency,
                         ),

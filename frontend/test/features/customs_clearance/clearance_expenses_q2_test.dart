@@ -196,11 +196,17 @@ void main() {
       expect(find.byKey(const Key('invoiceVatAmountField')), findsOneWidget);
       await tester.enterText(find.byKey(const Key('invoiceVatAmountField')), '140');
 
-      // Check wht_deducted == true
+      // Enable WHT subject (no provider picker override in this test) then wht_deducted
+      await tester.tap(find.byKey(const Key('invoiceWhtSubjectField')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('invoiceWhtDeductedCheckbox')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('invoiceWhtAmountField')), '10');
       await tester.pumpAndSettle();
+
+      // Pre-VAT WHT base hint shows 860.00 (1000 - 140)
+      expect(find.byKey(const Key('invoiceWhtBaseHint')), findsOneWidget);
+      expect(find.textContaining('860.00'), findsOneWidget);
 
       // Live preview displays 990.00 (VAT NOT double-added)
       final preview = tester.widget<LtrText>(find.byKey(const Key('invoiceNetPayablePreview')));
@@ -253,6 +259,8 @@ void main() {
       await tester.enterText(find.byKey(const Key('invoiceAmountField')), '1000');
       await tester.enterText(find.byKey(const Key('invoiceVatAmountField')), '140');
 
+      await tester.tap(find.byKey(const Key('invoiceWhtSubjectField')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('invoiceWhtDeductedCheckbox')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('invoiceWhtAmountField')), '10');
@@ -371,6 +379,8 @@ void main() {
 
       // Valid VAT + invalid WHT must also fail validation
       await tester.enterText(find.byKey(const Key('invoiceVatAmountField')), '140');
+      await tester.tap(find.byKey(const Key('invoiceWhtSubjectField')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('invoiceWhtDeductedCheckbox')));
       await tester.pumpAndSettle();
       for (final bad in ['-5', 'xyz']) {
@@ -399,7 +409,7 @@ void main() {
       );
     });
 
-    testWidgets('vat_included == true with empty VAT field submits vat_amount == 0.0 and net == 990.0',
+    testWidgets('vat_included == true with empty VAT blocks submit when whtSubject == true (no / 1.14)',
         (tester) async {
       await _setLargeSurface(tester);
       final notifier = _RecordingClearanceNotifier();
@@ -424,6 +434,8 @@ void main() {
       await tester.tap(find.byKey(const Key('invoiceVatIncludedCheckbox')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('invoiceVatAmountField')), '');
+      await tester.tap(find.byKey(const Key('invoiceWhtSubjectField')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('invoiceWhtDeductedCheckbox')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('invoiceWhtAmountField')), '10');
@@ -432,11 +444,26 @@ void main() {
       await tester.tap(find.byKey(const Key('saveClearanceInvoiceBtn')));
       await tester.pumpAndSettle();
 
+      // Must block submit with explicit VAT required message instead of dividing by 1.14
+      expect(notifier.submittedPayloads, isEmpty);
+      expect(
+        find.text('Enter the explicit VAT amount for a VAT-inclusive invoice before applying withholding tax'),
+        findsOneWidget,
+      );
+
+      // When whtSubject == false, empty VAT is allowed and WHT is forced to 0
+      await tester.tap(find.byKey(const Key('invoiceWhtSubjectField')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('saveClearanceInvoiceBtn')));
+      await tester.pumpAndSettle();
+
       expect(notifier.submittedPayloads, hasLength(1));
       expect(notifier.submittedPayloads.single['vat_included'], isTrue);
       expect(notifier.submittedPayloads.single['vat_amount'], 0.0);
-      expect(notifier.submittedPayloads.single['wht_amount'], 10.0);
-      expect(notifier.submittedPayloads.single['net_payable_egp'], 990.0);
+      expect(notifier.submittedPayloads.single['wht_subject'], isFalse);
+      expect(notifier.submittedPayloads.single['wht_deducted'], isFalse);
+      expect(notifier.submittedPayloads.single['wht_amount'], 0.0);
+      expect(notifier.submittedPayloads.single['net_payable_egp'], 1000.0);
     });
 
     testWidgets('Submit preserves unrounded float net_payable_egp (no unwanted local rounding)',

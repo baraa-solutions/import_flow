@@ -9,6 +9,9 @@ class BrokerExpenseItemModel {
   final String? eInvoiceUuid;
   final String? receiptReference;
   final double amount;
+  final bool? whtSubject;
+  final bool vatIncluded;
+  final double vatAmount;
   final double taxWithholdingRate;
   final double taxWithheldAmount;
   final double netSettledAmount;
@@ -24,6 +27,9 @@ class BrokerExpenseItemModel {
     this.eInvoiceUuid,
     this.receiptReference,
     required this.amount,
+    this.whtSubject,
+    this.vatIncluded = false,
+    this.vatAmount = 0.0,
     required this.taxWithholdingRate,
     required this.taxWithheldAmount,
     required this.netSettledAmount,
@@ -41,7 +47,10 @@ class BrokerExpenseItemModel {
       eInvoiceUuid: json['e_invoice_uuid'] as String?,
       receiptReference: json['receipt_reference'] as String?,
       amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
-      taxWithholdingRate: (json['tax_withholding_rate'] as num?)?.toDouble() ?? 0.01,
+      whtSubject: json['wht_subject'] as bool?,
+      vatIncluded: json['vat_included'] as bool? ?? false,
+      vatAmount: (json['vat_amount'] as num?)?.toDouble() ?? 0.0,
+      taxWithholdingRate: (json['tax_withholding_rate'] as num?)?.toDouble() ?? 0.0,
       taxWithheldAmount: (json['tax_withheld_amount'] as num?)?.toDouble() ?? 0.0,
       netSettledAmount: (json['net_settled_amount'] as num?)?.toDouble() ?? 0.0,
       approvalStatus: json['approval_status'] as String? ?? 'PENDING',

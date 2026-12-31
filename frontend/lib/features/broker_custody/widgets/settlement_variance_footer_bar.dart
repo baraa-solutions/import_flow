@@ -89,7 +89,7 @@ class SettlementVarianceFooterBar extends StatelessWidget {
               ),
               Expanded(
                 child: _buildMetricTile(
-                  'إجمالي الخصم من المنبع 1%',
+                  'إجمالي الخصم من المنبع',
                   '${rec.totalTaxWithheld.toStringAsFixed(2)} ج.م',
                   AppTheme.crimson,
                 ),

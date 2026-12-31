@@ -1,24 +1,59 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../../core/widgets/wht_subject_field.dart';
 import '../../models/broker_custody_model.dart';
 
 class AddBrokerCustodyExpenseDialog extends StatefulWidget {
   final BrokerCustodyAdvanceModel advance;
+  final bool isForeignBroker;
+  final bool defaultWhtSubject;
   final Future<void> Function({
     required String expenseCategory,
     required double amount,
     required bool isEInvoiceBacked,
     String? eInvoiceUuid,
     String? receiptReference,
+    bool whtSubject,
+    bool vatIncluded,
+    double vatAmount,
+    double taxWithholdingRate,
     String? notes,
   }) onSubmit;
 
   const AddBrokerCustodyExpenseDialog({
     super.key,
     required this.advance,
+    this.isForeignBroker = false,
+    this.defaultWhtSubject = false,
     required this.onSubmit,
   });
+
+  /// Mirrors backend `modules/broker_custody/service.py` exempt categories.
+  static bool isExemptCategory(String category) {
+    return const {
+      'OFFICIAL_DUTIES_TAXES',
+      'WHITE_RECEIPT_CUSTOMS_DUTIES',
+      'PORT_AUTHORITY_RECEIPT',
+      'PORT_AUTHORITY_FEES',
+      'OTHER_OFFICIAL_RECEIPT',
+      'RED_RECEIPT_EXAMINATION_INSPECTION',
+    }.contains(category.trim().toUpperCase());
+  }
+
+  /// Resolves default WHT rate fraction (0.0..1.0) for a broker expense line.
+  static double defaultWhtRateFor({
+    required String category,
+    required bool isForeignBroker,
+    required bool whtSubject,
+    double configuredRate = 0.0,
+  }) {
+    if (isForeignBroker || !whtSubject || isExemptCategory(category)) {
+      return 0.0;
+    }
+    return configuredRate;
+  }
 
   @override
   State<AddBrokerCustodyExpenseDialog> createState() => _AddBrokerCustodyExpenseDialogState();
@@ -27,16 +62,30 @@ class AddBrokerCustodyExpenseDialog extends StatefulWidget {
 class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseDialog> {
   String _category = 'OFFICIAL_DUTIES_TAXES';
   late final TextEditingController _amountController;
+  late final TextEditingController _vatAmountController;
+  late final TextEditingController _whtRateController;
+  bool _vatIncluded = false;
+  late bool _whtSubject;
   bool _isEInvoice = false;
   late final TextEditingController _uuidController;
   late final TextEditingController _refController;
   late final TextEditingController _notesController;
   bool _isSubmitting = false;
 
+  bool get _isWhtLocked =>
+      widget.isForeignBroker || AddBrokerCustodyExpenseDialog.isExemptCategory(_category);
+
+  bool get _effectiveWhtSubject => !_isWhtLocked && _whtSubject;
+
   @override
   void initState() {
     super.initState();
     _amountController = TextEditingController();
+    _vatAmountController = TextEditingController(text: '0.00');
+    _whtRateController = TextEditingController(text: '0.0');
+    _whtSubject = !widget.isForeignBroker &&
+        !AddBrokerCustodyExpenseDialog.isExemptCategory(_category) &&
+        widget.defaultWhtSubject;
     _uuidController = TextEditingController();
     _refController = TextEditingController();
     _notesController = TextEditingController();
@@ -45,6 +94,8 @@ class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseD
   @override
   void dispose() {
     _amountController.dispose();
+    _vatAmountController.dispose();
+    _whtRateController.dispose();
     _uuidController.dispose();
     _refController.dispose();
     _notesController.dispose();
@@ -52,11 +103,46 @@ class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseD
   }
 
   Future<void> _submit() async {
+    final l = AppLocalizations.of(context);
     final amt = double.tryParse(_amountController.text.trim());
     if (amt == null || amt <= 0) {
-      AppTheme.snackBar(context, 'يرجى إدخال مبلغ صحيح', severity: AppSeverity.warning);
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(context, 'يرجى إدخال مبلغ صحيح', severity: AppSeverity.warning),
+      );
       return;
     }
+    final vatRaw = _vatAmountController.text.trim();
+    final vatAmt = vatRaw.isEmpty ? 0.0 : (double.tryParse(vatRaw) ?? -1.0);
+    if (!vatAmt.isFinite || vatAmt < 0 || (_vatIncluded && vatAmt > amt)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(context, l.ccExpTaxAmountInvalid, severity: AppSeverity.warning),
+      );
+      return;
+    }
+    final effectiveSubject = _effectiveWhtSubject;
+    if (_vatIncluded && effectiveSubject && vatAmt <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(context, l.whtVatRequiredError, severity: AppSeverity.danger),
+      );
+      return;
+    }
+    final ratePctRaw = _whtRateController.text.trim();
+    final ratePct = effectiveSubject
+        ? (ratePctRaw.isEmpty ? 0.0 : (double.tryParse(ratePctRaw) ?? -1.0))
+        : 0.0;
+    if (!ratePct.isFinite || ratePct < 0 || ratePct > 100) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        AppTheme.snackBar(context, l.ccExpTaxAmountInvalid, severity: AppSeverity.warning),
+      );
+      return;
+    }
+    final rateFraction = AddBrokerCustodyExpenseDialog.defaultWhtRateFor(
+      category: _category,
+      isForeignBroker: widget.isForeignBroker,
+      whtSubject: effectiveSubject,
+      configuredRate: ratePct / 100.0,
+    );
+
     setState(() => _isSubmitting = true);
     Navigator.of(context).pop();
     await widget.onSubmit(
@@ -65,12 +151,17 @@ class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseD
       isEInvoiceBacked: _isEInvoice,
       eInvoiceUuid: _uuidController.text.trim().isNotEmpty ? _uuidController.text.trim() : null,
       receiptReference: _refController.text.trim().isNotEmpty ? _refController.text.trim() : null,
+      whtSubject: effectiveSubject,
+      vatIncluded: _vatIncluded,
+      vatAmount: vatAmt,
+      taxWithholdingRate: rateFraction,
       notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     return AlertDialog(
       title: Text('إضافة بند مصروف للعهدة — ${widget.advance.advanceCode}'),
       content: SizedBox(
@@ -93,7 +184,17 @@ class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseD
                     SearchableDropdownItem(value: 'SUNDRY_PETTY_CASH', label: 'نثريات ومصروفات متنوعة'),
                   ],
                   onChanged: (v) {
-                    if (v != null) setState(() => _category = v);
+                    if (v != null) {
+                      setState(() {
+                        _category = v;
+                        if (_isWhtLocked) {
+                          _whtSubject = false;
+                          _whtRateController.text = '0.0';
+                        } else if (!_whtSubject) {
+                          _whtSubject = widget.defaultWhtSubject;
+                        }
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 12),
@@ -115,8 +216,49 @@ class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseD
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                WhtSubjectField(
+                  key: const Key('brokerExpenseWhtSubjectField'),
+                  value: _effectiveWhtSubject,
+                  isForeign: _isWhtLocked,
+                  onChanged: (val) => setState(() {
+                    _whtSubject = val;
+                    if (!val) _whtRateController.text = '0.0';
+                  }),
+                ),
                 CheckboxListTile(
+                  key: const Key('brokerExpenseVatIncludedCheckbox'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(l.ccVatCheckboxLabel, style: const TextStyle(fontSize: 12.5)),
+                  value: _vatIncluded,
+                  onChanged: (v) => setState(() => _vatIncluded = v ?? false),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: CustomTextField(
+                        label: l.ccVatAmountLabel,
+                        controller: _vatAmountController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      ),
+                    ),
+                    if (_effectiveWhtSubject) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: CustomTextField(
+                          label: 'نسبة الخصم من المنبع (%)',
+                          controller: _whtRateController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: const Text('معتمد بفاتورة إلكترونية ضريبية رسمية', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
                   value: _isEInvoice,
                   onChanged: (v) => setState(() => _isEInvoice = v ?? false),
@@ -134,7 +276,7 @@ class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseD
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(color: Colors.amber.shade50, borderRadius: BorderRadius.circular(6)),
                   child: const Text(
-                    'ملاحظة ضريبية: يتم تلقائياً خصم 1% ضريبة خصم وتحصيل (نموذج 41) على الأتعاب والمصروفات غير السيادية طبقاً للقانون المصري.',
+                    'ملاحظة ضريبية: لا يُطبق الخصم من المنبع على الرسوم الرسمية والجهات السيادية أو الموردين الأجانب. يتم احتساب الخصم من المنبع على المبلغ قبل ضريبة القيمة المضافة عند خضوع المورد.',
                     style: TextStyle(fontSize: 11, color: AppTheme.charcoal),
                   ),
                 ),

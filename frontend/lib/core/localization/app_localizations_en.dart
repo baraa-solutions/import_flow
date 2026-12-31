@@ -13226,6 +13226,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get ccExpAmountLabel => 'Base invoice amount (EGP) *';
   @override String get ccExpAmountRequired => 'Enter the invoice amount';
   @override String get ccExpAmountPositive => 'Enter an amount greater than zero';
+  @override String get whtSubjectQuestion => 'Is this supplier subject to withholding tax?';
+  @override String get whtForeignLockedHint => 'Foreign vendor - locked to Not Subject';
+  @override String get whtVatRequiredError => 'Enter the explicit VAT amount for a VAT-inclusive invoice before applying withholding tax';
+  @override String get whtProviderRequiredError => 'Select a registered vendor before applying withholding tax';
+  @override String whtBaseHint(String amount) => 'Pre-VAT WHT base: $amount';
+  @override String get whtSubjectBadgeYes => 'WHT Subject';
+  @override String get whtSubjectBadgeNo => 'Not WHT Subject';
+  @override String get ccExpSelectProviderLabel => 'Registered Service Provider';
+  @override String get ccExpSelectProviderHint => 'Select from registered partners and service providers';
   @override String get ccExpWhtCheckbox => 'Withholding tax deducted (WHT)';
   @override String get ccExpNotesLabel => 'Additional invoice notes and details';
   @override String get ccExpNotesHint => 'Any details about loading and unloading fees or the port receipt number...';

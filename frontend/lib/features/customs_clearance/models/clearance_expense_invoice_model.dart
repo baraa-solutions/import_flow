@@ -16,6 +16,7 @@ class ClearanceExpenseInvoiceModel {
   final double amountEgp;
   final bool vatIncluded;
   final double vatAmount;
+  final bool? whtSubject;
   final bool whtDeducted;
   final double whtAmount;
   final double netPayableEgp;
@@ -45,6 +46,7 @@ class ClearanceExpenseInvoiceModel {
     required this.amountEgp,
     this.vatIncluded = false,
     this.vatAmount = 0.0,
+    this.whtSubject,
     this.whtDeducted = false,
     this.whtAmount = 0.0,
     required this.netPayableEgp,
@@ -76,6 +78,7 @@ class ClearanceExpenseInvoiceModel {
       amountEgp: (json['amount_egp'] as num?)?.toDouble() ?? 0.0,
       vatIncluded: json['vat_included'] ?? false,
       vatAmount: (json['vat_amount'] as num?)?.toDouble() ?? 0.0,
+      whtSubject: json['wht_subject'] as bool?,
       whtDeducted: json['wht_deducted'] ?? false,
       whtAmount: (json['wht_amount'] as num?)?.toDouble() ?? 0.0,
       netPayableEgp: (json['net_payable_egp'] as num?)?.toDouble() ?? ((json['amount_egp'] as num?)?.toDouble() ?? 0.0),
@@ -108,6 +111,7 @@ class ClearanceExpenseInvoiceModel {
       'amount_egp': amountEgp,
       'vat_included': vatIncluded,
       'vat_amount': vatAmount,
+      if (whtSubject != null) 'wht_subject': whtSubject,
       'wht_deducted': whtDeducted,
       'wht_amount': whtAmount,
       'net_payable_egp': netPayableEgp,

@@ -32,10 +32,12 @@ class PartnerRegistrationFormControllers {
   final TextEditingController secondaryEmail;
   final TextEditingController website;
   final TextEditingController address;
+  final ValueNotifier<bool> whtSubject;
   final TextEditingController country;
 
   PartnerRegistrationFormControllers(PartnerModel? p)
-      : name = TextEditingController(text: p?.partnerName ?? ''),
+      : whtSubject = ValueNotifier(p?.whtSubject ?? false),
+        name = TextEditingController(text: p?.partnerName ?? ''),
         taxId = TextEditingController(text: p?.taxId ?? ''),
         reg = TextEditingController(text: p?.commercialRegister ?? ''),
         license =
@@ -112,6 +114,7 @@ class PartnerRegistrationFormControllers {
     secondaryEmail.dispose();
     website.dispose();
     address.dispose();
+    whtSubject.dispose();
     country.dispose();
   }
 }

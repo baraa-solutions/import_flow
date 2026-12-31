@@ -35,6 +35,8 @@ class SupplierModel {
   final double creditLimit;
   final double rating;
   final String? notes;
+  final bool isForeign;
+  final bool whtSubject;
   final bool isActive;
   final bool hasWipo;
   final String? wipoNumber;
@@ -108,6 +110,8 @@ class SupplierModel {
     this.creditLimit = 0.0,
     this.rating = 5.0,
     this.notes,
+    this.isForeign = false,
+    this.whtSubject = false,
     this.isActive = true,
     this.hasWipo = false,
     this.wipoNumber,
@@ -183,6 +187,9 @@ class SupplierModel {
       creditLimit: (json['credit_limit'] as num?)?.toDouble() ?? 0.0,
       rating: (json['rating'] as num?)?.toDouble() ?? 5.0,
       notes: json['notes']?.toString(),
+      isForeign: parseBool(json['is_foreign'], defaultValue: false),
+      whtSubject: !parseBool(json['is_foreign'], defaultValue: false) &&
+          parseBool(json['wht_subject'], defaultValue: false),
       isActive: parseBool(json['is_active'], defaultValue: true),
       hasWipo: parseBool(json['has_wipo']),
       wipoNumber: json['wipo_number']?.toString(),
@@ -247,6 +254,7 @@ class SupplierModel {
       if (paymentTerms != null) 'payment_terms': paymentTerms,
       'rating': rating,
       'notes': notes,
+      'wht_subject': !isForeign && whtSubject,
       'is_active': isActive,
       'has_wipo': hasWipo,
       'wipo_number': wipoNumber,

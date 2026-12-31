@@ -10391,6 +10391,15 @@ abstract class AppLocalizations {
   String get ccExpAmountLabel;
   String get ccExpAmountRequired;
   String get ccExpAmountPositive;
+  String get whtSubjectQuestion;
+  String get whtForeignLockedHint;
+  String get whtVatRequiredError;
+  String get whtProviderRequiredError;
+  String whtBaseHint(String amount);
+  String get whtSubjectBadgeYes;
+  String get whtSubjectBadgeNo;
+  String get ccExpSelectProviderLabel;
+  String get ccExpSelectProviderHint;
   String get ccExpWhtCheckbox;
   String get ccExpNotesLabel;
   String get ccExpNotesHint;

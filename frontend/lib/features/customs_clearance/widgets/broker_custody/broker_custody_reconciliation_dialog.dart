@@ -50,7 +50,7 @@ class BrokerCustodyReconciliationDialog extends StatelessWidget {
               const Divider(height: 24),
               _buildSummaryRow('قيمة العهدة المصروفة:', '${reconciliation.advanceAmount.toStringAsFixed(2)} ج.م', AppTheme.cobalt),
               _buildSummaryRow('إجمالي المصروفات المطالب بها:', '${reconciliation.totalExpensesClaimed.toStringAsFixed(2)} ج.م', Colors.black87),
-              _buildSummaryRow('ضريبة الخصم والإضافة المستقطعة (1% نموذج 41):', '${reconciliation.totalTaxWithheldW41.toStringAsFixed(2)} ج.م', AppTheme.orange),
+              _buildSummaryRow('ضريبة الخصم والإضافة المستقطعة (نموذج 41):', '${reconciliation.totalTaxWithheldW41.toStringAsFixed(2)} ج.م', AppTheme.orange),
               _buildSummaryRow('صافي المستحق تسويته:', '${reconciliation.totalNetSettled.toStringAsFixed(2)} ج.م', Colors.blueGrey.shade800),
               const Divider(height: 16),
               _buildSummaryRow(

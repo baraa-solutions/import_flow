@@ -64,7 +64,10 @@ class BrokerCustodyService {
     bool isEInvoiceBacked = false,
     String? eInvoiceUuid,
     String? receiptReference,
-    double taxWithholdingRate = 0.01,
+    bool? whtSubject,
+    bool vatIncluded = false,
+    double vatAmount = 0.0,
+    double taxWithholdingRate = 0.0,
     String? notes,
   }) async {
     final payload = {
@@ -73,6 +76,9 @@ class BrokerCustodyService {
       'is_e_invoice_backed': isEInvoiceBacked,
       if (eInvoiceUuid != null) 'e_invoice_uuid': eInvoiceUuid,
       if (receiptReference != null) 'receipt_reference': receiptReference,
+      if (whtSubject != null) 'wht_subject': whtSubject,
+      'vat_included': vatIncluded,
+      'vat_amount': vatAmount,
       'tax_withholding_rate': taxWithholdingRate,
       if (notes != null) 'notes': notes,
     };
