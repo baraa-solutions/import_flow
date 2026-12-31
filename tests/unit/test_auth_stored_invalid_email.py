@@ -143,7 +143,11 @@ def test_user_list_tolerates_stored_invalid_email(db, client):
 def test_toggle_status_tolerates_stored_invalid_email(db, client):
     admin = _make_user(db, "toggle_admin", "toggle_admin@test.com")
     target = _make_user(db, "legacy_toggled", "x@host.local", role_code="LOGISTICS_OPERATOR")
-    resp = client.patch(f"/api/v1/auth/users/{target.user_id}/toggle-status", headers=_bearer(admin))
+    resp = client.patch(
+        f"/api/v1/auth/users/{target.user_id}/toggle-status",
+        params={"version": target.version},
+        headers=_bearer(admin),
+    )
     assert resp.status_code == 200, resp.text
     assert resp.json()["email"] == "x@host.local"
 

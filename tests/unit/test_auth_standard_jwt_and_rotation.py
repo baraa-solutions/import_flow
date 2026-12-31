@@ -339,7 +339,9 @@ class TestAuthStandardJwtAndRotation(unittest.TestCase):
         self.assertTrue(cached.get("is_active"))
 
         # 2. Deactivate user via toggle_user_status -> verify cache invalidated
-        self.auth_service.toggle_user_status(actor=admin, user_id=self.test_user.user_id)
+        self.auth_service.toggle_user_status(
+            actor=admin, user_id=self.test_user.user_id, expected_version=self.test_user.version
+        )
         self.db.refresh(self.test_user)
         self.assertFalse(self.test_user.is_active)
         self.assertIsNone(memory_cache.get(cache_key))
@@ -366,7 +368,9 @@ class TestAuthStandardJwtAndRotation(unittest.TestCase):
         self.assertEqual(ctx_stale_cached.exception.status_code, 401)
 
         # 4. Reactivate user immediately -> negative cache wiped, old tokens stay dead (401)
-        self.auth_service.toggle_user_status(actor=admin, user_id=self.test_user.user_id)
+        self.auth_service.toggle_user_status(
+            actor=admin, user_id=self.test_user.user_id, expected_version=self.test_user.version
+        )
         self.db.refresh(self.test_user)
         self.assertTrue(self.test_user.is_active)
         self.assertIsNone(memory_cache.get(cache_key))

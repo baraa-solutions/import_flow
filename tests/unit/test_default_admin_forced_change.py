@@ -285,6 +285,8 @@ def test_change_password_success_clears_flag_and_unlocks_routes(forced_client):
     finally:
         session.close()
 
+    # Log out the existing active session first (single active session per user -> 409 otherwise).
+    assert client.post("/api/v1/auth/logout").status_code == 200
     # A fresh login with the new password reports the flag cleared; the old one is refused.
     fresh = TestClient(client.app)
     assert _login(fresh, NEW_PASSWORD)["user"]["must_change_password"] is False
@@ -569,9 +571,27 @@ def test_change_password_wrong_current_is_rate_limited_per_user(forced_client):
     # Locked out: even the right password is refused until the lockout ends.
     right = {"current_password": DEFAULT_PASSWORD, "new_password": NEW_PASSWORD}
     assert client.post(CHANGE_URL, json=right).status_code == 429
-    # Keyed by user, not by IP: /login from the same client still works.
+    # Keyed by user, not by IP: /login from the same client still works for another user
+    # (and admin's active session stays intact until the lockout is cleared below).
+    other_session = factory()
+    try:
+        other_role = other_session.query(Role).filter(Role.role_code == "LOGISTICS_OPERATOR").one()
+        other_session.add(
+            User(
+                username="other_user",
+                email="other_user@sorourlogistics.com",
+                full_name="Other User",
+                hashed_password=hash_password("Other-Pass-1"),
+                role=other_role.role_code,
+                role_id=other_role.role_id,
+                is_active=True,
+            )
+        )
+        other_session.commit()
+    finally:
+        other_session.close()
     assert client.post("/api/v1/auth/login",
-                       json={"username_or_email": "admin", "password": DEFAULT_PASSWORD}).status_code == 200
+                       json={"username_or_email": "other_user", "password": "Other-Pass-1"}).status_code == 200
 
     login_limiter.record_success_key(change_password_limiter_key(user_id))  # lockout over
     assert client.post(CHANGE_URL, json=right).status_code == 200

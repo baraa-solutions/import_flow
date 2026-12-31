@@ -571,8 +571,11 @@ def test_password_change_and_deactivation_block_refresh_and_survive_restart(isol
     assert client.post("/api/v1/auth/refresh", json={"refresh_token": sess_a["refresh_token"]}).status_code == 401
 
     # Admin deactivates User B -> old access rejected immediately (401) and refresh rejected (401)
+    with SessionFactory() as _db:
+        user_b_version = _db.get(User, user_b.user_id).version
     deact = client.patch(
         f"/api/v1/auth/users/{user_b.user_id}/toggle-status",
+        params={"version": user_b_version},
         headers={"Authorization": f"Bearer {sess_adm['access_token']}"},
     )
     assert deact.status_code == 200
@@ -834,8 +837,11 @@ def test_grace_cache_encrypted_and_deleted_on_all_invalidation_paths(isolated_au
     sess_adm = _login(client, "auth_admin", "AdminPass123!")
     client.post("/api/v1/auth/refresh", json={"refresh_token": sess_b["refresh_token"]})
     assert refresh_grace_cache.count_entries(user_id=user_b.user_id) == 1
+    with SessionFactory() as _db:
+        user_b_version = _db.get(User, user_b.user_id).version
     assert client.patch(
         f"/api/v1/auth/users/{user_b.user_id}/toggle-status",
+        params={"version": user_b_version},
         headers={"Authorization": f"Bearer {sess_adm['access_token']}"},
     ).status_code == 200
     assert refresh_grace_cache.count_entries(user_id=user_b.user_id) == 0
@@ -969,8 +975,11 @@ def test_deactivation_immediate_401_refresh_401_login_403_and_reactivation_keeps
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {old_access}"}).status_code == 200
 
     # 1. Deactivate user_b -> immediate protected request & refresh both return 401
+    with _SessionFactory() as _db:
+        user_b_version = _db.get(User, user_b.user_id).version
     deact = client.patch(
         f"/api/v1/auth/users/{user_b.user_id}/toggle-status",
+        params={"version": user_b_version},
         headers={"Authorization": f"Bearer {sess_adm['access_token']}"},
     )
     assert deact.status_code == 200 and deact.json()["is_active"] is False
@@ -989,6 +998,7 @@ def test_deactivation_immediate_401_refresh_401_login_403_and_reactivation_keeps
     # 3. Reactivate user_b -> old tokens remain dead (401); only fresh login succeeds
     react = client.patch(
         f"/api/v1/auth/users/{user_b.user_id}/toggle-status",
+        params={"version": deact.json()["version"]},
         headers={"Authorization": f"Bearer {sess_adm['access_token']}"},
     )
     assert react.status_code == 200 and react.json()["is_active"] is True
@@ -1073,12 +1083,15 @@ def test_role_change_via_update_user_permissions_revokes_refresh_and_ws(isolated
         assert len(websocket_manager.active_connections) == before_ws + 1
 
         # 1. Grant an override WITHOUT changing role -> refresh & WS stay alive
+        with SessionFactory() as _db:
+            user_a_v1 = _db.get(User, user_a.user_id).version
         same_role_resp = client.put(
             f"/api/v1/auth/users/{user_a.user_id}/permissions",
             headers={"Authorization": f"Bearer {sess_adm['access_token']}"},
             json={
                 "role_id": role_op_id,
                 "permissions": [{"permission_code": "shipments.view", "is_granted": True}],
+                "version": user_a_v1,
             },
         )
         assert same_role_resp.status_code == 200, same_role_resp.text
@@ -1092,12 +1105,15 @@ def test_role_change_via_update_user_permissions_revokes_refresh_and_ws(isolated
         assert refresh_grace_cache.count_entries(user_id=user_a.user_id) >= 1
 
         # 2. Change role via update_user_permissions -> refresh, grace cache & WS are all revoked
+        with SessionFactory() as _db:
+            user_a_v2 = _db.get(User, user_a.user_id).version
         role_change_resp = client.put(
             f"/api/v1/auth/users/{user_a.user_id}/permissions",
             headers={"Authorization": f"Bearer {sess_adm['access_token']}"},
             json={
                 "role_id": role_mgr_id,
                 "permissions": [{"permission_code": "shipments.view", "is_granted": True}],
+                "version": user_a_v2,
             },
         )
         assert role_change_resp.status_code == 200, role_change_resp.text
@@ -1208,7 +1224,11 @@ def test_role_change_revokes_refresh_before_commit_no_reissue_window(isolated_au
 
         svc.update_user_permissions(
             user_a.user_id,
-            UserPermissionsUpdatePayload(role_id=role_mgr_id, permissions=[]),
+            UserPermissionsUpdatePayload(
+                role_id=role_mgr_id,
+                permissions=[],
+                version=admin_db.get(User, user_a.user_id).version,
+            ),
             actor=db_admin,
         )
     finally:
