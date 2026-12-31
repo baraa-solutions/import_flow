@@ -212,7 +212,7 @@ def test_calculate_financing_delay_cost(db):
     rec = service.create_record(payload)
 
     # 1. Calculation via direct daily financing cost
-    calc1 = DelayCostCalculation(bank_delay_days=5, daily_financing_cost=250.0)
+    calc1 = DelayCostCalculation(version=rec.version, bank_delay_days=5, daily_financing_cost=250.0)
     updated1 = service.calculate_delay_costs(rec.form4_id, calc1)
     assert updated1.bank_delay_days == 5
     assert updated1.daily_financing_cost == 250.0
@@ -220,7 +220,7 @@ def test_calculate_financing_delay_cost(db):
 
     # 2. Calculation via annual interest rate (e.g. 18.25% on 100,000 USD)
     # daily_cost = (100,000 * 0.1825) / 365 = 50.0
-    calc2 = DelayCostCalculation(bank_delay_days=10, annual_interest_rate=18.25)
+    calc2 = DelayCostCalculation(version=updated1.version, bank_delay_days=10, annual_interest_rate=18.25)
     updated2 = service.calculate_delay_costs(rec.form4_id, calc2)
     assert updated2.bank_delay_days == 10
     assert updated2.daily_financing_cost == 50.0
@@ -276,6 +276,7 @@ def test_update_nafeza_transmission_state(db):
     rec = service.update_nafeza_transmission(
         rec.form4_id,
         NafezaTransmissionUpdate(
+            version=rec.version,
             nafeza_transmission_status="TRANSMITTED",
             notes="Transmitted to Nafeza via Central Bank Gateway",
         ),
@@ -287,6 +288,7 @@ def test_update_nafeza_transmission_state(db):
     rec = service.update_nafeza_transmission(
         rec.form4_id,
         NafezaTransmissionUpdate(
+            version=rec.version,
             nafeza_transmission_status="VALUE_MISMATCH",
             notes="Invoice shows 30,000 USD but customs declaration registered 30,500 USD",
         ),
@@ -297,6 +299,7 @@ def test_update_nafeza_transmission_state(db):
     rec = service.update_nafeza_transmission(
         rec.form4_id,
         NafezaTransmissionUpdate(
+            version=rec.version,
             nafeza_transmission_status="ACCEPTED",
             form4_number="F4-NAFEZA-OK-2026",
             form4_issue_date=date(2026, 5, 2),
@@ -320,7 +323,7 @@ def test_soft_delete_bank_form4(db):
         )
     )
     form4_id = rec.form4_id
-    service.delete_record(form4_id)
+    service.delete_record(form4_id, expected_version=rec.version)
 
     with pytest.raises(HTTPException) as exc:
         service.get_record(form4_id)
@@ -370,7 +373,7 @@ def test_bank_form4_api_endpoints(client, db):
     # 5. Calculate Delay Cost
     res = client.post(
         f"/api/v1/bank-form4/{form4_id}/calculate-delay-cost",
-        json={"bank_delay_days": 4, "daily_financing_cost": 200.0},
+        json={"version": data["version"], "bank_delay_days": 4, "daily_financing_cost": 200.0},
     )
     assert res.status_code == 200
     assert res.json()["total_financing_delay_cost"] == 800.0
@@ -379,6 +382,7 @@ def test_bank_form4_api_endpoints(client, db):
     res = client.post(
         f"/api/v1/bank-form4/{form4_id}/nafeza-transmission",
         json={
+            "version": res.json()["version"],
             "nafeza_transmission_status": "ACCEPTED",
             "form4_number": "F4-API-TEST-01-ACC",
             "notes": "Transmission verified successfully",
@@ -389,5 +393,5 @@ def test_bank_form4_api_endpoints(client, db):
     assert res.json()["form4_number"] == "F4-API-TEST-01-ACC"
 
     # 7. Delete
-    res = client.delete(f"/api/v1/bank-form4/{form4_id}")
+    res = client.delete(f"/api/v1/bank-form4/{form4_id}", params={"version": res.json()["version"]})
     assert res.status_code == 204

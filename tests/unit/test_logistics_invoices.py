@@ -311,6 +311,7 @@ def test_clearance_advance_and_invoice_settlement(db_session):
 
     # 3. Settle invoice from the advance
     settle_payload = ClearanceAdvanceSettlementCreate(
+        version=advance.version,
         invoice_id=invoice.invoice_id,
         settled_amount_egp=20000.0,
         notes="Settling actual port inspection invoice",
@@ -903,11 +904,12 @@ def test_voucher_knockoff_and_advance_settlement_quantize_upfront(db_session):
     )
     s1 = service.settle_advance(
         adv.advance_id,
-        ClearanceAdvanceSettlementCreate(invoice_id=clr_inv.invoice_id, settled_amount_egp=100.004),
+        ClearanceAdvanceSettlementCreate(version=adv.version, invoice_id=clr_inv.invoice_id, settled_amount_egp=100.004),
     )
+    db_session.refresh(adv)
     s2 = service.settle_advance(
         adv.advance_id,
-        ClearanceAdvanceSettlementCreate(invoice_id=clr_inv.invoice_id, settled_amount_egp=100.004),
+        ClearanceAdvanceSettlementCreate(version=adv.version, invoice_id=clr_inv.invoice_id, settled_amount_egp=100.004),
     )
     db_session.refresh(adv)
     db_session.refresh(clr_inv)

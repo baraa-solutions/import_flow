@@ -404,7 +404,7 @@ def test_get_clearance_invoices_summary_and_delete(db_session, sample_clearance_
     assert summary.total_amount_egp >= 3100.0
 
     # Delete invoice
-    deleted = delete_clearance_invoice_service(db_session, inv.invoice_id, current_user="Kamal")
+    deleted = delete_clearance_invoice_service(db_session, inv.invoice_id, current_user="Kamal", expected_version=inv.version)
     assert deleted is True
 
     # Check summary after delete
@@ -446,7 +446,7 @@ def test_cl05_rest_api_endpoints(sample_clearance_setup):
     assert summary["net_payable_egp"] >= 5820.0
 
     # DELETE invoice
-    res_del = client.delete(f"/api/v1/customs-clearance/invoices/{invoice_id}")
+    res_del = client.delete(f"/api/v1/customs-clearance/invoices/{invoice_id}", params={"version": data["version"]})
     assert res_del.status_code == 200
     assert res_del.json()["status"] == "success"
 

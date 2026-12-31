@@ -133,6 +133,7 @@ def test_assess_final_customs_duties_service_success(db_session, sample_data):
     # Lab Fees = 1,200
     # Total = 247,958.90
     payload = FinalDutyAssessmentSubmit(
+        version=sample_data["clearance_record"].version,
         import_file_id=imp_file.import_file_id,
         nafeza_claim_number="CLM-MTS-2026-987654",
         nafeza_claim_date=claim_dt,
@@ -245,6 +246,7 @@ def test_assess_final_customs_duties_validation_and_auto_total(db_session, sampl
 
     # 3. Auto-sum total if actual_duty_total is None
     payload_auto_sum = FinalDutyAssessmentSubmit(
+        version=sample_data["clearance_record"].version,
         import_file_id=imp_file.import_file_id,
         nafeza_claim_number="CLM-AUTO-SUM-100",
         cif_base_amount=100000.0,
@@ -268,6 +270,7 @@ def test_assess_final_duties_api_endpoint(client, sample_data):
     imp_file = sample_data["import_file"]
 
     body = {
+        "version": sample_data["clearance_record"].version,
         "import_file_id": imp_file.import_file_id,
         "nafeza_claim_number": "CLM-API-2026-0099",
         "nafeza_claim_date": "2026-09-18T14:30:00Z",

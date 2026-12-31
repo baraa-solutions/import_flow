@@ -274,6 +274,7 @@ class ClearanceAdvancePaymentCreate(BaseModel):
 
 
 class ClearanceAdvanceSettlementCreate(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected advance payment version for optimistic locking")
     invoice_id: int
     settled_amount_egp: float
     notes: Optional[str] = None
@@ -309,6 +310,7 @@ class ClearanceAdvancePaymentResponse(BaseModel):
     status: str
     notes: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: str
     settlements: List[ClearanceAdvanceSettlementResponse] = []

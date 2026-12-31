@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from modules.audit_logs.service import AuditLogService
 from modules.common.errors import CodedHTTPException, best_effort
+from modules.common.record_version import verify_and_bump_version_or_409
 from modules.common.sequence_generator import next_yearly_code
 from modules.common.system_messages import SysMsg, msg, render_en
 from modules.common.validators import ensure_file_open
@@ -371,6 +372,7 @@ def approve_finance(
     db: Session,
     adjustment_id: int,
     actor_user: User,
+    expected_version: Optional[int] = None,
 ) -> CustomsDeclarationAdjustment:
     """Step 1 approval: explicit active FINANCE_MANAGER / ADMIN / OPERATIONS_MANAGER only.
 
@@ -390,6 +392,10 @@ def approve_finance(
     actor_uid, actor_name, actor_role = _require_actor_identity(actor_user)
     if actor_uid == adj.created_by_user_id or actor_name.casefold() == (adj.created_by or "").casefold():
         raise _sod_denied_error(adj.adjustment_code, "creator cannot perform finance approval")
+
+    verify_and_bump_version_or_409(
+        adj, expected_version, table_name="customs_declaration_adjustments", db=db
+    )
 
     old_status = adj.status
     now = _now()
@@ -437,6 +443,7 @@ def approve_gm(
     db: Session,
     adjustment_id: int,
     actor_user: User,
+    expected_version: Optional[int] = None,
 ) -> CustomsDeclarationAdjustment:
     """Step 2 approval: explicit active GENERAL_MANAGER ONLY (NO ADMIN!).
 
@@ -463,6 +470,10 @@ def approve_gm(
         adj.finance_approved_by and actor_name.casefold() == adj.finance_approved_by.casefold()
     ):
         raise _sod_denied_error(adj.adjustment_code, "finance approver cannot perform GM approval")
+
+    verify_and_bump_version_or_409(
+        adj, expected_version, table_name="customs_declaration_adjustments", db=db
+    )
 
     old_status = adj.status
     now = _now()
@@ -511,6 +522,7 @@ def reject_adjustment(
     adjustment_id: int,
     actor_user: User,
     rejection_reason: str,
+    expected_version: Optional[int] = None,
 ) -> CustomsDeclarationAdjustment:
     """Reject a PENDING_APPROVAL or FINANCE_APPROVED adjustment (stage-bound, DEC-F03-01).
 
@@ -556,6 +568,10 @@ def reject_adjustment(
             adj.adjustment_code,
             "finance approver cannot reject their own finance-approved adjustment",
         )
+
+    verify_and_bump_version_or_409(
+        adj, expected_version, table_name="customs_declaration_adjustments", db=db
+    )
 
     old_status = adj.status
     now = _now()

@@ -67,6 +67,7 @@ def test_create_and_update_acid_session(db_session):
 
     # Update with issued ACID and acceptance
     update_schema = AcidRegistrationUpdate(
+        version=created.version,
         acid_number="7595528271015010011",
         generated_date=date(2026, 5, 31),
         status="Verified",

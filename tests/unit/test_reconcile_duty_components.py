@@ -179,6 +179,7 @@ def _seed_clearance(
 
 def _base_payload(total: float = 1000.0, **overrides) -> dict:
     body = {
+        "version": 1,
         "import_duty_amount": round(total * 0.4, 2),
         "vat_amount": round(total * 0.5, 2),
         "schedule_tax_amount": 0.0,

@@ -398,6 +398,7 @@ def test_exemption_resolution_validation_idempotent_task_and_payment_guard(env):
                 db,
                 rec.customs_clearance_id,
                 ExemptionResolutionSubmit(
+                    version=rec.version,
                     exemption_resolution_status="NOT_APPLIED",
                     exemption_not_applied_reason="   ",
                     exemption_difference_egp=5000.0,
@@ -413,6 +414,7 @@ def test_exemption_resolution_validation_idempotent_task_and_payment_guard(env):
                 db,
                 rec.customs_clearance_id,
                 ExemptionResolutionSubmit(
+                    version=rec.version,
                     exemption_resolution_status="PARTIAL",
                     exemption_not_applied_reason="One line excluded from EUR.1",
                     exemption_difference_egp=None,
@@ -426,6 +428,7 @@ def test_exemption_resolution_validation_idempotent_task_and_payment_guard(env):
         assessed = assess_final_customs_duties_service(
             db,
             FinalDutyAssessmentSubmit(
+                version=rec.version,
                 import_file_id=10,
                 nafeza_claim_number="CLM-B4B-001",
                 import_duty_amount=10000.0,
@@ -446,6 +449,7 @@ def test_exemption_resolution_validation_idempotent_task_and_payment_guard(env):
             db,
             assessed.customs_clearance_id,
             ExemptionResolutionSubmit(
+                version=assessed.version,
                 exemption_resolution_status="PARTIAL",
                 exemption_not_applied_reason="Updated reason",
                 exemption_difference_egp=3000.0,
@@ -490,6 +494,7 @@ def test_exemption_resolution_validation_idempotent_task_and_payment_guard(env):
         paid = record_customs_duty_payment_service(
             db,
             CustomsDutyPaymentSubmit(
+                version=updated.version,
                 import_file_id=10,
                 bank_receipt_no="RCP-001",
                 sadad_number="SAD-001",
@@ -520,6 +525,7 @@ def test_legacy_null_exemption_resolution_unblocked_for_payment(env):
         paid = record_customs_duty_payment_service(
             db,
             CustomsDutyPaymentSubmit(
+                version=rec.version,
                 import_file_id=10,
                 bank_receipt_no="RCP-LEG",
                 sadad_number="SAD-LEG",
@@ -549,11 +555,11 @@ def test_declaration_lock_blocks_direct_edits_and_legacy_released(env):
         db.close()
 
     # Lock via flat endpoint (idempotent)
-    r1 = client.post(f"/api/v1/customs-clearance/lock-declaration/{rid}", headers=gm_headers)
+    r1 = client.post(f"/api/v1/customs-clearance/lock-declaration/{rid}", params={"version": 1}, headers=gm_headers)
     assert r1.status_code == 200, r1.text
     assert r1.json()["is_declaration_locked"] is True
     assert r1.json()["declaration_locked_by"] == "gm_locker"
-    r2 = client.post(f"/api/v1/customs-clearance/lock-declaration/{rid}", headers=gm_headers)
+    r2 = client.post(f"/api/v1/customs-clearance/lock-declaration/{rid}", params={"version": r1.json()["version"]}, headers=gm_headers)
     assert r2.status_code == 200
 
     db = SessionLocal()
@@ -670,9 +676,17 @@ def test_post_lock_adjustments_dual_approval_sod_and_403_before_404(env):
     # FINANCE_OFFICER is explicitly forbidden on step 1, step 2, and reject (OWN-03)
     assert client.post(f"/api/v1/customs-clearance/adjustments/{admin_adj_id}/approve-finance", headers=fin_h).status_code == 403
     # FINANCE_MANAGER approves admin's adjustment -> admin CANNOT approve step 2 (GENERAL_MANAGER only!)
-    fin_ok_admin = client.post(f"/api/v1/customs-clearance/adjustments/{admin_adj_id}/approve-finance", headers=fm_h)
+    fin_ok_admin = client.post(
+        f"/api/v1/customs-clearance/adjustments/{admin_adj_id}/approve-finance",
+        headers=fm_h,
+        json={"version": admin_adj.json()["version"]},
+    )
     assert fin_ok_admin.status_code == 200
-    sod_gm_creator = client.post(f"/api/v1/customs-clearance/adjustments/{admin_adj_id}/approve-gm", headers=admin_h)
+    sod_gm_creator = client.post(
+        f"/api/v1/customs-clearance/adjustments/{admin_adj_id}/approve-gm",
+        headers=admin_h,
+        json={"version": fin_ok_admin.json()["version"]},
+    )
     assert sod_gm_creator.status_code == 403
     assert sod_gm_creator.json()["detail"]["code"] == "CC_ADJUSTMENT_APPROVAL_REQUIRED"
 
@@ -680,22 +694,34 @@ def test_post_lock_adjustments_dual_approval_sod_and_403_before_404(env):
     rej_ok = client.post(
         f"/api/v1/customs-clearance/adjustments/{admin_adj_id}/reject",
         headers=gm_h,
-        json={"rejection_reason": "Insufficient documentation"},
+        json={"version": fin_ok_admin.json()["version"], "rejection_reason": "Insufficient documentation"},
     )
     assert rej_ok.status_code == 200
     assert rej_ok.json()["status"] == "REJECTED"
 
     # Admin does finance approval on customs's adjustment -> Admin CANNOT also do GM approval (GENERAL_MANAGER only!)
-    fin_by_admin = client.post(f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-finance", headers=admin_h)
+    fin_by_admin = client.post(
+        f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-finance",
+        headers=admin_h,
+        json={"version": create_res.json()["version"]},
+    )
     assert fin_by_admin.status_code == 200
     assert fin_by_admin.json()["status"] == "FINANCE_APPROVED"
 
-    sod_same = client.post(f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-gm", headers=admin_h)
+    sod_same = client.post(
+        f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-gm",
+        headers=admin_h,
+        json={"version": fin_by_admin.json()["version"]},
+    )
     assert sod_same.status_code == 403
     assert sod_same.json()["detail"]["code"] == "CC_ADJUSTMENT_APPROVAL_REQUIRED"
 
     # Independent GM completes step 2 -> APPROVED
-    gm_ok = client.post(f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-gm", headers=gm_h)
+    gm_ok = client.post(
+        f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-gm",
+        headers=gm_h,
+        json={"version": fin_by_admin.json()["version"]},
+    )
     assert gm_ok.status_code == 200
     assert gm_ok.json()["status"] == "APPROVED"
 
@@ -703,7 +729,7 @@ def test_post_lock_adjustments_dual_approval_sod_and_403_before_404(env):
     rej_approved = client.post(
         f"/api/v1/customs-clearance/adjustments/{adj_id}/reject",
         headers=gm_h,
-        json={"rejection_reason": "Too late"},
+        json={"version": gm_ok.json()["version"], "rejection_reason": "Too late"},
     )
     assert rej_approved.status_code == 409
     assert rej_approved.json()["detail"]["code"] == "CC_ADJUSTMENT_INVALID_STATUS"

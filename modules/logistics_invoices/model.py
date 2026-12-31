@@ -261,6 +261,7 @@ class ClearanceAdvancePayment(Base):
 
     # Soft delete & audit
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, default=1, server_default=text("1"), nullable=False)
     deleted_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     created_by = Column(String(100), default="System", nullable=False)

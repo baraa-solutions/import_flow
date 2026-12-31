@@ -28,6 +28,7 @@ class BankForm4Create(BaseModel):
 
 
 class BankForm4Update(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     bank_id: Optional[int] = None
     bank_name: Optional[str] = Field(None, min_length=2, max_length=200)
     bank_branch: Optional[str] = None
@@ -49,6 +50,7 @@ class BankForm4Update(BaseModel):
 
 
 class DelayCostCalculation(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     bank_delay_days: Optional[int] = Field(None, ge=0, description="Number of delay days")
     daily_financing_cost: Optional[float] = Field(None, ge=0.0, description="Direct daily financing cost")
     annual_interest_rate: Optional[float] = Field(None, ge=0.0, description="Annual interest/financing rate percentage e.g. 15.0 for 15%")
@@ -64,6 +66,7 @@ class DelayCostCalculationResult(BaseModel):
 
 
 class NafezaTransmissionUpdate(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     nafeza_transmission_status: str = Field(..., description="AWAITING_BANK, TRANSMITTED, VALUE_MISMATCH, ACCEPTED")
     form4_number: Optional[str] = None
     form4_issue_date: Optional[date] = None
@@ -105,6 +108,7 @@ class BankPackageOverrideRequest(BaseModel):
 
 
 class Form4AdvanceRequest(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     target_status: str = Field("TRANSMITTED", description="TRANSMITTED or ACCEPTED")
     form4_number: Optional[str] = None
     form4_issue_date: Optional[date] = None
@@ -181,6 +185,7 @@ class BankForm4Response(LegacyRowTolerantModel):
     created_by: Optional[str] = None
     updated_by: Optional[str] = None
     is_active: bool = True
+    version: int = 1
     timeline: Optional[Dict[str, Any]] = None
     sequence_findings: Optional[List[Dict[str, Any]]] = None
     value_match_summary: Optional[Form4ValueMatchSummary] = None

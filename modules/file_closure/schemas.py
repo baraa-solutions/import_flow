@@ -15,6 +15,7 @@ class ClosureChecklistSchema(BaseModel):
     empty_containers_returned: Optional[bool] = None
 
 class FileClosureCreate(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version when updating an existing closure record")
     import_file_id: int
     closure_checklist: ClosureChecklistSchema = Field(default_factory=ClosureChecklistSchema)
     auditor_name: Optional[str] = Field(None, description="[Deprecated] Acting user is taken from the token")
@@ -29,6 +30,7 @@ class FileClosureCreate(BaseModel):
     follow_up_due_date: Optional[date] = None
 
 class FileClosureUpdate(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     closure_checklist: Optional[ClosureChecklistSchema] = None
     auditor_name: Optional[str] = None
     archive_location: Optional[str] = None
@@ -51,6 +53,7 @@ class FileClosureResponse(LegacyRowTolerantModel):
     expected_resolution_date: Optional[date] = None
     closure_level: Optional[str] = "FULL"
     is_active: bool = True
+    version: int = 1
     closed_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
     created_by: Optional[str] = "System"

@@ -275,6 +275,7 @@ def test_acid_verification_workflow_end_to_end(db_session, seed_data):
 
     # Now verify the session
     update_schema = AcidRegistrationUpdate(
+        version=created_resp.version,
         status="Verified",
         verification_notes="All documents and Nafeza MTS data strictly matched.",
     )
@@ -367,7 +368,7 @@ def test_api_acid_registration_endpoints(db_session, seed_data):
     # Verify update endpoint
     put_res = client.put(
         f"/api/v1/import-documentation/acid-sessions/{acid_id}",
-        json={"status": "Verified", "verification_notes": "API Certified"},
+        json={"version": data["version"], "status": "Verified", "verification_notes": "API Certified"},
     )
     assert put_res.status_code == 200
     assert put_res.json()["status"] == "Verified"
@@ -375,7 +376,7 @@ def test_api_acid_registration_endpoints(db_session, seed_data):
     # Verify update with explicit null expiry_date does not fail with NOT NULL IntegrityError
     put_null_res = client.put(
         f"/api/v1/import-documentation/acid-sessions/{acid_id}",
-        json={"expiry_date": None, "verification_notes": "Updated without explicit expiry"},
+        json={"version": put_res.json()["version"], "expiry_date": None, "verification_notes": "Updated without explicit expiry"},
     )
     assert put_null_res.status_code == 200
     assert put_null_res.json()["expiry_date"] is not None

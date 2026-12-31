@@ -847,6 +847,9 @@ class LogisticsInvoicesService:
         if not advance:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Advance payment ID {advance_id} not found.")
 
+        from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+        check_version_conflict(advance, payload.version, table_name="clearance_advance_payments")
+
         invoice = self.get_invoice(payload.invoice_id)
         if invoice.partner_type != "clearance":
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Can only settle advance against clearance invoices.")
@@ -858,6 +861,8 @@ class LogisticsInvoicesService:
         ))
         if settle_amt <= ZERO:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No remaining amount to settle.")
+
+        verify_and_bump_version_or_409(advance, payload.version, table_name="clearance_advance_payments", db=self.db)
 
         settlement = ClearanceAdvanceSettlement(
             advance_id=advance.advance_id,

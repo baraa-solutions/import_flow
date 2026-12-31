@@ -625,9 +625,10 @@ def advance_bank_form4(
 )
 def delete_bank_form4(
     form4_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_manage),
 ):
     service = BankForm4Service(db)
-    service.delete_record(form4_id, current_user=current_user.username)
+    service.delete_record(form4_id, current_user=current_user.username, expected_version=version)
     return None

@@ -209,6 +209,7 @@ def test_request_duty_payment_after_decl46_claim_only_keeps_duty_amount(db_sessi
     rec = record_duty_payment_request_service(
         db_session,
         DutyPaymentRequestSubmit(
+            version=d46.version,
             import_file_id=imp.import_file_id,
             total_duty_payable=1000.0,
         ),
@@ -268,6 +269,7 @@ def test_request_duty_payment_after_nafeza_actual_zero_rejected_409(db_session):
         record_duty_payment_request_service(
             db_session,
             DutyPaymentRequestSubmit(
+                version=rec.version,
                 import_file_id=imp.import_file_id,
                 total_duty_payable=1000.0,
             ),
@@ -330,6 +332,7 @@ def test_reconcile_blocks_null_to_nafeza_actual_upgrade_when_actual_total_is_zer
     db_session.refresh(rec)
 
     payload = DutyComponentsReconcileSubmit(
+        version=rec.version,
         import_duty_amount=600.0,
         vat_amount=400.0,
         reason="Upgrade source while actual_duty_total is still 0.0",
@@ -349,6 +352,7 @@ def test_reconcile_blocks_null_to_nafeza_actual_upgrade_when_actual_total_is_zer
 
     # Administrative legacy review keeps source=None and settles at 11000.0 cleanly
     admin_payload = DutyComponentsReconcileSubmit(
+        version=after.version,
         import_duty_amount=600.0,
         vat_amount=400.0,
         reason="Verified legacy split without changing actual_duty_total",
@@ -443,6 +447,7 @@ def test_reconcile_cas_real_two_sessions_on_updated_at_bump(tmp_path):
                 session_b,
                 rec_id,
                 DutyComponentsReconcileSubmit(
+                    version=row_b.version,
                     import_duty_amount=600.0,
                     vat_amount=400.0,
                     reason="stale writer session_b",
@@ -493,6 +498,7 @@ def test_reconcile_cas_real_two_sessions_on_updated_at_bump(tmp_path):
                         session_b,
                         rec_id,
                         DutyComponentsReconcileSubmit(
+                            version=row_c.version,
                             import_duty_amount=600.0,
                             vat_amount=400.0,
                             reason="cross-session SQL CAS race without expected_updated_at",

@@ -812,7 +812,7 @@ def test_bank_package_incomplete_vs_complete_and_w11_swift_reuse(client, db_sess
     blocked0 = client.post(
         f"/api/v1/bank-form4/{form4_id}/advance",
         headers=gm_headers,
-        json={"target_status": "TRANSMITTED"},
+        json={"version": form4.json()["version"], "target_status": "TRANSMITTED"},
     )
     assert blocked0.status_code == 400
     assert blocked0.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
@@ -846,7 +846,7 @@ def test_bank_package_incomplete_vs_complete_and_w11_swift_reuse(client, db_sess
         adv = client.post(
             f"/api/v1/bank-form4/{form4_id}/advance",
             headers=op_headers,
-            json={"target_status": "TRANSMITTED", "form4_number": "F4-W24-COMPLETE-20"},
+            json={"version": form4.json()["version"], "target_status": "TRANSMITTED", "form4_number": "F4-W24-COMPLETE-20"},
         )
         assert adv.status_code == 200, adv.text
         assert adv.json()["nafeza_transmission_status"] == "TRANSMITTED"
@@ -920,7 +920,7 @@ def test_bank_package_document_version_change_updates_checklist(client, db_sessi
         blk = client.post(
             f"/api/v1/bank-form4/{form4_id}/nafeza-transmission",
             headers=op_headers,
-            json={"nafeza_transmission_status": "TRANSMITTED"},
+            json={"version": 1, "nafeza_transmission_status": "TRANSMITTED"},
         )
         assert blk.status_code == 400
 
@@ -964,7 +964,7 @@ def test_bank_package_document_version_change_updates_checklist(client, db_sessi
         ok = client.post(
             f"/api/v1/bank-form4/{form4_id}/advance",
             headers=op_headers,
-            json={"target_status": "ACCEPTED", "form4_number": "F4-W24-V3-OK"},
+            json={"version": 1, "target_status": "ACCEPTED", "form4_number": "F4-W24-V3-OK"},
         )
         assert ok.status_code == 200
         assert ok.json()["nafeza_transmission_status"] == "ACCEPTED"
@@ -1028,6 +1028,7 @@ def test_bank_package_manager_exception_audit_log_and_403_roles(client, db_sessi
             f"/api/v1/bank-form4/{form4_id}/advance",
             headers=op_headers,
             json={
+                "version": form4.json()["version"],
                 "target_status": "TRANSMITTED",
                 "override_exception": True,
                 "exception_reason": "Operator trying to self-override incomplete package",
@@ -1099,7 +1100,7 @@ def test_bank_package_manager_exception_audit_log_and_403_roles(client, db_sessi
         r_adv = client.post(
             f"/api/v1/bank-form4/{form4_id}/advance",
             headers=op_headers,
-            json={"target_status": "TRANSMITTED", "form4_number": "F4-OVR-22"},
+            json={"version": form4.json()["version"], "target_status": "TRANSMITTED", "form4_number": "F4-OVR-22"},
         )
         assert r_adv.status_code == 200, r_adv.text
         assert r_adv.json()["nafeza_transmission_status"] == "TRANSMITTED"
@@ -1169,7 +1170,7 @@ def test_r1_r2_all_form4_advancing_paths_block_empty_package_and_respect_legacy_
     r_put_f4 = client.put(
         f"/api/v1/bank-form4/{form4_id}",
         headers=op_headers,
-        json={"nafeza_transmission_status": "TRANSMITTED"},
+        json={"version": r_draft.json()["version"], "nafeza_transmission_status": "TRANSMITTED"},
     )
     assert r_put_f4.status_code == 400
     assert r_put_f4.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
@@ -1178,7 +1179,7 @@ def test_r1_r2_all_form4_advancing_paths_block_empty_package_and_respect_legacy_
     r_naf = client.post(
         f"/api/v1/bank-form4/{form4_id}/nafeza-transmission",
         headers=op_headers,
-        json={"nafeza_transmission_status": "ACCEPTED"},
+        json={"version": r_draft.json()["version"], "nafeza_transmission_status": "ACCEPTED"},
     )
     assert r_naf.status_code == 400
     assert r_naf.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
@@ -1187,7 +1188,7 @@ def test_r1_r2_all_form4_advancing_paths_block_empty_package_and_respect_legacy_
     r_adv = client.post(
         f"/api/v1/bank-form4/{form4_id}/advance",
         headers=op_headers,
-        json={"target_status": "TRANSMITTED"},
+        json={"version": r_draft.json()["version"], "target_status": "TRANSMITTED"},
     )
     assert r_adv.status_code == 400
     assert r_adv.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
@@ -1230,7 +1231,7 @@ def test_r1_r2_all_form4_advancing_paths_block_empty_package_and_respect_legacy_
     r_bdoc_put = client.put(
         f"/api/v1/import-documentation/banking-documents/{bank_doc_id}",
         headers=op_headers,
-        json={"status": "Form Issued", "doc_reference_number": "F4-PUT-30"},
+        json={"version": r_bdoc_req.json()["version"], "status": "Form Issued", "doc_reference_number": "F4-PUT-30"},
     )
     assert r_bdoc_put.status_code == 400
     assert r_bdoc_put.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
@@ -1239,7 +1240,7 @@ def test_r1_r2_all_form4_advancing_paths_block_empty_package_and_respect_legacy_
     r_bdoc_rcv = client.post(
         f"/api/v1/import-documentation/banking-documents/{bank_doc_id}/receive",
         headers=op_headers,
-        json={"form4_number": "F4-RCV-30", "received_date": date.today().isoformat()},
+        json={"version": r_bdoc_req.json()["version"], "form4_number": "F4-RCV-30", "received_date": date.today().isoformat()},
     )
     assert r_bdoc_rcv.status_code == 400
     assert r_bdoc_rcv.json()["detail"]["error_code"] == "BANK_PACKAGE_INCOMPLETE"
@@ -1267,7 +1268,7 @@ def test_r1_r2_all_form4_advancing_paths_block_empty_package_and_respect_legacy_
     r_bdoc_rcv_ok = client.post(
         f"/api/v1/import-documentation/banking-documents/{bank_doc_id}/receive",
         headers=op_headers,
-        json={"form4_number": "F4-RCV-30-OK", "received_date": date.today().isoformat()},
+        json={"version": r_bdoc_req.json()["version"], "form4_number": "F4-RCV-30-OK", "received_date": date.today().isoformat()},
     )
     assert r_bdoc_rcv_ok.status_code == 200
     assert r_bdoc_rcv_ok.json()["status"] == "Received"
@@ -1305,14 +1306,14 @@ def test_r1_r2_all_form4_advancing_paths_block_empty_package_and_respect_legacy_
     r_leg_put = client.put(
         f"/api/v1/bank-form4/{legacy_f4.form4_id}",
         headers=op_headers,
-        json={"nafeza_transmission_status": "ACCEPTED", "notes": "Legacy note update"},
+        json={"version": legacy_f4.version, "nafeza_transmission_status": "ACCEPTED", "notes": "Legacy note update"},
     )
     assert r_leg_put.status_code == 200
 
     r_leg_bdoc = client.put(
         f"/api/v1/import-documentation/banking-documents/{legacy_bdoc.bank_doc_id}",
         headers=op_headers,
-        json={"status": "Received", "notes": "Legacy correction note"},
+        json={"version": legacy_bdoc.version, "status": "Received", "notes": "Legacy correction note"},
     )
     assert r_leg_bdoc.status_code == 200
 
@@ -1540,6 +1541,7 @@ def test_r7_no_audit_log_recorded_when_operation_fails_after_override(client, db
         f"/api/v1/import-documentation/banking-documents/{bdoc_id}/receive",
         headers=admin_headers,
         json={
+            "version": bdoc.json()["version"],
             "form4_number": "F4-BAD-DATE-34",
             "received_date": (date.today() - timedelta(days=5)).isoformat(),
             "override_exception": True,
@@ -1743,7 +1745,7 @@ def test_legacy_accepted_form4_without_docs_advances_to_declaration_46(client, d
     r_f4_put = client.put(
         f"/api/v1/bank-form4/{legacy_f4.form4_id}",
         headers=op_headers,
-        json={"nafeza_transmission_status": "ACCEPTED", "notes": "Legacy note"},
+        json={"version": legacy_f4.version, "nafeza_transmission_status": "ACCEPTED", "notes": "Legacy note"},
     )
     assert r_f4_put.status_code == 200, r_f4_put.text
 

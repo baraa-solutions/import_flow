@@ -165,10 +165,11 @@ def test_bank_link_accepted_service_success(db_session):
         tariff_coding_date=now,
         accountant_name="Ahmad Sorour",
     )
-    record_tariff_coding_service(db_session, coding_payload, user="Accountant")
+    coding_rec = record_tariff_coding_service(db_session, coding_payload, user="Accountant")
 
     # Now, confirm bank link acceptance
     link_payload = NafezaBankLinkSubmit(
+        version=coding_rec.version,
         import_file_id=1,
         bank_link_accepted_date=now,
         linked_bank_id=5,
@@ -193,9 +194,10 @@ def test_duty_payment_request_service_success(db_session):
         import_file_id=1,
         tariff_coding_date=now,
     )
-    record_tariff_coding_service(db_session, coding_payload, user="Accountant")
+    coding_rec = record_tariff_coding_service(db_session, coding_payload, user="Accountant")
 
     req_payload = DutyPaymentRequestSubmit(
+        version=coding_rec.version,
         import_file_id=1,
         duty_payment_requested_date=now,
         nafeza_claim_number="CLM-2026-9921",

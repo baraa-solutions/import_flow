@@ -44,6 +44,7 @@ class ImportFileClosureRecord(Base):
     closure_level = Column(String(30), default="FULL", nullable=True) # FULL, WITH_PENDING_ITEMS
 
     is_active = Column(Boolean, default=True, index=True)
+    version = Column(Integer, default=1, server_default="1", nullable=False)
     closed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     created_by = Column(String(100), default="System")

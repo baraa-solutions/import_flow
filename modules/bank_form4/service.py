@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from decimal import Decimal
 
 from modules.common.decimal_money import MONEY_QUANTUM, q_money, to_decimal
+from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
 from modules.bank_form4.model import BankForm4Record
 from modules.bank_form4.repository import BankForm4Repository
 from modules.bank_form4.schemas import (
@@ -179,7 +180,9 @@ class BankForm4Service:
         actor: Optional[Any] = None,
     ) -> BankForm4Record:
         record = self.get_record(form4_id)
+        check_version_conflict(record, data.version, table_name="bank_form4_records")
         updates = validate_bank_form4_update(data)
+        updates.pop("version", None)
 
         old_status = (record.nafeza_transmission_status or "").strip().upper()
         target_st = updates.get("nafeza_transmission_status", record.nafeza_transmission_status)
@@ -231,6 +234,7 @@ class BankForm4Service:
 
         updates.pop("override_exception", None)
         updates.pop("exception_reason", None)
+        verify_and_bump_version_or_409(record, data.version, table_name="bank_form4_records", db=self.db)
         for key, value in updates.items():
             setattr(record, key, value)
 
@@ -262,6 +266,7 @@ class BankForm4Service:
         Business logic to calculate financing delay costs based on daily cost or annual interest rate.
         """
         record = self.get_record(form4_id)
+        check_version_conflict(record, calc_input.version, table_name="bank_form4_records")
 
         # 1. Determine daily cost
         if calc_input.annual_interest_rate is not None and calc_input.annual_interest_rate > 0:
@@ -282,6 +287,7 @@ class BankForm4Service:
         total_delay_cost = q_money(to_decimal(delay_days) * daily_cost, MONEY_QUANTUM)
 
         # Update record
+        verify_and_bump_version_or_409(record, calc_input.version, table_name="bank_form4_records", db=self.db)
         record.bank_delay_days = delay_days
         record.daily_financing_cost = daily_cost
         record.total_financing_delay_cost = total_delay_cost
@@ -304,6 +310,7 @@ class BankForm4Service:
         Business logic to update Nafeza transmission state (AWAITING_BANK, TRANSMITTED, VALUE_MISMATCH, ACCEPTED).
         """
         record = self.get_record(form4_id)
+        check_version_conflict(record, update_data.version, table_name="bank_form4_records")
         old_status = (record.nafeza_transmission_status or "").strip().upper()
         status_val = validate_nafeza_transmission_status(update_data.nafeza_transmission_status)
         validate_form4_invoice_transfer_match(
@@ -356,6 +363,7 @@ class BankForm4Service:
             commit_override=False,
         )
 
+        verify_and_bump_version_or_409(record, update_data.version, table_name="bank_form4_records", db=self.db)
         record.nafeza_transmission_status = status_val
 
         if cleaned_form4_number:
@@ -380,8 +388,14 @@ class BankForm4Service:
         self.db.refresh(record)
         return record
 
-    def delete_record(self, form4_id: int, current_user: str = "system") -> None:
+    def delete_record(
+        self,
+        form4_id: int,
+        current_user: str = "system",
+        expected_version: Optional[int] = None,
+    ) -> None:
         record = self.get_record(form4_id)
+        verify_and_bump_version_or_409(record, expected_version, table_name="bank_form4_records", db=self.db)
         record.updated_by = current_user
         self.repo.soft_delete(record)
         self.db.commit()
@@ -451,6 +465,7 @@ class BankForm4Service:
         return self.update_nafeza_transmission(
             form4_id,
             NafezaTransmissionUpdate(
+                version=payload.version,
                 nafeza_transmission_status=payload.target_status,
                 form4_number=payload.form4_number,
                 form4_issue_date=payload.form4_issue_date,

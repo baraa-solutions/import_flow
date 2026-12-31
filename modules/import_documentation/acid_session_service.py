@@ -161,6 +161,7 @@ def enrich_acid_response(db: Session, item: AcidRegistrationSession, import_file
         execution_days=item.execution_days,
         is_verified=is_ver,
         is_active=item.is_active,
+        version=getattr(item, "version", 1) or 1,
         created_at=item.created_at,
         updated_at=item.updated_at,
         created_by=item.created_by,
@@ -500,6 +501,8 @@ def create_acid_session_service(
             .first()
         )
         if existing:
+            from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+            check_version_conflict(existing, schema.version, table_name="acid_registration_sessions")
             validate_no_duplicate_acid_number(
                 db,
                 schema.acid_number,
@@ -509,6 +512,7 @@ def create_acid_session_service(
             prev_status = existing.status
             prev_ref = existing.acid_number
             update_data = schema.model_dump(exclude_unset=True)
+            update_data.pop("version", None)
             for f in repo._SERVER_OWNED_ACID_FIELDS:
                 update_data.pop(f, None)
             if "acid_number" in update_data and update_data["acid_number"] is not None:
@@ -517,6 +521,9 @@ def create_acid_session_service(
             else:
                 target_acid_num = prev_ref
             try:
+                verify_and_bump_version_or_409(
+                    existing, schema.version, table_name="acid_registration_sessions", db=db
+                )
                 for k, v in update_data.items():
                     if hasattr(existing, k) and v is not None:
                         setattr(existing, k, v)
@@ -577,10 +584,12 @@ def create_acid_session_service(
 def update_acid_session_service(
     db: Session, acid_id: int, schema: AcidRegistrationUpdate, user: Optional[str] = None
 ) -> AcidRegistrationResponse:
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
     validate_status("acid", schema.status)
     db_item = repo.get_acid_session_by_id(db, acid_id)
     if not db_item:
         raise not_found(LABEL_ACID_SESSION, acid_id)
+    check_version_conflict(db_item, schema.version, table_name="acid_registration_sessions")
 
     if schema.import_file_id is not None:
         _active_import_file(db, schema.import_file_id)
@@ -629,6 +638,7 @@ def update_acid_session_service(
     prev_ref = db_item.acid_number
     # BE03-T06: Drop status and match flags before repo update
     payload_data = schema.model_dump(exclude_unset=True)
+    payload_data.pop("version", None)
     for f in repo._SERVER_OWNED_ACID_FIELDS:
         payload_data.pop(f, None)
     if acid_provided and normalized_acid is not None:
@@ -652,6 +662,7 @@ def update_acid_session_service(
             payload_data["requested_date"] = date.today()
 
     try:
+        verify_and_bump_version_or_409(db_item, schema.version, table_name="acid_registration_sessions", db=db)
         updated = repo.update_acid_session(db, db_item, payload_data, commit=False, user=user)
         _apply_acid_derived_fields(updated)
         _sync_acid_to_import_file(db, updated)
@@ -961,7 +972,10 @@ def generate_acid_templates_service(req_data: dict) -> dict:
     }
 
 
-def restore_acid_session_service(db: Session, acid_id: int, user: Optional[str] = None) -> AcidRegistrationResponse:
+def restore_acid_session_service(
+    db: Session, acid_id: int, user: Optional[str] = None, expected_version: Optional[int] = None
+) -> AcidRegistrationResponse:
+    from modules.common.record_version import verify_and_bump_version_or_409
     existing = repo.get_acid_session_by_id(db, acid_id, include_inactive=True)
     if not existing:
         raise not_found(LABEL_ACID_SESSION, acid_id)
@@ -973,6 +987,7 @@ def restore_acid_session_service(db: Session, acid_id: int, user: Optional[str] 
         import_file_id=existing.import_file_id,
     )
     try:
+        verify_and_bump_version_or_409(existing, expected_version, table_name="acid_registration_sessions", db=db)
         item = repo.restore_acid_session(db, acid_id)
         if not item:
             raise not_found(LABEL_ACID_SESSION, acid_id)
@@ -988,7 +1003,14 @@ def restore_acid_session_service(db: Session, acid_id: int, user: Optional[str] 
     return enrich_acid_response(db, item)
 
 
-def soft_delete_acid_session_service(db: Session, acid_id: int, user: Optional[str] = None) -> bool:
+def soft_delete_acid_session_service(
+    db: Session, acid_id: int, user: Optional[str] = None, expected_version: Optional[int] = None
+) -> bool:
+    from modules.common.record_version import verify_and_bump_version_or_409
+    existing = repo.get_acid_session_by_id(db, acid_id)
+    if not existing:
+        raise not_found(LABEL_ACID_SESSION, acid_id)
+    verify_and_bump_version_or_409(existing, expected_version, table_name="acid_registration_sessions", db=db)
     if not repo.soft_delete_acid_session(db, acid_id):
         raise not_found(LABEL_ACID_SESSION, acid_id)
     db.commit()

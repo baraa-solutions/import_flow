@@ -155,7 +155,9 @@ def test_upsert_acid_session_rolls_back_when_import_file_sync_fails(db_factory):
     event.listen(db, "before_flush", _before_flush)
     try:
         with pytest.raises(RuntimeError, match="SIMULATED_IMPORT_FILE_SYNC_FAILURE"):
-            acid_session_service.create_acid_session_service(db, _issued_schema(), user="tester")
+            acid_session_service.create_acid_session_service(
+                db, _issued_schema().model_copy(update={"version": initial.version}), user="tester"
+            )
     finally:
         event.remove(db, "before_flush", _before_flush)
         db.close()
@@ -190,6 +192,7 @@ def test_update_acid_session_rolls_back_when_import_file_sync_fails(db_factory):
                 db,
                 initial.acid_id,
                 AcidRegistrationUpdate(
+                    version=initial.version,
                     acid_number="1234567890123456789",
                     generated_date=date.today() - timedelta(days=1),
                 ),
@@ -280,6 +283,7 @@ def test_update_acid_session_missing_override_rolls_back_dirty_state(db_factory)
                 db,
                 initial.acid_id,
                 AcidRegistrationUpdate(
+                    version=initial.version,
                     acid_number="1234567890123456789",
                     generated_date=date.today() - timedelta(days=1),
                     discrepancies_data={"items": [{"field": "exporter_name", "match": False}]},

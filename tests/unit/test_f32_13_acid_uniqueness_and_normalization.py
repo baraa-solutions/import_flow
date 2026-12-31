@@ -381,7 +381,7 @@ def test_create_update_normalize_and_reject_duplicate_409(db_factory):
             acid_session_service.update_acid_session_service(
                 db,
                 pending.acid_id,
-                AcidRegistrationUpdate(acid_number=HYPHENATED_ACID),
+                AcidRegistrationUpdate(version=pending.version, acid_number=HYPHENATED_ACID),
                 user="tester",
             )
         assert exc.value.status_code == 409
@@ -392,7 +392,7 @@ def test_create_update_normalize_and_reject_duplicate_409(db_factory):
         updated = acid_session_service.update_acid_session_service(
             db,
             pending.acid_id,
-            AcidRegistrationUpdate(acid_number=other_ar, generated_date=date.today() - timedelta(days=1)),
+            AcidRegistrationUpdate(version=pending.version, acid_number=other_ar, generated_date=date.today() - timedelta(days=1)),
             user="tester",
         )
         assert updated.acid_number == other_ascii
@@ -544,7 +544,7 @@ def test_r1_high1_restore_acid_session_rejects_duplicate_with_409(db_factory):
         deleted = acid_session_service.create_acid_session_service(
             db, _acid_create_schema(1, ASCII_ACID), user="tester"
         )
-        acid_session_service.soft_delete_acid_session_service(db, deleted.acid_id, user="tester")
+        acid_session_service.soft_delete_acid_session_service(db, deleted.acid_id, user="tester", expected_version=deleted.version)
         f1 = db.query(ImportFile).filter_by(import_file_id=1).one()
         f1.acid_number = None
         db.commit()
@@ -555,8 +555,9 @@ def test_r1_high1_restore_acid_session_rejects_duplicate_with_409(db_factory):
         )
 
         # Restoring the deleted session MUST raise HTTP 409 DOC_ACID_CONFLICT, not 500 IntegrityError
+        deleted_row = db.query(AcidRegistrationSession).filter_by(acid_id=deleted.acid_id).one()
         with pytest.raises(HTTPException) as exc:
-            acid_session_service.restore_acid_session_service(db, deleted.acid_id, user="tester")
+            acid_session_service.restore_acid_session_service(db, deleted.acid_id, user="tester", expected_version=deleted_row.version)
         assert exc.value.status_code == 409
         assert exc.value.detail.get("code") == "DOC_ACID_CONFLICT"
         assert exc.value.detail.get("acid_number") == acid_rules.mask_acid(ASCII_ACID)
@@ -567,7 +568,7 @@ def test_r1_high1_restore_acid_session_rejects_duplicate_with_409(db_factory):
 
         with patch.object(acid_session_service, "validate_no_duplicate_acid_number", return_value=None):
             with pytest.raises(HTTPException) as exc2:
-                acid_session_service.restore_acid_session_service(db, deleted.acid_id, user="tester")
+                acid_session_service.restore_acid_session_service(db, deleted.acid_id, user="tester", expected_version=deleted_row.version)
         assert exc2.value.status_code == 409
         assert exc2.value.detail.get("code") == "DOC_ACID_CONFLICT"
         assert exc2.value.detail.get("acid_number") == acid_rules.mask_acid(ASCII_ACID)
@@ -640,7 +641,7 @@ def test_r1_medium3_upsert_integrity_error_reports_target_acid_not_pending(db_fa
         ):
             with pytest.raises(HTTPException) as exc:
                 acid_session_service.create_acid_session_service(
-                    db, _acid_create_schema(1, ARABIC_INDIC_ACID), user="tester"
+                    db, _acid_create_schema(1, ARABIC_INDIC_ACID).model_copy(update={"version": pending.version}), user="tester"
                 )
         assert exc.value.status_code == 409
         assert exc.value.detail.get("code") == "DOC_ACID_CONFLICT"
@@ -825,7 +826,7 @@ def test_r1_medium6_update_acid_session_whitespace_does_not_overwrite_issued_aci
         for blank in ("   ", ""):
             with pytest.raises(HTTPException) as exc:
                 acid_session_service.update_acid_session_service(
-                    db, created.acid_id, AcidRegistrationUpdate(acid_number=blank), user="tester"
+                    db, created.acid_id, AcidRegistrationUpdate(version=created.version, acid_number=blank), user="tester"
                 )
             assert exc.value.status_code == 400
 

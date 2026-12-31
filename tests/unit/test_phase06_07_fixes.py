@@ -267,7 +267,9 @@ def test_partial_payment_is_400_and_full_payment_keeps_assessed_total(db):
     assert exc.value.detail["code"] == "CC_DUTY_UNDERPAID"
     assert exc.value.detail["assessed_amount"] == 1000.0
 
-    paid = record_customs_duty_payment_service(db, _payment(imp, 1200.0), user="payer")
+    paid = record_customs_duty_payment_service(
+        db, _payment(imp, 1200.0).model_copy(update={"version": rec.version}), user="payer"
+    )
     assert paid.duty_paid_amount == 1200.0
     assert paid.actual_duty_total == 1000.0  # no longer overwritten by the paid amount
     assert paid.updated_by == "payer"
@@ -313,13 +315,13 @@ def test_assess_requires_declaration_46(db):
 
 def test_failing_side_effect_does_not_undo_the_payment(db, monkeypatch):
     imp = _import_file(db)
-    _assessed(db, imp, total=1000.0)
+    rec = _assessed(db, imp, total=1000.0)
 
     def broken_notify(*args, **kwargs):
         raise RuntimeError("notification store down")
 
     monkeypatch.setattr(cc_service, "_notify", broken_notify)
-    paid = record_customs_duty_payment_service(db, _payment(imp, 1000.0))
+    paid = record_customs_duty_payment_service(db, _payment(imp, 1000.0).model_copy(update={"version": rec.version}))
     assert paid.payment_status == "Paid & Verified"
     db.expire_all()
     assert db.query(CustomsClearanceRecord).one().duty_paid_amount == 1000.0
@@ -331,7 +333,7 @@ def test_failing_side_effect_does_not_undo_the_payment(db, monkeypatch):
 def test_put_ignores_workflow_fields(db):
     imp = _import_file(db)
     rec = _assessed(db, imp, total=1000.0)
-    body = {"payment_status": "Paid & Verified", "status": "Final Release Granted", "duty_paid_amount": 1000.0,
+    body = {"version": rec.version, "payment_status": "Paid & Verified", "status": "Final Release Granted", "duty_paid_amount": 1000.0,
             "actual_duty_total": 1.0, "notes": "edited"}
     updated = update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(**body), user="editor")
     assert updated.payment_status == "Payment Requested"
@@ -348,7 +350,7 @@ def test_put_null_on_money_or_required_field_is_400(db, field):
     imp = _import_file(db)
     rec = _assessed(db, imp)
     with pytest.raises(HTTPException) as exc:
-        update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(**{field: None}))
+        update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(**{field: None, "version": rec.version}))
     assert exc.value.status_code == 400
     assert exc.value.detail["code"] == "CC_UPDATE_NULL_NOT_ALLOWED"
     assert field in exc.value.detail["fields"]
@@ -359,10 +361,10 @@ def test_put_null_on_money_or_required_field_is_400(db, field):
 def test_restore_with_another_active_record_is_409(db):
     imp = _import_file(db)
     first = _clearance(db, imp, clearance_code="CLR-FIX-R1")
-    soft_delete_customs_clearance_service(db, first.customs_clearance_id)
+    soft_delete_customs_clearance_service(db, first.customs_clearance_id, expected_version=first.version)
     _clearance(db, imp, clearance_code="CLR-FIX-R2")
     with pytest.raises(HTTPException) as exc:
-        restore_customs_clearance_service(db, first.customs_clearance_id)
+        restore_customs_clearance_service(db, first.customs_clearance_id, expected_version=first.version)
     assert exc.value.status_code == 409
     assert exc.value.detail["code"] == "CC_RESTORE_DUPLICATE_ACTIVE"
 
@@ -371,6 +373,7 @@ def test_restore_with_another_active_record_is_409(db):
 
 def _under_bond(db, rec):
     return issue_under_bond_release_service(db, rec.customs_clearance_id, UnderBondReleaseSubmit(
+        version=rec.version,
         bond_guarantee_ref="BOND-001", temporary_release_date=datetime.now(timezone.utc)))
 
 
@@ -395,6 +398,7 @@ def test_lab_legacy_arabic_label_is_stored_as_code_and_unpaid_duty_blocks_releas
     rec = _assessed(db, imp, total=1000.0)
     _under_bond(db, rec)
     result = record_lab_result_and_lift_quarantine_service(db, rec.customs_clearance_id, LabTestResultSubmit(
+        version=rec.version,
         lab_test_result="مطابق", lab_certificate_number="LAB-1", test_completion_date=datetime.now(timezone.utc)))
     assert result.lab_test_result == "CONFORMING"
     assert result.quarantine_lock is False
@@ -409,6 +413,7 @@ def test_lab_conforming_with_paid_duty_releases(db):
     rec = _assessed(db, imp, total=1000.0, payment_status="Paid & Verified", duty_paid_amount=1000.0)
     _under_bond(db, rec)
     result = record_lab_result_and_lift_quarantine_service(db, rec.customs_clearance_id, LabTestResultSubmit(
+        version=rec.version,
         lab_test_result="conforming", lab_certificate_number="LAB-2", test_completion_date=datetime.now(timezone.utc)),
         can_release=True)
     assert result.lab_test_result == "CONFORMING"
@@ -431,6 +436,7 @@ def test_lab_conforming_without_release_permission_only_lifts_the_lock(db):
     rec = _assessed(db, imp, total=1000.0, payment_status="Paid & Verified", duty_paid_amount=1000.0)
     _under_bond(db, rec)
     result = record_lab_result_and_lift_quarantine_service(db, rec.customs_clearance_id, LabTestResultSubmit(
+        version=rec.version,
         lab_test_result="CONFORMING", lab_certificate_number="LAB-5", test_completion_date=datetime.now(timezone.utc)),
         can_release=False)
     assert result.quarantine_lock is False
@@ -445,7 +451,7 @@ def test_lab_result_via_api_respects_release_permission(strict):
     imp = _import_file(session)
     rec = _assessed(session, imp, total=1000.0, payment_status="Paid & Verified", duty_paid_amount=1000.0,
                     is_under_bond_release=True, quarantine_lock=True, status="Under Bond Released")
-    body = {"lab_test_result": "CONFORMING", "lab_certificate_number": "LAB-API",
+    body = {"version": rec.version, "lab_test_result": "CONFORMING", "lab_certificate_number": "LAB-API",
             "test_completion_date": datetime.now(timezone.utc).isoformat()}
     res = client.post(f"/api/v1/customs-clearance/{rec.customs_clearance_id}/lab-test-result", json=body,
                       headers=_bearer(users["admin"]))
@@ -474,13 +480,13 @@ def test_legacy_screen_payloads_are_accepted(strict):
     rec = _assessed(session, imp, total=1000.0)
     headers = _bearer(users["admin"])
     pay = client.post(f"/api/v1/customs-clearance/{rec.customs_clearance_id}/pay-duty", headers=headers,
-                      json={"bank_receipt_no": "RCP-SCREEN-1", "actual_duty_total": 1000.0,
+                      json={"version": rec.version, "bank_receipt_no": "RCP-SCREEN-1", "actual_duty_total": 1000.0,
                             "duty_variance_reason": None})
     assert pay.status_code == 200, pay.text
     assert pay.json()["payment_status"] == "Paid & Verified"
     assert pay.json()["actual_duty_total"] == 1000.0
     release = client.post(f"/api/v1/customs-clearance/{rec.customs_clearance_id}/complete-release", headers=headers,
-                          json={"release_permit_no": "REL-SCREEN-1"})
+                          json={"version": pay.json()["version"], "release_permit_no": "REL-SCREEN-1"})
     assert release.status_code == 200, release.text
     assert release.json()["status"] == "Final Release Granted"
 
@@ -660,8 +666,9 @@ def test_payment_requires_assessed_status(db):
 
 def test_cl02_keeps_unsent_components_and_never_defaults_the_rate(db):
     imp = _import_file(db)
-    _clearance(db, imp, development_fee_amount=40.0, customs_service_fees=60.0, customs_exchange_rate=50.25)
+    existing = _clearance(db, imp, development_fee_amount=40.0, customs_service_fees=60.0, customs_exchange_rate=50.25)
     rec = assess_final_customs_duties_service(db, FinalDutyAssessmentSubmit(
+        version=existing.version,
         import_file_id=imp.import_file_id, nafeza_claim_number="CLM-KEEP", cif_base_amount=1000.0,
         import_duty_amount=100.0, vat_amount=200.0))
     assert rec.development_fee_amount == 40.0

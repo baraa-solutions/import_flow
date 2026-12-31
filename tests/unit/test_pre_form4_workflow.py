@@ -165,6 +165,7 @@ def test_pre_form4_full_pipeline_lifecycle(db_session, test_setup):
 
     # 2. Step 1-A: Broker pulls Tax Coding Sheet from Nafeza
     pull_req = TaxCodingSheetPullRequest(
+        version=created.version,
         broker_id=broker.provider_id,
         broker_name=broker.partner_name,
         pulled_date=date.today(),
@@ -194,6 +195,7 @@ def test_pre_form4_full_pipeline_lifecycle(db_session, test_setup):
 
     # 3. Step 1-B: Company Accountant uploads & codes sheet on Nafeza
     upload_req = TaxCodingSheetUploadRequest(
+        version=pulled.version,
         accountant_name="Mohamed Mostafa",
         uploaded_date=date.today(),
         items_count_coded=12,
@@ -223,6 +225,7 @@ def test_pre_form4_full_pipeline_lifecycle(db_session, test_setup):
 
     # 4. Step 2-A: Broker pulls items to verify coding and flags regulatory bodies
     verify_req = ItemsVerificationConfirmRequest(
+        version=uploaded.version,
         verified=True,
         verified_date=date.today(),
         items_count_total=12,
@@ -239,6 +242,7 @@ def test_pre_form4_full_pipeline_lifecycle(db_session, test_setup):
     # Negative test: Linking to NBE when SWIFT was executed via CIB should fail with 400
     with pytest.raises(Exception) as excinfo:
         bad_link_req = NafezaBankLinkConfirmRequest(
+            version=verified.version,
             bank_id=nbe.provider_id,
             link_date=date.today(),
             notes="Attempting to link to wrong bank",
@@ -249,6 +253,7 @@ def test_pre_form4_full_pipeline_lifecycle(db_session, test_setup):
 
     # Positive test: Linking to CIB (the executing SWIFT bank) succeeds
     good_link_req = NafezaBankLinkConfirmRequest(
+        version=verified.version,
         bank_id=cib.provider_id,
         link_date=date.today(),
         notes="Declaration successfully linked to CIB on Nafeza",

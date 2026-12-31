@@ -171,6 +171,6 @@ class TestImportDocumentationBackend:
         assert repo.get_acid_session_by_id(db_session, acid_id) is None
 
         # Restore
-        restored = service.restore_acid_session_service(db_session, acid_id)
+        restored = service.restore_acid_session_service(db_session, acid_id, expected_version=created.version)
         assert restored.acid_id == acid_id
         assert restored.is_active is True

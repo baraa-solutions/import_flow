@@ -132,7 +132,7 @@ class TestCustomsClearanceModule(unittest.TestCase):
         self.assertEqual(unassessed.exception.detail["code"], "CC_DUTY_NOT_ASSESSED")
 
         # PUT with notes or nafeza_claim_number is ignored/does not assess record
-        update_schema = CustomsClearanceUpdate(notes="Attempted update")
+        update_schema = CustomsClearanceUpdate(version=record.version, notes="Attempted update")
         updated = update_customs_clearance_service(self.db, record.customs_clearance_id, update_schema)
         self.assertIsNone(updated.nafeza_claim_number)
 
@@ -140,6 +140,7 @@ class TestCustomsClearanceModule(unittest.TestCase):
         record = assess_final_customs_duties_service(
             self.db,
             FinalDutyAssessmentSubmit(
+                version=updated.version,
                 import_file_id=self.import_file_id,
                 nafeza_claim_number="NFZ-123",
                 cif_base_amount=10000.0,
@@ -153,17 +154,17 @@ class TestCustomsClearanceModule(unittest.TestCase):
         # The legacy route needs the paid amount now (CL-07) and refuses a partial payment.
         with self.assertRaises(HTTPException) as no_amount:
             submit_duty_payment_service(
-                self.db, record.customs_clearance_id, payment_payload.model_copy(update={"duty_paid_amount": None, "actual_duty_total": None})
+                self.db, record.customs_clearance_id, payment_payload.model_copy(update={"version": record.version, "duty_paid_amount": None, "actual_duty_total": None})
             )
         self.assertEqual(no_amount.exception.status_code, 400)
         with self.assertRaises(HTTPException) as partial:
             submit_duty_payment_service(
-                self.db, record.customs_clearance_id, payment_payload.model_copy(update={"duty_paid_amount": 1000.0, "actual_duty_total": None})
+                self.db, record.customs_clearance_id, payment_payload.model_copy(update={"version": record.version, "duty_paid_amount": 1000.0, "actual_duty_total": None})
             )
         self.assertEqual(partial.exception.detail["code"], "CC_DUTY_UNDERPAID")
 
         record = submit_duty_payment_service(
-            self.db, record.customs_clearance_id, payment_payload.model_copy(update={"duty_paid_amount": 1140.0})
+            self.db, record.customs_clearance_id, payment_payload.model_copy(update={"version": record.version, "duty_paid_amount": 1140.0})
         )
         self.assertEqual(record.payment_status, "Paid & Verified")
         self.assertEqual(record.status, "Duty Paid")
@@ -171,6 +172,7 @@ class TestCustomsClearanceModule(unittest.TestCase):
 
         # Now issue Final Customs Release Permit
         release_payload = CompleteReleaseSubmit(
+            version=record.version,
             release_permit_no="REL-PERMIT-100",
             release_date=datetime.now(timezone.utc),
             demurrage_storage_fees=450.0,
@@ -216,11 +218,11 @@ class TestCustomsClearanceModule(unittest.TestCase):
         rec_id = record.customs_clearance_id
 
         # Delete
-        success = soft_delete_customs_clearance_service(self.db, rec_id)
+        success = soft_delete_customs_clearance_service(self.db, rec_id, expected_version=record.version)
         self.assertTrue(success)
 
         # Restore
-        restored = restore_customs_clearance_service(self.db, rec_id)
+        restored = restore_customs_clearance_service(self.db, rec_id, expected_version=record.version)
         self.assertIsNotNone(restored)
         self.assertEqual(restored.customs_clearance_id, rec_id)
         self.assertTrue(restored.is_active)

@@ -80,19 +80,21 @@ def update_closure(
 @router.delete("/{closure_id}", status_code=status.HTTP_204_NO_CONTENT)
 def soft_delete_closure(
     closure_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(CLOSE)),
 ):
-    soft_delete_closure_service(db, closure_id, user=current_user.username)
+    soft_delete_closure_service(db, closure_id, user=current_user.username, expected_version=version)
     return None
 
 @router.patch("/{closure_id}/restore", response_model=FileClosureResponse)
 def restore_closure(
     closure_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(CLOSE)),
 ):
-    return restore_closure_service(db, closure_id, user=current_user.username)
+    return restore_closure_service(db, closure_id, user=current_user.username, expected_version=version)
 
 
 # ==============================================================================

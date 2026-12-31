@@ -230,13 +230,23 @@ def update_acid_session(
 
 
 @router.delete("/acid-sessions/{acid_id}", status_code=status.HTTP_204_NO_CONTENT)
-def soft_delete_acid_session(acid_id: int, db: Session = Depends(get_db), current_user: User = Depends(can_upload)):
-    service.soft_delete_acid_session_service(db, acid_id, user=current_user.username)
+def soft_delete_acid_session(
+    acid_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    service.soft_delete_acid_session_service(db, acid_id, user=current_user.username, expected_version=version)
 
 
 @router.patch("/acid-sessions/{acid_id}/restore", response_model=AcidRegistrationResponse)
-def restore_acid_session(acid_id: int, db: Session = Depends(get_db), current_user: User = Depends(can_upload)):
-    return service.restore_acid_session_service(db, acid_id, user=current_user.username)
+def restore_acid_session(
+    acid_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    return service.restore_acid_session_service(db, acid_id, user=current_user.username, expected_version=version)
 
 
 # --- BANKING DOCUMENTS ENDPOINTS (BP-015) ---
@@ -314,6 +324,7 @@ def receive_banking_document(
         actor=current_user,
         override_exception=payload.override_exception,
         exception_reason=payload.exception_reason,
+        expected_version=payload.version,
     )
 
 
@@ -378,8 +389,13 @@ def record_nafeza_bank_link(
 
 
 @router.delete("/banking-documents/{bank_doc_id}")
-def delete_banking_document(bank_doc_id: int, db: Session = Depends(get_db), current_user: User = Depends(can_upload)):
-    return service.delete_banking_document_service(db, bank_doc_id, user=current_user.username)
+def delete_banking_document(
+    bank_doc_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(can_upload),
+):
+    return service.delete_banking_document_service(db, bank_doc_id, user=current_user.username, expected_version=version)
 
 
 # --- SHIPMENT DOCUMENTS & CARGOX ENDPOINTS (BP-016, BP-017, BP-018) ---

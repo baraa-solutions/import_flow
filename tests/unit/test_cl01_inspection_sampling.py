@@ -120,6 +120,7 @@ def test_record_customs_inspection_sampling_service_success(db_session, sample_d
     smp_dt = datetime(2026, 9, 18, 11, 30, 0, tzinfo=timezone.utc)
 
     payload = CustomsInspectionSamplingSubmit(
+        version=sample_data["clearance_record"].version,
         import_file_id=imp_file.import_file_id,
         inspection_date=insp_dt,
         inspection_type="Physical & Sampling",
@@ -202,6 +203,7 @@ def test_record_customs_inspection_sampling_service_success(db_session, sample_d
 )
 def test_inspection_yard_is_stored_as_code(db_session, sample_data, sent, stored):
     payload = CustomsInspectionSamplingSubmit(
+        version=sample_data["clearance_record"].version,
         import_file_id=sample_data["import_file"].import_file_id,
         inspection_yard=sent,
         inspection_result="Conforming",
@@ -255,6 +257,7 @@ def test_record_inspection_sampling_api_endpoint(client, sample_data):
     imp_file = sample_data["import_file"]
 
     body = {
+        "version": sample_data["clearance_record"].version,
         "import_file_id": imp_file.import_file_id,
         "inspection_date": "2026-09-18T12:00:00Z",
         "inspection_type": "Physical & Sampling",
@@ -285,6 +288,7 @@ def test_cl01_api_missing_inspection_result_returns_422(client, sample_data):
     """Omitting inspection_result must fail Pydantic validation with 422."""
     imp_file = sample_data["import_file"]
     body = {
+        "version": sample_data["clearance_record"].version,
         "import_file_id": imp_file.import_file_id,
         "is_sample_drawn": False,
     }
@@ -296,6 +300,7 @@ def test_cl01_api_sample_drawn_without_record_returns_400(client, sample_data):
     """When is_sample_drawn=True, missing sampling_record_no must return 400."""
     imp_file = sample_data["import_file"]
     body = {
+        "version": sample_data["clearance_record"].version,
         "import_file_id": imp_file.import_file_id,
         "inspection_result": "Conforming",
         "is_sample_drawn": True,

@@ -827,8 +827,10 @@ def update_banking_document_service(
     user: Optional[str] = None,
     actor: Optional[Any] = None,
 ):
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
     validate_status("banking", schema.status)
     item = _get_banking_document_or_404(db, bank_doc_id)
+    check_version_conflict(item, schema.version, table_name="banking_document_sessions")
 
     if schema.currency_code is not None:
         _validate_currency_code(db, schema.currency_code)
@@ -923,6 +925,7 @@ def update_banking_document_service(
     prev_status = item.status
     prev_ref = item.doc_reference_number
     try:
+        verify_and_bump_version_or_409(item, schema.version, table_name="banking_document_sessions", db=db)
         updated = repo.update_banking_document(db, item, schema, user=user)
     except Exception:
         db.rollback()
@@ -940,8 +943,11 @@ def receive_banking_document_service(
     actor: Optional[Any] = None,
     override_exception: bool = False,
     exception_reason: Optional[str] = None,
+    expected_version: Optional[int] = None,
 ):
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
     item = _get_banking_document_or_404(db, bank_doc_id)
+    check_version_conflict(item, expected_version, table_name="banking_document_sessions")
 
     enriched = enrich_banking_response(db, item)
     if enriched.swift_coverage is not None and enriched.swift_coverage.has_swift_record:
@@ -996,6 +1002,7 @@ def receive_banking_document_service(
 
     exec_days = max(0, (received_date - (req_date or date.today())).days)
 
+    verify_and_bump_version_or_409(item, expected_version, table_name="banking_document_sessions", db=db)
     item.doc_reference_number = form4_number.strip()
     item.received_date = received_date
     item.execution_days = exec_days
@@ -1041,8 +1048,12 @@ def get_banking_document_timeline_service(
 
 
 
-def delete_banking_document_service(db: Session, bank_doc_id: int, user: Optional[str] = None):
+def delete_banking_document_service(
+    db: Session, bank_doc_id: int, user: Optional[str] = None, expected_version: Optional[int] = None
+):
+    from modules.common.record_version import verify_and_bump_version_or_409
     item = _get_banking_document_or_404(db, bank_doc_id)
+    verify_and_bump_version_or_409(item, expected_version, table_name="banking_document_sessions", db=db)
     repo.delete_banking_document(db, item)
     db.commit()
     return {"status": "success", "message": f"Banking Document {bank_doc_id} deleted"}
@@ -1076,7 +1087,9 @@ def get_banking_document_service(db: Session, bank_doc_id: int):
 def record_tax_coding_sheet_pull_service(
     db: Session, bank_doc_id: int, schema: Any, user: Optional[str] = None
 ):
+    from modules.common.record_version import verify_and_bump_version_or_409
     item = _get_banking_document_or_404(db, bank_doc_id)
+    verify_and_bump_version_or_409(item, getattr(schema, "version", None), table_name="banking_document_sessions", db=db)
     item.tax_coding_sheet_status = "PULLED_BY_BROKER"
     item.tax_coding_pulled_date = schema.pulled_date
     if schema.broker_id:
@@ -1147,7 +1160,9 @@ def record_tax_coding_sheet_pull_service(
 def record_tax_coding_sheet_upload_service(
     db: Session, bank_doc_id: int, schema: Any, user: Optional[str] = None
 ):
+    from modules.common.record_version import verify_and_bump_version_or_409
     item = _get_banking_document_or_404(db, bank_doc_id)
+    verify_and_bump_version_or_409(item, getattr(schema, "version", None), table_name="banking_document_sessions", db=db)
     item.tax_coding_sheet_status = "UPLOADED_BY_ACCOUNTANT"
     item.tax_coding_uploaded_date = schema.uploaded_date
     item.tax_coding_accountant_name = schema.accountant_name
@@ -1223,7 +1238,9 @@ def record_tax_coding_sheet_upload_service(
 def record_items_verification_service(
     db: Session, bank_doc_id: int, schema: Any, user: Optional[str] = None
 ):
+    from modules.common.record_version import verify_and_bump_version_or_409
     item = _get_banking_document_or_404(db, bank_doc_id)
+    verify_and_bump_version_or_409(item, getattr(schema, "version", None), table_name="banking_document_sessions", db=db)
     item.items_pulled_verified = schema.verified
     item.items_pulled_date = schema.verified_date
     if schema.items_count_total is not None:
@@ -1273,6 +1290,8 @@ def record_nafeza_bank_link_service(
     from modules.external_service_providers.model import ExternalServiceProvider
 
     item = _get_banking_document_or_404(db, bank_doc_id)
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+    check_version_conflict(item, getattr(schema, "version", None), table_name="banking_document_sessions")
     bank_p = db.query(ExternalServiceProvider).filter(
         ExternalServiceProvider.provider_id == schema.bank_id,
         ExternalServiceProvider.is_active == True,
@@ -1298,6 +1317,7 @@ def record_nafeza_bank_link_service(
             ),
         )
 
+    verify_and_bump_version_or_409(item, getattr(schema, "version", None), table_name="banking_document_sessions", db=db)
     item.nafeza_bank_link_status = "LINKED_TO_BANK"
     item.nafeza_bank_link_date = schema.link_date
     item.nafeza_linked_bank_id = schema.bank_id

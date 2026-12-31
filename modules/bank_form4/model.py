@@ -61,6 +61,7 @@ class BankForm4Record(Base):
     created_by = Column(String(50), default="system", nullable=False)
     updated_by = Column(String(50), default="system", nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    version = Column(Integer, default=1, server_default=text("1"), nullable=False)
 
     # Relationships
     import_file = relationship("ImportFile", foreign_keys=[import_file_id], backref="bank_form4_records")
