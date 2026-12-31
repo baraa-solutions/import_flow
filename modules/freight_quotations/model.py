@@ -3,8 +3,9 @@ Freight Quotations Engine Models (BP-008)
 """
 
 from datetime import datetime, date, timezone
+from decimal import Decimal
 from typing import Optional
-from sqlalchemy import String, Float, Integer, DateTime, Date, ForeignKey, Boolean, Text
+from sqlalchemy import String, Float, Numeric, Integer, DateTime, Date, ForeignKey, Boolean, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database.database import Base
 
@@ -111,10 +112,10 @@ class FreightQuotationItem(Base):
     voyage_number: Mapped[str] = mapped_column(String(50), nullable=True)
 
     currency_code: Mapped[Optional[str]] = mapped_column(String(10), default=None, nullable=True)
-    ocean_freight_cost: Mapped[float] = mapped_column(Float, default=0.0)
-    local_charges_cost: Mapped[float] = mapped_column(Float, default=0.0)
-    inland_cost: Mapped[float] = mapped_column(Float, default=0.0)
-    total_cost: Mapped[float] = mapped_column(Float, default=0.0)
+    ocean_freight_cost: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
+    local_charges_cost: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
+    inland_cost: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
+    total_cost: Mapped[Decimal] = mapped_column(Numeric(20, 6), default=Decimal("0"))
 
     # Schedule & Delays
     sailing_date: Mapped[date] = mapped_column(Date, nullable=False)

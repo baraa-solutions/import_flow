@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
+from modules.common.decimal_money import to_decimal
 from modules.import_requirements.schemas import (
     ImportRequirementCreate,
     ImportRequirementUpdate,
@@ -340,6 +341,9 @@ def create_assessment_service(db: Session, payload: ImportRequirementCreate, use
 
     now = datetime.now(timezone.utc)
     obj_data = payload.model_dump()
+    for dec_col in ("shipment_value", "shipment_value_usd", "estimated_lab_fees"):
+        if dec_col in obj_data and obj_data[dec_col] is not None:
+            obj_data[dec_col] = to_decimal(obj_data[dec_col])
     obj_data.update(
         assessment_code=repo.generate_assessment_code(db),
         created_at=now,
@@ -377,6 +381,9 @@ def update_assessment_service(db: Session, assessment_id: int, payload: ImportRe
         _check_one_per_file(db, file_id, update_data.get("import_file_code") or obj.import_file_code, assessment_id)
     update_data["updated_at"] = datetime.now(timezone.utc)
     update_data["updated_by"] = user
+    for dec_col in ("shipment_value", "shipment_value_usd", "estimated_lab_fees"):
+        if dec_col in update_data and update_data[dec_col] is not None:
+            update_data[dec_col] = to_decimal(update_data[dec_col])
     updated = repo.update_assessment(db, obj, update_data)
     db.commit()
     db.refresh(updated)

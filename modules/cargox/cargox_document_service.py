@@ -16,6 +16,7 @@ from collections import OrderedDict, defaultdict
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from modules.common.decimal_money import to_decimal
 from .model import (
     CargoXEnvelope,
     CargoXEnvelopeDocument,
@@ -1067,11 +1068,11 @@ class CargoXStandardInvoiceService:
             existing.gross_weight_kg = payload.gross_weight_kg
             existing.net_weight_kg = payload.net_weight_kg
             existing.weight_unit = payload.weight_unit
-            existing.subtotal_amount = payload.subtotal_amount
-            existing.freight_cost = payload.freight_cost
-            existing.insurance_cost = payload.insurance_cost
-            existing.other_costs = payload.other_costs
-            existing.total_amount = payload.total_amount
+            existing.subtotal_amount = to_decimal(payload.subtotal_amount)
+            existing.freight_cost = to_decimal(payload.freight_cost)
+            existing.insurance_cost = to_decimal(payload.insurance_cost)
+            existing.other_costs = to_decimal(payload.other_costs)
+            existing.total_amount = to_decimal(payload.total_amount)
             existing.line_items_count = payload.line_items_count
             existing.system_snapshot_data = eff_system_snapshot
             existing.supplier_invoice_data = eff_supplier_invoice
@@ -1110,11 +1111,11 @@ class CargoXStandardInvoiceService:
             gross_weight_kg=payload.gross_weight_kg,
             net_weight_kg=payload.net_weight_kg,
             weight_unit=payload.weight_unit,
-            subtotal_amount=payload.subtotal_amount,
-            freight_cost=payload.freight_cost,
-            insurance_cost=payload.insurance_cost,
-            other_costs=payload.other_costs,
-            total_amount=payload.total_amount,
+            subtotal_amount=to_decimal(payload.subtotal_amount),
+            freight_cost=to_decimal(payload.freight_cost),
+            insurance_cost=to_decimal(payload.insurance_cost),
+            other_costs=to_decimal(payload.other_costs),
+            total_amount=to_decimal(payload.total_amount),
             line_items_count=payload.line_items_count,
             system_snapshot_data=eff_system_snapshot,
             supplier_invoice_data=eff_supplier_invoice,
@@ -1342,7 +1343,7 @@ class CargoXExtractionEngine:
 
         # تجميع الأوزان والمجاميع من نتائج الاستخراج
         all_results_data = [r.payload.model_dump() for r in extraction.results]
-        total_amount = sum(r.payload.total_amount for r in extraction.results)
+        total_amount = sum(to_decimal(r.payload.total_amount) for r in extraction.results)
         total_gross = sum(r.payload.gross_weight for r in extraction.results)
         total_net = sum(r.payload.net_weight for r in extraction.results)
         source_invs = [r.invoice_number for r in extraction.results if r.invoice_number]
@@ -1383,7 +1384,7 @@ class CargoXExtractionEngine:
             source_invoice_numbers=source_invs,
             extraction_mode=payload.extraction_mode,
             grouping_mode=payload.grouping_mode,
-            customs_total_amount=round(total_amount, 2),
+            customs_total_amount=to_decimal(total_amount),
             customs_gross_weight=round(total_gross, 2),
             customs_net_weight=round(total_net, 2),
             customs_packages_count=len(packing_items),
@@ -1424,7 +1425,8 @@ class CargoXExtractionEngine:
             "customs_packing_list_data"
         ]:
             if field in payload_dict and payload_dict[field] is not None:
-                setattr(track, field, payload_dict[field])
+                val = to_decimal(payload_dict[field]) if field == "customs_total_amount" else payload_dict[field]
+                setattr(track, field, val)
 
         track.updated_by = updated_by
         track.updated_at = datetime.now(timezone.utc)

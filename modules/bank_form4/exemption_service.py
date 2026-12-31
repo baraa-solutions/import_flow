@@ -156,7 +156,7 @@ def _rule_snapshot(rule: Form4ExemptionRule) -> Dict[str, Any]:
         "rule_code": rule.rule_code,
         "name_ar": rule.name_ar,
         "name_en": rule.name_en,
-        "max_amount_usd": rule.max_amount_usd,
+        "max_amount_usd": float(rule.max_amount_usd) if rule.max_amount_usd is not None else None,
         "window_months": rule.window_months,
         "requires_original_shipment_link": bool(rule.requires_original_shipment_link),
         "requires_doc_attachment": bool(rule.requires_doc_attachment),
@@ -180,8 +180,8 @@ def _exemption_snapshot(row: ImportFileForm4Exemption) -> Dict[str, Any]:
         "classification": row.classification,
         "rule_code": row.rule_code,
         "original_import_file_id": row.original_import_file_id,
-        "amount_usd_snapshot": row.amount_usd_snapshot,
-        "rolling_window_usd_snapshot": row.rolling_window_usd_snapshot,
+        "amount_usd_snapshot": float(row.amount_usd_snapshot) if row.amount_usd_snapshot is not None else None,
+        "rolling_window_usd_snapshot": float(row.rolling_window_usd_snapshot) if row.rolling_window_usd_snapshot is not None else None,
         "reason": row.reason,
         "attachment_path": row.attachment_path,
         "attachment_uploaded_by": row.attachment_uploaded_by,
@@ -1094,8 +1094,8 @@ def approve_exemption_service(
             raise _d16_error(status.HTTP_403_FORBIDDEN, "FORM4_D16_SOD_VIOLATION")
 
         imp_file = _get_import_file(db, row.import_file_id)
-        rolling_snapshot = row.rolling_window_usd_snapshot
-        amount_snapshot = row.amount_usd_snapshot
+        rolling_snapshot = float(row.rolling_window_usd_snapshot) if row.rolling_window_usd_snapshot is not None else None
+        amount_snapshot = float(row.amount_usd_snapshot) if row.amount_usd_snapshot is not None else None
 
         requires_doc = row.classification == CLASSIFICATION_EXEMPT
         if row.rule_code:

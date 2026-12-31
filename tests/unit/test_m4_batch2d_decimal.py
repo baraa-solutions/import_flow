@@ -2,10 +2,10 @@
 - All 36 RELEASE_BLOCKER columns across 12 tables are exact Numeric(p, s) in SQLAlchemy models
 - Deferred & non-financial Float columns remain Float:
   - cargo_claims_and_reservations.claimed_amount
-  - form4_exemption_rules.max_amount_usd
-  - import_file_form4_exemptions.amount_usd_snapshot / rolling_window_usd_snapshot
   - shipment_containers weight columns
   - split_shipment_allocations quantity columns
+  (Note: form4_exemption_rules.max_amount_usd and import_file_form4_exemptions.* were
+  subsequently migrated to Numeric(20, 6) in M4-BATCH3B / a6c8e0f2b4d6.)
 - ORM roundtrip preserves exact Decimal precision (no IEEE-754 float drift)
 - Service math across Wave 4 modules uses pure Decimal + explicit ROUND_HALF_UP (no Decimal/float TypeError,
   JSON-safe dispute_history serialization)
@@ -171,8 +171,6 @@ EXPECTED_TARGET_COLUMNS: dict[str, list[tuple[str, int, int]]] = {
 
 DEFERRED_OR_NON_FINANCIAL_FLOAT_COLUMNS: dict[str, list[str]] = {
     "cargo_claims_and_reservations": ["claimed_amount"],
-    "form4_exemption_rules": ["max_amount_usd"],
-    "import_file_form4_exemptions": ["amount_usd_snapshot", "rolling_window_usd_snapshot"],
     "shipment_containers": ["tare_weight_kg", "net_weight_kg", "gross_weight_kg", "vgm_weight_kg"],
     "split_shipment_allocations": ["allocated_quantity", "total_item_quantity"],
 }
