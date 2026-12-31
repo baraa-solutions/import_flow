@@ -121,7 +121,7 @@ def get_landed_cost_summary_service(
         "import_file_id": import_file.import_file_id,
         "import_file_code": import_file.import_file_code,
         "custom_file_number": import_file.custom_file_number,
-        "estimated_cost": import_file.estimated_cost,
+        "estimated_cost": float(import_file.estimated_cost or 0.0),
         "estimated_cost_currency": import_file.estimated_cost_currency,
         "invoices_count": len(invoices),
         "invoice_totals_by_currency": invoice_totals_by_currency,

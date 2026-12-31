@@ -170,7 +170,7 @@ EXPECTED_TARGET_COLUMNS: dict[str, list[tuple[str, int, int]]] = {
 }
 
 DEFERRED_OR_NON_FINANCIAL_FLOAT_COLUMNS: dict[str, list[str]] = {
-    "cargo_claims_and_reservations": ["claimed_amount"],
+    # cargo_claims_and_reservations.claimed_amount migrated to Numeric(20, 6) in M4-BATCH3D / c8e0a2b4d6f8
     "form4_exemption_rules": ["max_amount_usd"],
     "import_file_form4_exemptions": ["amount_usd_snapshot", "rolling_window_usd_snapshot"],
     "shipment_containers": ["tare_weight_kg", "net_weight_kg", "gross_weight_kg", "vgm_weight_kg"],
@@ -411,7 +411,7 @@ def test_orm_decimal_roundtrip_all_12_tables(db_session):
     got_claim = db_session.get(CargoClaimAndReservation, claim.id)
     assert isinstance(got_claim.settled_amount, Decimal)
     assert got_claim.settled_amount == Decimal("850.123456")
-    assert isinstance(got_claim.claimed_amount, float)
+    assert isinstance(got_claim.claimed_amount, Decimal)
 
 
 def test_wave4_services_decimal_math_no_typeerror_and_round_half_up(db_session):

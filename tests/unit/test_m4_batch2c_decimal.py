@@ -107,12 +107,16 @@ def test_18_model_columns_exact_numeric_and_excluded_stay_float():
             f"import_files.{col_name} scale {col.type.scale} != {scale}"
         )
 
-    # Explicitly excluded columns MUST remain Float
-    for kept_float in ("estimated_cost", "progress_percent"):
+    # Explicitly excluded non-money columns MUST remain Float
+    # (estimated_cost was migrated to Numeric(20, 6) in M4-BATCH3D / c8e0a2b4d6f8)
+    for kept_float in ("progress_percent",):
         col = table.c[kept_float]
         assert isinstance(col.type, Float), (
             f"import_files.{kept_float} must remain Float, got {col.type!r}"
         )
+    est_col = table.c["estimated_cost"]
+    assert isinstance(est_col.type, Numeric) and not isinstance(est_col.type, Float)
+    assert est_col.type.precision == 20 and est_col.type.scale == 6
 
 
 def test_orm_roundtrip_preserves_exact_decimal_precision():
@@ -178,7 +182,7 @@ def test_orm_roundtrip_preserves_exact_decimal_precision():
             assert isinstance(val, Decimal), f"{col_name} returned {type(val)}, expected Decimal"
             assert val == exp, f"{col_name} got {val!r} != {exp!r}"
 
-        assert isinstance(got.estimated_cost, float)
+        assert isinstance(got.estimated_cost, Decimal)
         assert isinstance(got.progress_percent, float)
     finally:
         session.close()

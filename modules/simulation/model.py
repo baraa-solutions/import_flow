@@ -3,11 +3,13 @@ SQLAlchemy Model for Simulation Scenarios (محاكي السيناريوهات �
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from sqlalchemy import (
     Column,
     Integer,
     String,
     Float,
+    Numeric,
     DateTime,
     JSON,
     Text,
@@ -23,16 +25,16 @@ class SavedSimulationScenario(Base):
     scenario_name = Column(String(200), nullable=False)
     import_file_id = Column(Integer, nullable=True)
     base_currency = Column(String(10), default="USD")
-    base_exchange_rate = Column(Float, nullable=False, default=50.0)
-    simulated_exchange_rate = Column(Float, nullable=False, default=50.0)
-    rate_change_pct = Column(Float, nullable=False, default=0.0)
+    base_exchange_rate = Column(Numeric(20, 8), nullable=False, default=Decimal("50"))
+    simulated_exchange_rate = Column(Numeric(20, 8), nullable=False, default=Decimal("50"))
+    rate_change_pct = Column(Numeric(20, 8), nullable=False, default=Decimal("0"))
     shipping_route = Column(String(50), default="RED_SEA")
     transit_delay_days = Column(Integer, default=0)
     port_storage_delay_days = Column(Integer, default=0)
-    baseline_landed_cost = Column(Float, default=0.0)
-    simulated_landed_cost = Column(Float, default=0.0)
-    cost_variance_amount = Column(Float, default=0.0)
-    cost_variance_pct = Column(Float, default=0.0)
+    baseline_landed_cost = Column(Numeric(20, 6), default=Decimal("0"))
+    simulated_landed_cost = Column(Numeric(20, 6), default=Decimal("0"))
+    cost_variance_amount = Column(Numeric(20, 6), default=Decimal("0"))
+    cost_variance_pct = Column(Numeric(20, 8), default=Decimal("0"))
     acid_risk_status = Column(String(50), default="SAFE")
     risk_level = Column(String(50), default="LOW")
     recommendations = Column(JSON, nullable=True)

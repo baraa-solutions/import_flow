@@ -509,10 +509,10 @@ class ExperienceGuideService:
         # 6. Cost Summary
         inv_data = file.invoices_data or []
         actual_invoiced = sum(float(i.get("amount", 0) or 0) for i in inv_data)
-        if actual_invoiced == 0.0 and file.estimated_cost > 0:
-            actual_invoiced = file.estimated_cost
+        est_cost = float(file.estimated_cost or 0.0)
+        if actual_invoiced == 0.0 and est_cost > 0:
+            actual_invoiced = est_cost
 
-        est_cost = file.estimated_cost
         diff = actual_invoiced - est_cost
         diff_pct = (diff / est_cost * 100) if est_cost > 0 else 0.0
 

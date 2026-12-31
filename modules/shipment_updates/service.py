@@ -215,7 +215,7 @@ def soft_delete_update_log_service(db: Session, update_id: int, user_name: str =
         )
         if latest_cost_log and latest_cost_log.update_id == record.update_id:
             import_file = db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first()
-            if import_file and abs((import_file.estimated_cost or 0.0) - (record.new_cost or 0.0)) < 1e-6:
+            if import_file and abs(float(import_file.estimated_cost or 0.0) - float(record.new_cost or 0.0)) < 1e-6:
                 import_file.estimated_cost = record.previous_cost or 0.0
                 import_file.updated_at = datetime.now(timezone.utc)
 
@@ -237,7 +237,7 @@ def restore_update_log_service(db: Session, update_id: int, user_name: str = "Sy
 
     if record.update_category == "Phase Cost Adjustment" and record.import_file_id:
         import_file = db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first()
-        if import_file and abs((import_file.estimated_cost or 0.0) - (record.previous_cost or 0.0)) < 1e-6:
+        if import_file and abs(float(import_file.estimated_cost or 0.0) - float(record.previous_cost or 0.0)) < 1e-6:
             import_file.estimated_cost = record.new_cost or 0.0
             import_file.updated_at = datetime.now(timezone.utc)
 

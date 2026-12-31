@@ -249,7 +249,7 @@ class ImportFile(Base):
     dossier_exported_at = Column(DateTime, nullable=True)
     dossier_exported_by = Column(String(100), nullable=True)
 
-    estimated_cost = Column(Float, nullable=False, default=0.0) # 24500.0
+    estimated_cost = Column(Numeric(20, 6), nullable=False, default=Decimal("0")) # 24500.0
     estimated_cost_currency = Column(String(10), nullable=False, default="USD") # USD, EUR, EGP, etc.
 
     # Formulas & Stage Tracking

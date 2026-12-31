@@ -177,7 +177,7 @@ def export_partners_csv(
             getattr(p, 'bank_code', '') or '',
             getattr(p, 'branch_name', '') or '',
             getattr(p, 'payment_type', '') or '',
-            str(getattr(p, 'credit_limit', 0.0) or 0.0),
+            str(float(getattr(p, 'credit_limit', 0.0) or 0.0)),
             str(getattr(p, 'rating', 5.0) or 5.0),
             p.contact_person or '',
             p.phone or '',
@@ -229,7 +229,7 @@ def export_partners_excel(
             getattr(p, 'bank_code', '') or '',
             getattr(p, 'branch_name', '') or '',
             getattr(p, 'payment_type', '') or '',
-            str(getattr(p, 'credit_limit', 0.0) or 0.0),
+            str(float(getattr(p, 'credit_limit', 0.0) or 0.0)),
             str(getattr(p, 'rating', 5.0) or 5.0),
             p.contact_person or '',
             p.phone or '',
@@ -267,7 +267,7 @@ def export_partners_pdf(
             getattr(p, 'insurance_license_number', '') or
             '-'
         )
-        pay_info = f"{getattr(p, 'payment_type', 'Credit') or 'Credit'} / {getattr(p, 'credit_limit', 0.0) or 0.0}"
+        pay_info = f"{getattr(p, 'payment_type', 'Credit') or 'Credit'} / {float(getattr(p, 'credit_limit', 0.0) or 0.0)}"
         rows.append([
             p.partner_code,
             p.partner_name,

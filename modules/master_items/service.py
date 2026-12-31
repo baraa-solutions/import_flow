@@ -150,17 +150,17 @@ class MasterItemService:
             tariff = item.tariff
             hs_code = tariff.hs_code if tariff else ""
             duty_pct = (
-                item.last_customs_duty_pct
+                float(item.last_customs_duty_pct)
                 if item.last_customs_duty_pct is not None
                 else (float(tariff.customs_duty_rate) if tariff and tariff.customs_duty_rate is not None else "")
             )
             vat_pct = (
-                item.last_vat_pct
+                float(item.last_vat_pct)
                 if item.last_vat_pct is not None
                 else (float(tariff.vat_rate) if tariff and tariff.vat_rate is not None else "")
             )
             sched_pct = (
-                item.last_schedule_tax_pct
+                float(item.last_schedule_tax_pct)
                 if item.last_schedule_tax_pct is not None
                 else (float(tariff.schedule_tax_rate) if tariff and tariff.schedule_tax_rate is not None else "")
             )
@@ -409,9 +409,9 @@ class MasterItemService:
         history = ItemPriceHistoryRepository.list_by_item(db, item_id, limit=50)
         history_responses = [cls._to_history_response(h) for h in history]
 
-        prices = [h.unit_price_fx for h in history if h.unit_price_fx is not None]
-        landed_costs = [h.landed_cost_egp for h in history if h.landed_cost_egp is not None]
-        markups = [h.landed_cost_markup for h in history if h.landed_cost_markup is not None]
+        prices = [float(h.unit_price_fx) for h in history if h.unit_price_fx is not None]
+        landed_costs = [float(h.landed_cost_egp) for h in history if h.landed_cost_egp is not None]
+        markups = [float(h.landed_cost_markup) for h in history if h.landed_cost_markup is not None]
 
         count = len(prices)
         avg_price = sum(prices) / count if count > 0 else 0.0
