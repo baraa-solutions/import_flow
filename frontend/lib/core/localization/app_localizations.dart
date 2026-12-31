@@ -10393,6 +10393,8 @@ abstract class AppLocalizations {
   String get ccExpAmountPositive;
   String get whtSubjectQuestion;
   String get whtForeignLockedHint;
+  String get whtExemptCategoryLockedHint;
+  String get whtBackendRateHint;
   String get whtVatRequiredError;
   String get whtProviderRequiredError;
   String whtBaseHint(String amount);

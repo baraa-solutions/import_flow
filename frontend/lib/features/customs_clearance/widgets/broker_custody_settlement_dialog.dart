@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../external_service_providers/models/partner_model.dart';
@@ -115,12 +116,15 @@ class _BrokerCustodySettlementDialogState extends ConsumerState<BrokerCustodySet
   void _showAddExpenseDialog(BrokerCustodyAdvanceModel advance) {
     final partners = ref.read(allPartnersProvider).valueOrNull ?? const <PartnerModel>[];
     final broker = partners.where((p) => p.providerId == advance.brokerId).firstOrNull;
+    final l = AppLocalizations.of(context);
+    final isUnresolved = broker == null;
     showDialog(
       context: context,
       builder: (ctx) => AddBrokerCustodyExpenseDialog(
         advance: advance,
-        isForeignBroker: broker?.isForeign ?? false,
-        defaultWhtSubject: broker?.whtSubject ?? false,
+        isForeignBroker: isUnresolved ? true : broker.isForeign,
+        brokerLockedReason: isUnresolved ? l.whtProviderRequiredError : null,
+        defaultWhtSubject: !isUnresolved && !broker.isForeign && broker.whtSubject,
         onSubmit: ({
           required String expenseCategory,
           required double amount,
@@ -193,6 +197,7 @@ class _BrokerCustodySettlementDialogState extends ConsumerState<BrokerCustodySet
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(allPartnersProvider);
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       backgroundColor: Colors.transparent,

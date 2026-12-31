@@ -68,6 +68,7 @@ class _ClearanceExpensesDialogState
   late TextEditingController _notesController;
 
   int? _providerId;
+  String? _selectedProviderName;
   bool _isForeignProvider = false;
   bool _whtSubject = false;
   String _expenseCategory = 'BROKER_FEES';
@@ -87,7 +88,7 @@ class _ClearanceExpensesDialogState
   }
 
   void _initControllers() {
-    _providerNameController = TextEditingController();
+    _providerNameController = TextEditingController()..addListener(_onProviderNameEdited);
     _invoiceNumberController = TextEditingController();
     _amountEgpController = TextEditingController();
     _vatAmountController = TextEditingController(text: '0.00');
@@ -133,6 +134,20 @@ class _ClearanceExpensesDialogState
     }
   }
 
+  void _onProviderNameEdited() {
+    if (_providerId == null || _selectedProviderName == null) return;
+    if (_providerNameController.text.trim() != _selectedProviderName!.trim()) {
+      setState(() {
+        _providerId = null;
+        _selectedProviderName = null;
+        _isForeignProvider = false;
+        _whtSubject = false;
+        _whtDeducted = false;
+        _whtAmountController.text = '0.00';
+      });
+    }
+  }
+
   void _resetForm() {
     _formKey.currentState?.reset();
     _providerNameController.clear();
@@ -143,6 +158,7 @@ class _ClearanceExpensesDialogState
     _notesController.clear();
     setState(() {
       _providerId = null;
+      _selectedProviderName = null;
       _isForeignProvider = false;
       _whtSubject = false;
       _expenseCategory = 'BROKER_FEES';
@@ -157,6 +173,7 @@ class _ClearanceExpensesDialogState
   void _onProviderSelected(PartnerModel? partner) {
     setState(() {
       _providerId = partner?.providerId;
+      _selectedProviderName = partner?.partnerName;
       if (partner != null) {
         _providerNameController.text = partner.partnerName;
         _isForeignProvider = partner.isForeign;
@@ -186,6 +203,18 @@ class _ClearanceExpensesDialogState
     final whtAmount = effectiveWhtDeducted
         ? (double.tryParse(_whtAmountController.text.trim()) ?? 0.0)
         : 0.0;
+    if (effectiveSubject && _providerId == null) {
+      messenger.showSnackBar(
+        AppTheme.snackBar(context, l.whtProviderRequiredError, severity: AppSeverity.danger),
+      );
+      return;
+    }
+    if (_vatIncluded && amountEgp > 0 && vatAmount > amountEgp) {
+      messenger.showSnackBar(
+        AppTheme.snackBar(context, l.ccExpTaxAmountInvalid, severity: AppSeverity.danger),
+      );
+      return;
+    }
     if (_vatIncluded && effectiveSubject && amountEgp > 0 && vatAmount <= 0) {
       messenger.showSnackBar(
         AppTheme.snackBar(context, l.whtVatRequiredError, severity: AppSeverity.danger),

@@ -13228,6 +13228,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override String get ccExpAmountPositive => 'Enter an amount greater than zero';
   @override String get whtSubjectQuestion => 'Is this supplier subject to withholding tax?';
   @override String get whtForeignLockedHint => 'Foreign vendor - locked to Not Subject';
+  @override String get whtExemptCategoryLockedHint => 'Exempt official item - locked to Not Subject';
+  @override String get whtBackendRateHint => 'WHT will be calculated by the backend using the effective configured rate';
   @override String get whtVatRequiredError => 'Enter the explicit VAT amount for a VAT-inclusive invoice before applying withholding tax';
   @override String get whtProviderRequiredError => 'Select a registered vendor before applying withholding tax';
   @override String whtBaseHint(String amount) => 'Pre-VAT WHT base: $amount';

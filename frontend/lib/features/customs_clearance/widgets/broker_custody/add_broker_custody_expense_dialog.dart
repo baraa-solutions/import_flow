@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/api_error_text.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
@@ -9,6 +10,7 @@ class AddBrokerCustodyExpenseDialog extends StatefulWidget {
   final BrokerCustodyAdvanceModel advance;
   final bool isForeignBroker;
   final bool defaultWhtSubject;
+  final String? brokerLockedReason;
   final Future<void> Function({
     required String expenseCategory,
     required double amount,
@@ -27,6 +29,7 @@ class AddBrokerCustodyExpenseDialog extends StatefulWidget {
     required this.advance,
     this.isForeignBroker = false,
     this.defaultWhtSubject = false,
+    this.brokerLockedReason,
     required this.onSubmit,
   });
 
@@ -105,7 +108,7 @@ class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseD
   Future<void> _submit() async {
     final l = AppLocalizations.of(context);
     final amt = double.tryParse(_amountController.text.trim());
-    if (amt == null || amt <= 0) {
+    if (amt == null || !amt.isFinite || amt <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         AppTheme.snackBar(context, 'يرجى إدخال مبلغ صحيح', severity: AppSeverity.warning),
       );
@@ -144,19 +147,30 @@ class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseD
     );
 
     setState(() => _isSubmitting = true);
-    Navigator.of(context).pop();
-    await widget.onSubmit(
-      expenseCategory: _category,
-      amount: amt,
-      isEInvoiceBacked: _isEInvoice,
-      eInvoiceUuid: _uuidController.text.trim().isNotEmpty ? _uuidController.text.trim() : null,
-      receiptReference: _refController.text.trim().isNotEmpty ? _refController.text.trim() : null,
-      whtSubject: effectiveSubject,
-      vatIncluded: _vatIncluded,
-      vatAmount: vatAmt,
-      taxWithholdingRate: rateFraction,
-      notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
-    );
+    try {
+      await widget.onSubmit(
+        expenseCategory: _category,
+        amount: amt,
+        isEInvoiceBacked: _isEInvoice,
+        eInvoiceUuid: _uuidController.text.trim().isNotEmpty ? _uuidController.text.trim() : null,
+        receiptReference: _refController.text.trim().isNotEmpty ? _refController.text.trim() : null,
+        whtSubject: effectiveSubject,
+        vatIncluded: _vatIncluded,
+        vatAmount: vatAmt,
+        taxWithholdingRate: rateFraction,
+        notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
+      );
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          AppTheme.snackBar(context, ApiErrorText.of(l, e), severity: AppSeverity.danger),
+        );
+      }
+    }
   }
 
   @override
@@ -186,11 +200,12 @@ class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseD
                   onChanged: (v) {
                     if (v != null) {
                       setState(() {
+                        final wasExempt = AddBrokerCustodyExpenseDialog.isExemptCategory(_category);
                         _category = v;
                         if (_isWhtLocked) {
                           _whtSubject = false;
                           _whtRateController.text = '0.0';
-                        } else if (!_whtSubject) {
+                        } else if (wasExempt) {
                           _whtSubject = widget.defaultWhtSubject;
                         }
                       });
@@ -221,6 +236,9 @@ class _AddBrokerCustodyExpenseDialogState extends State<AddBrokerCustodyExpenseD
                   key: const Key('brokerExpenseWhtSubjectField'),
                   value: _effectiveWhtSubject,
                   isForeign: _isWhtLocked,
+                  lockedReason: AddBrokerCustodyExpenseDialog.isExemptCategory(_category)
+                      ? l.whtExemptCategoryLockedHint
+                      : (widget.isForeignBroker ? widget.brokerLockedReason : null),
                   onChanged: (val) => setState(() {
                     _whtSubject = val;
                     if (!val) _whtRateController.text = '0.0';

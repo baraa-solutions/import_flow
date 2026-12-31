@@ -21,6 +21,7 @@ class InvoiceFormTaxesTotals extends StatelessWidget {
   final double? whtAmount;
   final double? netPayableEgp;
   final String currency;
+  final bool showBackendRateHint;
 
   const InvoiceFormTaxesTotals({
     super.key,
@@ -41,6 +42,7 @@ class InvoiceFormTaxesTotals extends StatelessWidget {
     required this.whtAmount,
     required this.netPayableEgp,
     required this.currency,
+    this.showBackendRateHint = false,
   });
 
   /// Mirrors backend `modules/common/withholding_tax.py` & CL-05:
@@ -233,13 +235,22 @@ class InvoiceFormTaxesTotals extends StatelessWidget {
                       color: AppTheme.textSecondaryOf(context),
                     ),
                   if (effectiveWhtDeducted)
-                    _summaryRow(
-                      isArabic ? 'خصم ضريبة المنبع (-):' : 'WHT Deducted (-):',
-                      whtAmount != null
-                          ? '${whtAmount!.toStringAsFixed(2)} EGP'
-                          : (isArabic ? 'غير متاح' : 'N/A'),
-                      color: AppTheme.orange,
-                    ),
+                    showBackendRateHint
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text(
+                              l.whtBackendRateHint,
+                              key: const Key('lsiBackendRateHint'),
+                              style: const TextStyle(fontSize: 11.5, color: AppTheme.orange),
+                            ),
+                          )
+                        : _summaryRow(
+                            isArabic ? 'خصم ضريبة المنبع (-):' : 'WHT Deducted (-):',
+                            whtAmount != null
+                                ? '${whtAmount!.toStringAsFixed(2)} EGP'
+                                : (isArabic ? 'غير متاح' : 'N/A'),
+                            color: AppTheme.orange,
+                          ),
                   const Divider(height: 14),
                   _summaryRow(
                     isArabic ? 'صافي المبلغ المستحق (بالجنيه):' : 'Net Payable (EGP):',

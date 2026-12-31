@@ -150,29 +150,44 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
 
             // Row 1: registered provider picker, provider name, invoice number, date
             if (partners.isNotEmpty) ...[
-              SearchableDropdownField<int?>(
-                key: const Key('invoiceProviderPicker'),
-                value: selectedProviderId,
-                isDense: false,
-                labelText: l.ccExpSelectProviderLabel,
-                hintText: l.ccExpSelectProviderHint,
-                decoration: _dec(context, l.ccExpSelectProviderLabel, hint: l.ccExpSelectProviderHint, icon: Icons.apartment_outlined),
-                items: partners
-                    .map((p) => SearchableDropdownItem<int?>(
-                          value: p.providerId,
-                          label: p.partnerName,
-                          subtitle: p.partnerType,
-                          searchValue: '${p.partnerName} ${p.partnerCode} ${p.country}',
-                        ))
-                    .toList(),
-                onChanged: (id) {
-                  if (id == null) {
-                    onProviderChanged(null);
-                    return;
-                  }
-                  final match = partners.where((p) => p.providerId == id).firstOrNull;
-                  onProviderChanged(match);
-                },
+              Row(
+                children: [
+                  Expanded(
+                    child: SearchableDropdownField<int?>(
+                      key: const Key('invoiceProviderPicker'),
+                      value: selectedProviderId,
+                      isDense: false,
+                      labelText: l.ccExpSelectProviderLabel,
+                      hintText: l.ccExpSelectProviderHint,
+                      decoration: _dec(context, l.ccExpSelectProviderLabel, hint: l.ccExpSelectProviderHint, icon: Icons.apartment_outlined),
+                      items: partners
+                          .map((p) => SearchableDropdownItem<int?>(
+                                value: p.providerId,
+                                label: p.partnerName,
+                                subtitle: p.partnerType,
+                                searchValue: '${p.partnerName} ${p.partnerCode} ${p.country}',
+                              ))
+                          .toList(),
+                      onChanged: (id) {
+                        if (id == null) {
+                          onProviderChanged(null);
+                          return;
+                        }
+                        final match = partners.where((p) => p.providerId == id).firstOrNull;
+                        onProviderChanged(match);
+                      },
+                    ),
+                  ),
+                  if (selectedProviderId != null) ...[
+                    const SizedBox(width: 8),
+                    IconButton(
+                      key: const Key('clearInvoiceProviderBtn'),
+                      icon: const Icon(Icons.clear, size: 20),
+                      tooltip: l.cancel,
+                      onPressed: () => onProviderChanged(null),
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 12),
             ],
@@ -279,11 +294,25 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
             // WHT Subject toggle (locked to false when selected provider is foreign)
             Material(
               type: MaterialType.transparency,
-              child: WhtSubjectField(
-                key: const Key('invoiceWhtSubjectField'),
-                value: whtSubject,
-                isForeign: isForeignProvider,
-                onChanged: onWhtSubjectChanged,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WhtSubjectField(
+                    key: const Key('invoiceWhtSubjectField'),
+                    value: whtSubject,
+                    isForeign: isForeignProvider,
+                    onChanged: onWhtSubjectChanged,
+                  ),
+                  if (!isForeignProvider && whtSubject && selectedProviderId == null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 12, bottom: 4),
+                      child: Text(
+                        l.whtProviderRequiredError,
+                        key: const Key('invoiceWhtProviderRequiredHint'),
+                        style: const TextStyle(fontSize: 11.5, color: AppTheme.crimson),
+                      ),
+                    ),
+                ],
               ),
             ),
             const SizedBox(height: 8),
@@ -336,6 +365,9 @@ class ClearanceAddInvoiceForm extends StatelessWidget {
                           if (baseErr != null) return baseErr;
                           final amountEgp = _parseFiniteNonNegative(amountEgpController.text);
                           final vatAmount = _parseFiniteNonNegative(val ?? '');
+                          if (vatIncluded && amountEgp > 0 && vatAmount > amountEgp) {
+                            return l.ccExpTaxAmountInvalid;
+                          }
                           final effectiveSubject = !isForeignProvider && whtSubject;
                           if (vatIncluded && effectiveSubject && amountEgp > 0 && vatAmount <= 0) {
                             return l.whtVatRequiredError;

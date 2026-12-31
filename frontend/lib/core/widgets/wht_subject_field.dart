@@ -15,10 +15,12 @@ class WhtSubjectField extends StatelessWidget {
     required this.value,
     required this.isForeign,
     required this.onChanged,
+    this.lockedReason,
   });
   final bool value;
   final bool isForeign;
   final ValueChanged<bool>? onChanged;
+  final String? lockedReason;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +32,7 @@ class WhtSubjectField extends StatelessWidget {
       title: Text(l.whtSubjectQuestion),
       subtitle: isForeign
           ? Text(
-              l.whtForeignLockedHint,
+              lockedReason ?? l.whtForeignLockedHint,
               style: const TextStyle(fontSize: 11),
             )
           : null,

@@ -187,8 +187,8 @@ class SupplierModel {
       creditLimit: (json['credit_limit'] as num?)?.toDouble() ?? 0.0,
       rating: (json['rating'] as num?)?.toDouble() ?? 5.0,
       notes: json['notes']?.toString(),
-      isForeign: parseBool(json['is_foreign'], defaultValue: false),
-      whtSubject: !parseBool(json['is_foreign'], defaultValue: false) &&
+      isForeign: parseBool(json['is_foreign'], defaultValue: true),
+      whtSubject: !parseBool(json['is_foreign'], defaultValue: true) &&
           parseBool(json['wht_subject'], defaultValue: false),
       isActive: parseBool(json['is_active'], defaultValue: true),
       hasWipo: parseBool(json['has_wipo']),

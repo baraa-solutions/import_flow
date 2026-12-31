@@ -23,6 +23,7 @@ import 'package:frontend/features/customs_clearance/widgets/clearance_expenses_d
 import 'package:frontend/features/customs_clearance/widgets/expenses/clearance_add_invoice_form.dart';
 import 'package:frontend/features/customs_clearance/widgets/expenses/clearance_invoice_card.dart';
 import 'package:frontend/features/external_service_providers/models/partner_model.dart';
+import 'package:frontend/features/suppliers/models/supplier_model.dart';
 import 'package:frontend/features/external_service_providers/providers/partners_provider.dart';
 import 'package:frontend/features/import_files/models/import_file_model.dart';
 import 'package:frontend/features/logistics_invoices/models/logistics_invoice_models.dart';
@@ -557,6 +558,298 @@ void main() {
       expect(find.textContaining('1%'), findsNothing);
       expect(find.text('ضريبة الخصم'), findsOneWidget);
       expect(find.text('إجمالي الخصم من المنبع'), findsOneWidget);
+    });
+  });
+
+  group('WHT Policy UI — Round 2 regression tests (#1–#11)', () {
+    test('#6: Missing is_foreign fails closed to true for PartnerModel and SupplierModel', () {
+      final partner = PartnerModel.fromJson(const {'provider_id': 9, 'wht_subject': true});
+      final supplier = SupplierModel.fromJson(const {'supplier_id': 9, 'wht_subject': true});
+      expect(partner.isForeign, isTrue);
+      expect(partner.whtSubject, isFalse);
+      expect(supplier.isForeign, isTrue);
+      expect(supplier.whtSubject, isFalse);
+    });
+
+    testWidgets('#5: Exempt broker category shows exempt reason, NOT foreign vendor hint', (tester) async {
+      const advance = BrokerCustodyAdvanceModel(
+        advanceId: 10,
+        advanceCode: 'ADV-10',
+        importFileId: 95,
+        brokerId: 5,
+        brokerName: 'Al-Safa',
+        advanceAmount: 20000,
+        disbursementDate: '2026-12-31',
+        paymentMethod: 'BANK_TRANSFER',
+        status: 'OPEN',
+        settledAmount: 0,
+        remainingBalance: 20000,
+        expenseItems: [],
+      );
+      await tester.pumpWidget(
+        localizedApp(
+          locale: AppLocales.english,
+          home: Scaffold(
+            body: AddBrokerCustodyExpenseDialog(
+              advance: advance,
+              isForeignBroker: false,
+              defaultWhtSubject: true,
+              onSubmit: ({
+                required String expenseCategory,
+                required double amount,
+                required bool isEInvoiceBacked,
+                String? eInvoiceUuid,
+                String? receiptReference,
+                bool whtSubject = false,
+                bool vatIncluded = false,
+                double vatAmount = 0.0,
+                double taxWithholdingRate = 0.0,
+                String? notes,
+              }) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Exempt official item - locked to Not Subject'), findsOneWidget);
+      expect(find.text('Foreign vendor - locked to Not Subject'), findsNothing);
+    });
+
+    testWidgets('#11: AddBrokerCustodyExpenseDialog stays open on backend error', (tester) async {
+      const advance = BrokerCustodyAdvanceModel(
+        advanceId: 10,
+        advanceCode: 'ADV-10',
+        importFileId: 95,
+        brokerId: 5,
+        brokerName: 'Al-Safa',
+        advanceAmount: 20000,
+        disbursementDate: '2026-12-31',
+        paymentMethod: 'BANK_TRANSFER',
+        status: 'OPEN',
+        settledAmount: 0,
+        remainingBalance: 20000,
+        expenseItems: [],
+      );
+      await tester.pumpWidget(
+        localizedApp(
+          locale: AppLocales.english,
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => showDialog(
+                  context: ctx,
+                  builder: (_) => AddBrokerCustodyExpenseDialog(
+                    advance: advance,
+                    onSubmit: ({
+                      required String expenseCategory,
+                      required double amount,
+                      required bool isEInvoiceBacked,
+                      String? eInvoiceUuid,
+                      String? receiptReference,
+                      bool whtSubject = false,
+                      bool vatIncluded = false,
+                      double vatAmount = 0.0,
+                      double taxWithholdingRate = 0.0,
+                      String? notes,
+                    }) async {
+                      throw _codedError(ApiErrorCode.whtForeignForbidden);
+                    },
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '1000');
+      await tester.tap(find.text('حفظ واحتساب البند'));
+      await tester.pumpAndSettle();
+
+      // Dialog stays open after backend 422 error
+      expect(find.byType(AddBrokerCustodyExpenseDialog), findsOneWidget);
+      expect(find.text('Withholding tax cannot be applied to a foreign vendor.'), findsOneWidget);
+    });
+
+    testWidgets('#3 & #7: CL-05 blocks wht_subject without provider_id, clears stale provider on edit, and rejects vat > amount',
+        (tester) async {
+      tester.view.physicalSize = const Size(1440, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final domesticPartner = PartnerModel(
+        providerId: 12,
+        partnerCode: 'ESP-000012',
+        partnerName: 'Al-Safa Brokerage',
+        partnerType: 'Customs Broker',
+        country: 'Egypt',
+        isForeign: false,
+        whtSubject: true,
+      );
+      final notifier = _RecordingClearanceNotifier();
+      final file = ImportFileModel(
+        importFileId: 95,
+        importFileCode: 'IMP-2026-R2',
+        companyName: 'Delta LLC',
+        supplierName: 'Supplier',
+        portOfDischarge: 'Alexandria',
+        currentModule: 'Phase 7',
+        currentStage: 'CL-05',
+        progressPercent: 90,
+        nextAction: 'CL-05',
+        createdAt: '2026-12-31T00:00:00Z',
+        updatedAt: '2026-12-31T00:00:00Z',
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            customsClearanceProvider.overrideWith((_) => notifier),
+            allPartnersProvider.overrideWith((_) => _StaticPartnersNotifier([domesticPartner])),
+          ],
+          child: localizedApp(
+            locale: AppLocales.english,
+            home: Scaffold(body: ClearanceExpensesDialog(file: file)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('addClearanceInvoiceBtn')));
+      await tester.pumpAndSettle();
+
+      // Enable wht_subject without selecting provider -> inline warning + block submit
+      await tester.tap(find.byKey(const Key('invoiceWhtSubjectField')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('invoiceWhtProviderRequiredHint')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('invoiceProviderNameField')), 'Manual Name');
+      await tester.enterText(find.byKey(const Key('invoiceNumberField')), 'INV-R2-1');
+      await tester.enterText(find.byKey(const Key('invoiceAmountField')), '1000');
+      await tester.tap(find.byKey(const Key('saveClearanceInvoiceBtn')));
+      await tester.pumpAndSettle();
+      expect(notifier.submittedPayloads, isEmpty);
+
+      // Select domestic partner -> clear button appears; editing name away resets wht_subject & provider_id
+      await tester.tap(find.byKey(const Key('invoiceProviderPicker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Al-Safa Brokerage').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('clearInvoiceProviderBtn')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('invoiceProviderNameField')), 'Someone Else');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('clearInvoiceProviderBtn')), findsNothing);
+      final whtAfterEdit = tester.widget<WhtSubjectField>(find.byKey(const Key('invoiceWhtSubjectField')));
+      expect(whtAfterEdit.value, isFalse);
+
+      // #7: vat_included with vatAmount > amountEgp is rejected
+      await tester.tap(find.byKey(const Key('invoiceVatIncludedCheckbox')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('invoiceVatAmountField')), '1500');
+      await tester.tap(find.byKey(const Key('saveClearanceInvoiceBtn')));
+      await tester.pumpAndSettle();
+      expect(notifier.submittedPayloads, isEmpty);
+      expect(find.text('Enter a valid non-negative amount'), findsOneWidget);
+    });
+
+    testWidgets('#1 & #8: LSI reacts to async partner load via ref.listen and shows backend rate hint', (tester) async {
+      tester.view.physicalSize = const Size(1440, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final partnersNotifier = _StaticPartnersNotifier(const []);
+      final domesticPartner = PartnerModel(
+        providerId: 30,
+        partnerCode: 'ESP-000030',
+        partnerName: 'Cairo Clearance',
+        partnerType: 'Customs Broker',
+        country: 'Egypt',
+        isForeign: false,
+        whtSubject: true,
+      );
+      final foreignPartner = PartnerModel(
+        providerId: 30,
+        partnerCode: 'ESP-000030',
+        partnerName: 'Cairo Clearance',
+        partnerType: 'Shipping Line',
+        country: 'China',
+        isForeign: true,
+        whtSubject: false,
+      );
+
+      final initialInv = LogisticsInvoiceModel(
+        invoiceId: 50,
+        invoiceCode: 'LSI-50',
+        shipmentId: 95,
+        partnerId: 30,
+        partnerType: 'clearance',
+        partnerName: 'Cairo Clearance',
+        invoiceNumber: 'INV-50',
+        invoiceDate: DateTime(2026, 12, 31),
+        currency: 'EGP',
+        totalAmountFx: 10000,
+        exchangeRate: 1.0,
+        totalAmountEgp: 10000,
+        vatIncluded: false,
+        vatAmount: 0,
+        whtSubject: true,
+        whtDeducted: true,
+        whtAmount: 100,
+        netPayableEgp: 9900,
+        paidAmountEgp: 0,
+        remainingAmountEgp: 9900,
+        paymentStatus: 'unpaid',
+        status: 'draft',
+        approvalStatus: 'pending',
+        isActive: true,
+        createdAt: DateTime(2026, 12, 31),
+        createdBy: 'Tester',
+        lines: [
+          LogisticsInvoiceLineModel(
+            lineDescription: 'Service',
+            quantity: 1.0,
+            unitPriceFx: 10000.0,
+            currency: 'EGP',
+            amountFx: 10000.0,
+            exchangeRate: 1.0,
+            amountEgp: 10000.0,
+            taxType: 'professional_fee',
+            whtRate: 0.0,
+            whtAmount: 0.0,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            logisticsInvoicesRepositoryProvider.overrideWithValue(_StubLsiRepository()),
+            allPartnersProvider.overrideWith((_) => partnersNotifier),
+          ],
+          child: localizedApp(
+            locale: AppLocales.english,
+            home: Scaffold(body: InvoiceFormDialog(initialInvoice: initialInv)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // #8: backend rate hint shown when taxable line has whtRate == 0.0
+      partnersNotifier.state = AsyncValue.data([domesticPartner]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('lsiBackendRateHint')), findsOneWidget);
+
+      // #1: when partner profile resolves as foreign, ref.listen locks WHT & zeroes line WHT
+      partnersNotifier.state = AsyncValue.data([foreignPartner]);
+      await tester.pumpAndSettle();
+      final whtField = tester.widget<WhtSubjectField>(find.byKey(const Key('lsiWhtSubjectField')));
+      expect(whtField.isForeign, isTrue);
+      expect(whtField.value, isFalse);
+      expect(find.byKey(const Key('lsiBackendRateHint')), findsNothing);
     });
   });
 }
