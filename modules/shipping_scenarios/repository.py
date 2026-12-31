@@ -4,6 +4,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from sqlalchemy import desc, or_
 from sqlalchemy.orm import Session, selectinload
 
+from modules.common.decimal_money import to_decimal
 from modules.common.sequence_generator import next_yearly_code
 from modules.shipping_scenarios.model import (
     ShippingEvaluationSession,
@@ -24,15 +25,52 @@ SESSION_UPDATE_FIELDS = (
 # Item text fields stored trimmed: required ones stay strings, optional ones become None when blank.
 _REQUIRED_TEXT_FIELDS = ("provider_name", "vessel_name")
 _OPTIONAL_TEXT_FIELDS = ("customs_broker_name", "voyage_number", "pol_name", "pod_name")
+# Numeric(20,6)/(20,8) columns persisted as exact Decimal values (preserving None for nullable cols).
+_DECIMAL_FIELDS = frozenset({
+    "air_rate_per_kg",
+    "air_handling_fee",
+    "air_xray_fee",
+    "lcl_cbm_rate",
+    "lcl_cfs_stripping_fee",
+    "total_quotation_amount",
+    "container_40ft_price",
+    "container_20ft_price",
+    "lcl_cbm_price",
+    "express_courier_price",
+    "eur_atr_price",
+    "solas_vgm_price",
+    "vgm_notification_price",
+    "telex_release_price",
+    "insurance_price",
+    "booking_cancellation_price",
+    "ics2_filing_fee_price",
+    "others_fee_price",
+    "document_fees_price",
+    "waiver_letter_fee_price",
+    "dthc_price",
+    "storage_per_week_price",
+    "extra_day_storage_price",
+    "clearance_fee_price",
+    "inspection_fee_price",
+    "inland_transport_fee_price",
+    "port_expenses_price",
+})
 
 
-def _item_row(session_id: int, item: ShippingScenarioItemCreate) -> ShippingScenarioItem:
+def _item_data(item: ShippingScenarioItemCreate) -> Dict:
     data = item.model_dump(include=set(SCENARIO_ITEM_FIELDS))
     for name in _REQUIRED_TEXT_FIELDS:
         data[name] = data[name].strip()
     for name in _OPTIONAL_TEXT_FIELDS:
         data[name] = data[name].strip() if data[name] else None
-    return ShippingScenarioItem(session_id=session_id, **data)
+    for name in _DECIMAL_FIELDS:
+        if name in data and data[name] is not None:
+            data[name] = to_decimal(data[name])
+    return data
+
+
+def _item_row(session_id: int, item: ShippingScenarioItemCreate) -> ShippingScenarioItem:
+    return ShippingScenarioItem(session_id=session_id, **_item_data(item))
 
 
 class ShippingScenarioRepository:
@@ -148,12 +186,7 @@ class ShippingScenarioRepository:
             for item in payload.items:
                 if item.item_id is not None and item.item_id in stored_by_id:
                     row = stored_by_id[item.item_id]
-                    data = item.model_dump(include=set(SCENARIO_ITEM_FIELDS))
-                    for name in _REQUIRED_TEXT_FIELDS:
-                        data[name] = data[name].strip()
-                    for name in _OPTIONAL_TEXT_FIELDS:
-                        data[name] = data[name].strip() if data[name] else None
-                    for name, value in data.items():
+                    for name, value in _item_data(item).items():
                         setattr(row, name, value)
                 else:
                     db.add(_item_row(session_obj.session_id, item))
