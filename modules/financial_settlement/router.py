@@ -246,6 +246,15 @@ def _assert_settlement_or_file_edit_lock(
             user=user,
             lock_token=lock_token,
         )
+        # Secondary holder-conflict check on sibling import_files (also mutated) without rejecting primary owner.
+        assert_edit_lock_valid(
+            db,
+            entity_type="import_files",
+            entity_id=str(import_file_id),
+            user=user,
+            lock_token=None,
+            require_lock=False,
+        )
     else:
         assert_edit_lock_valid(
             db,

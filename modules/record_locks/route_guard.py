@@ -379,6 +379,7 @@ class EditLockEnforcementMiddleware:
                     "detail": {
                         "code": "LOCK_SERVICE_UNAVAILABLE",
                         "message": "تعذّر التحقق من حالة قفل التعديل حالياً. يرجى المحاولة مرة أخرى.",
+                        "message_en": "Unable to verify edit lock status right now. Please try again.",
                     }
                 },
             )

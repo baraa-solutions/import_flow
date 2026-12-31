@@ -21,6 +21,7 @@ from modules.import_documentation.material_exception_authority import (
     MANAGER_OVERRIDE_ROLE_CODES as _BANK_LINK_MANAGER_ROLES,
 )
 from modules.users.model import User
+from . import repository as cc_repo
 from .schemas import (
     CustomsBrokerAuthorizationSubmit,
     CustomsClearanceCreate,
@@ -237,47 +238,74 @@ def _assert_clearance_edit_lock(
     import_file_id: Optional[int],
     user: User,
     lock_token: Optional[str],
+    import_file_code: Optional[str] = None,
     acid_number: Optional[str] = None,
     customs_clearance_id: Optional[int] = None,
 ) -> None:
     """Validate edit lock against the target customs_clearance_records row (or import_files if none exists yet)."""
-    if customs_clearance_id is not None:
-        assert_edit_lock_valid(
-            db,
-            entity_type="customs_clearance_records",
-            entity_id=str(customs_clearance_id),
-            user=user,
-            lock_token=lock_token,
-        )
-        return
-
-    from modules.customs_clearance.model import CustomsClearanceRecord
-
     resolved_file_id = import_file_id
-    if resolved_file_id is None and acid_number:
-        from modules.import_documentation.model import AcidRegistrationSession
+    if resolved_file_id is None:
+        if import_file_code:
+            code_clean = import_file_code.strip()
+            if code_clean:
+                from modules.import_files.model import ImportFile
 
-        acid_row = (
-            db.query(AcidRegistrationSession)
-            .filter(AcidRegistrationSession.acid_number == acid_number.strip())
-            .order_by(AcidRegistrationSession.acid_id.desc())
-            .first()
-        )
-        if acid_row is not None:
-            resolved_file_id = acid_row.import_file_id
+                imp_row = (
+                    db.query(ImportFile)
+                    .filter(
+                        ImportFile.import_file_code == code_clean,
+                        ImportFile.is_active == True,  # noqa: E712
+                    )
+                    .first()
+                )
+                if imp_row is not None:
+                    resolved_file_id = imp_row.import_file_id
+        elif acid_number:
+            from modules.common.acid_rules import normalize_acid_value
+            from modules.import_documentation.model import AcidRegistrationSession
+
+            acid_clean = normalize_acid_value(acid_number)
+            if acid_clean:
+                acid_rows = (
+                    db.query(AcidRegistrationSession)
+                    .filter(
+                        AcidRegistrationSession.acid_number == acid_clean,
+                        AcidRegistrationSession.is_active == True,  # noqa: E712
+                    )
+                    .limit(2)
+                    .all()
+                )
+                # When multiple active rows share the same ACID, defer to the service
+                # so signature verification and DOC_ACID_AMBIGUOUS (409) run safely.
+                if len(acid_rows) == 1 and acid_rows[0].import_file_id is not None:
+                    resolved_file_id = acid_rows[0].import_file_id
+
+    if customs_clearance_id:
+        record = cc_repo.get_customs_clearance_by_id(db, customs_clearance_id)
+        if record is not None:
+            if resolved_file_id is not None and record.import_file_id != resolved_file_id:
+                from .validators import coded_error
+
+                raise coded_error(
+                    status.HTTP_400_BAD_REQUEST,
+                    "CC_RELEASE_RECORD_FILE_MISMATCH",
+                    "سجل التخليص المحدد لا يخص ملف الشحنة.",
+                    clearance_id=customs_clearance_id,
+                    import_file_id=resolved_file_id,
+                )
+            assert_edit_lock_valid(
+                db,
+                entity_type="customs_clearance_records",
+                entity_id=str(record.customs_clearance_id),
+                user=user,
+                lock_token=lock_token,
+            )
+            return
 
     if resolved_file_id is None:
         return
 
-    existing = (
-        db.query(CustomsClearanceRecord)
-        .filter(
-            CustomsClearanceRecord.import_file_id == resolved_file_id,
-            CustomsClearanceRecord.is_active == True,  # noqa: E712
-        )
-        .order_by(CustomsClearanceRecord.customs_clearance_id.desc())
-        .first()
-    )
+    existing = cc_repo.get_active_clearance_for_file(db, resolved_file_id)
     if existing is not None:
         assert_edit_lock_valid(
             db,
@@ -360,6 +388,7 @@ async def receive_nafeza_bank_link_message(
     _assert_clearance_edit_lock(
         db,
         import_file_id=payload.import_file_id,
+        import_file_code=payload.import_file_code,
         acid_number=payload.acid_number,
         user=current_user,
         lock_token=x_edit_lock_token,
@@ -389,6 +418,16 @@ def sync_nafeza_bank_link(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_bank_link_actor),
 ):
+    existing = cc_repo.get_active_clearance_for_file(db, import_file_id)
+    if existing is not None:
+        assert_edit_lock_valid(
+            db,
+            entity_type="customs_clearance_records",
+            entity_id=str(existing.customs_clearance_id),
+            user=current_user,
+            lock_token=None,
+            require_lock=False,
+        )
     return sync_nafeza_bank_link_from_external_service(
         db,
         import_file_id,

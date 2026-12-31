@@ -676,3 +676,319 @@ def test_round2_whitespace_token_rejected_and_message_en_parity(lock_app_env, mo
     assert detail_req["message"]
     assert detail_req["message_en"]
 
+
+def test_round2_high1_clearance_id_fallback_and_mismatch(lock_app_env):
+    """HIGH #1: falsy/non-existent/inactive clearance_id falls back to active clearance; mismatch returns 400."""
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    SessionLocal = lock_app_env["SessionLocal"]
+    imp_id = lock_app_env["ids"]["import_file_id"]
+    cc_id = lock_app_env["ids"]["customs_clearance_id"]
+
+    db = SessionLocal()
+    try:
+        inactive_cc = CustomsClearanceRecord(
+            clearance_code="CLR-D-INACTIVE",
+            import_file_id=imp_id,
+            delegation_status="Authorized",
+            owner="d_alice",
+            is_active=False,
+        )
+        other_imp = ImportFile(
+            import_file_code="IMP-D-OTHER",
+            company_name="Sorour Co",
+            supplier_name="Other Supplier",
+            shipment_mode="SEA_FCL",
+            incoterm_code="FOB",
+            priority="Medium",
+            shipment_category="New Purchase",
+            estimated_cost=Decimal("5000"),
+            estimated_cost_currency="USD",
+        )
+        db.add_all([inactive_cc, other_imp])
+        db.flush()
+        other_cc = CustomsClearanceRecord(
+            clearance_code="CLR-D-OTHER",
+            import_file_id=other_imp.import_file_id,
+            delegation_status="Authorized",
+            owner="d_alice",
+        )
+        db.add(other_cc)
+        db.commit()
+        inactive_cc_id = inactive_cc.customs_clearance_id
+        other_cc_id = other_cc.customs_clearance_id
+    finally:
+        db.close()
+
+    # Alice locks the active clearance for imp_id AND the foreign clearance for other_imp
+    _acquire(client, tokens["alice"], "customs_clearance_records", cc_id)
+    _acquire(client, tokens["alice"], "customs_clearance_records", other_cc_id)
+
+    for bad_clearance_id in (0, 999999, inactive_cc_id):
+        res = client.post(
+            "/api/v1/customs-clearance/issue-final-release",
+            json={
+                "import_file_id": imp_id,
+                "clearance_id": bad_clearance_id,
+                "release_permit_no": "REL-FALLBACK",
+            },
+            headers=_auth(tokens["carol"]),
+        )
+        _assert_locked_payload(res, "customs_clearance_records", cc_id)
+
+    # Foreign active clearance_id must return 400 CC_RELEASE_RECORD_FILE_MISMATCH (no 423 oracle)
+    mismatch = client.post(
+        "/api/v1/customs-clearance/issue-final-release",
+        json={
+            "import_file_id": imp_id,
+            "clearance_id": other_cc_id,
+            "release_permit_no": "REL-MISMATCH",
+        },
+        headers=_auth(tokens["carol"]),
+    )
+    assert mismatch.status_code == 400, mismatch.text
+    assert mismatch.json()["detail"]["code"] == "CC_RELEASE_RECORD_FILE_MISMATCH"
+
+
+def test_round2_high2_bank_link_webhook_code_and_normalized_active_acid(lock_app_env):
+    """HIGH #2: bank-link-message resolves import_file_code and normalized active acid_number."""
+    from datetime import date as _date
+
+    from modules.import_documentation.model import AcidRegistrationSession
+
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    SessionLocal = lock_app_env["SessionLocal"]
+    imp_id = lock_app_env["ids"]["import_file_id"]
+    cc_id = lock_app_env["ids"]["customs_clearance_id"]
+
+    canonical_acid = "1234567890123456789"
+    formatted_arabic_acid = "١٢٣٤-٥٦٧٨ ٩٠١٢-٣٤٥٦٧٨٩"
+
+    db = SessionLocal()
+    try:
+        other_imp = ImportFile(
+            import_file_code="IMP-D-ACID-OTHER",
+            company_name="Sorour Co",
+            supplier_name="Other Supplier",
+            shipment_mode="SEA_FCL",
+            incoterm_code="FOB",
+            priority="Low",
+            shipment_category="New Purchase",
+            estimated_cost=Decimal("1000"),
+            estimated_cost_currency="USD",
+        )
+        db.add(other_imp)
+        db.flush()
+
+        # Older ACTIVE ACID session belongs to the locked file imp_id
+        common_acid_fields = dict(
+            acid_number=canonical_acid,
+            importer_name="Sorour Co",
+            importer_tax_id="123456789",
+            exporter_name="Acme Supplier",
+            exporter_reg_id="VAT-001",
+            exporter_country="China",
+            proforma_invoice_no="PI-D-001",
+            pol_name="Shanghai",
+            pod_name="Alexandria",
+            expiry_date=_date.today() + timedelta(days=90),
+        )
+        active_acid = AcidRegistrationSession(
+            acid_code="ACID-D-ACT",
+            import_file_id=imp_id,
+            is_active=True,
+            **common_acid_fields,
+        )
+        db.add(active_acid)
+        db.flush()
+
+        # Newer INACTIVE ACID session with same number belongs to another unlocked file
+        inactive_acid = AcidRegistrationSession(
+            acid_code="ACID-D-INACT",
+            import_file_id=other_imp.import_file_id,
+            is_active=False,
+            **common_acid_fields,
+        )
+        db.add(inactive_acid)
+        db.commit()
+    finally:
+        db.close()
+
+    _acquire(client, tokens["alice"], "customs_clearance_records", cc_id)
+
+    # 1. import_file_code only -> 423 on customs_clearance_records:{cc_id}
+    r_code = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        json={
+            "import_file_code": " IMP-D-001 ",
+            "external_message_ref": "MSG-CODE-001",
+        },
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_code, "customs_clearance_records", cc_id)
+
+    # 2. Arabic-Indic + hyphen/space acid_number resolves active row (ignoring newer inactive row)
+    r_acid = client.post(
+        "/api/v1/customs-clearance/bank-link-message",
+        json={
+            "acid_number": formatted_arabic_acid,
+            "external_message_ref": "MSG-ACID-001",
+        },
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_acid, "customs_clearance_records", cc_id)
+
+
+def test_round2_medium3_sibling_entity_holder_conflict_check(lock_app_env):
+    """MEDIUM #3: sibling entity lock blocks other user (423) without rejecting primary owner."""
+    from modules.file_closure.model import ImportFileClosureRecord
+
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    SessionLocal = lock_app_env["SessionLocal"]
+    imp_id = lock_app_env["ids"]["import_file_id"]
+    cc_id = lock_app_env["ids"]["customs_clearance_id"]
+    fs_id = lock_app_env["ids"]["settlement_id"]
+
+    db = SessionLocal()
+    try:
+        closure = ImportFileClosureRecord(
+            closure_code="CLS-D-001",
+            import_file_id=imp_id,
+            status="Closed",
+            is_active=True,
+        )
+        db.add(closure)
+        db.commit()
+        db.refresh(closure)
+        cl_id = closure.closure_id
+    finally:
+        db.close()
+
+    # A. Lock import_files:{imp_id} as Alice; child rows (settlement + closure) are unlocked.
+    imp_tok = _acquire(client, tokens["alice"], "import_files", imp_id)["lock_token"]
+
+    # Carol blocked by sibling import_files lock on financial_settlement endpoints
+    for url in (
+        "/api/v1/financial-settlement/confirm-invoices-settlement",
+        "/api/v1/financial-settlement/approve-actual-landed-cost",
+    ):
+        res = client.post(url, json={"import_file_id": imp_id}, headers=_auth(tokens["carol"]))
+        _assert_locked_payload(res, "import_files", imp_id)
+
+    # Carol blocked by sibling import_files lock on file_closure endpoints
+    for url, body in (
+        ("/api/v1/file-closure/confirm-dossier-export", {"import_file_id": imp_id}),
+        ("/api/v1/file-closure/official-close", {"import_file_id": imp_id}),
+    ):
+        res = client.post(url, json=body, headers=_auth(tokens["carol"]))
+        _assert_locked_payload(res, "import_files", imp_id)
+
+    # Alice holds BOTH primary and sibling locks -> passing only primary token must NOT return 423
+    fs_tok = _acquire(client, tokens["alice"], "financial_settlement_records", fs_id)["lock_token"]
+    cl_tok = _acquire(client, tokens["alice"], "file_closure_records", cl_id)["lock_token"]
+
+    r_owner_fs = client.post(
+        "/api/v1/financial-settlement/confirm-invoices-settlement",
+        json={"import_file_id": imp_id},
+        headers=_auth(tokens["alice"], lock_token=fs_tok),
+    )
+    assert r_owner_fs.status_code != 423, r_owner_fs.text
+
+    r_owner_cl = client.post(
+        "/api/v1/file-closure/confirm-dossier-export",
+        json={"import_file_id": imp_id},
+        headers=_auth(tokens["alice"], lock_token=cl_tok),
+    )
+    assert r_owner_cl.status_code != 423, r_owner_cl.text
+
+    # B. sync_nafeza_bank_link: release import_files lock, lock customs_clearance_records:{cc_id}
+    rel = client.post(
+        "/api/v1/record-locks/release",
+        json={"entity_type": "import_files", "entity_id": str(imp_id), "lock_token": imp_tok},
+        headers=_auth(tokens["alice"]),
+    )
+    assert rel.status_code == 200, rel.text
+
+    _acquire(client, tokens["alice"], "customs_clearance_records", cc_id)
+    r_sync_blocked = client.post(
+        f"/api/v1/customs-clearance/bank-link-sync/{imp_id}",
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(r_sync_blocked, "customs_clearance_records", cc_id)
+
+    # Alice holds BOTH import_files + customs_clearance_records -> passing only import_files token must NOT 423
+    imp_tok_2 = _acquire(client, tokens["alice"], "import_files", imp_id)["lock_token"]
+    r_sync_owner = client.post(
+        f"/api/v1/customs-clearance/bank-link-sync/{imp_id}",
+        headers=_auth(tokens["alice"], lock_token=imp_tok_2),
+    )
+    assert r_sync_owner.status_code != 423, r_sync_owner.text
+
+
+def test_round2_low4_clearance_lookup_matches_asc_ordering(lock_app_env):
+    """LOW #4: _assert_clearance_edit_lock selects oldest active clearance (ASC) matching repository."""
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    SessionLocal = lock_app_env["SessionLocal"]
+    imp_id = lock_app_env["ids"]["import_file_id"]
+    first_cc_id = lock_app_env["ids"]["customs_clearance_id"]
+
+    db = SessionLocal()
+    try:
+        second_cc = CustomsClearanceRecord(
+            clearance_code="CLR-D-SECOND",
+            import_file_id=imp_id,
+            delegation_status="Authorized",
+            owner="d_alice",
+            is_active=True,
+        )
+        db.add(second_cc)
+        db.commit()
+        db.refresh(second_cc)
+        assert second_cc.customs_clearance_id > first_cc_id
+    finally:
+        db.close()
+
+    # Lock only the FIRST (lowest ID) active clearance; second (highest ID) is unlocked
+    _acquire(client, tokens["alice"], "customs_clearance_records", first_cc_id)
+
+    res = client.post(
+        "/api/v1/customs-clearance/record-duty-payment",
+        json={
+            "import_file_id": imp_id,
+            "bank_receipt_no": "BR-ASC-1",
+            "sadad_number": "SAD-ASC-1",
+            "paying_bank_name": "NBE",
+            "duty_paid_amount": 5000.0,
+        },
+        headers=_auth(tokens["carol"]),
+    )
+    _assert_locked_payload(res, "customs_clearance_records", first_cc_id)
+
+
+def test_round2_low5_lock_service_unavailable_has_message_en(lock_app_env, monkeypatch):
+    """LOW #5: LOCK_SERVICE_UNAVAILABLE (503) includes English message_en parity."""
+    from modules.record_locks import route_guard
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("simulated lock store failure")
+
+    monkeypatch.setattr(route_guard, "assert_edit_lock_valid", _boom)
+
+    client = lock_app_env["client"]
+    tokens = lock_app_env["tokens"]
+    imp_id = lock_app_env["ids"]["import_file_id"]
+
+    res = client.put(
+        f"/api/v1/import-files/{imp_id}",
+        json={"priority": "Low", "version": 1},
+        headers=_auth(tokens["alice"]),
+    )
+    assert res.status_code == 503, res.text
+    detail = res.json()["detail"]
+    assert detail["code"] == "LOCK_SERVICE_UNAVAILABLE"
+    assert detail["message"]
+    assert detail["message_en"]
+
