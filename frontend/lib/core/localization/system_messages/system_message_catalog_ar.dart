@@ -2421,6 +2421,9 @@ const Map<String, Map<String, String>> systemMessageCatalogAr = {
   'AUTH_PERMISSIONS_LOAD_FAILED': {
     'note': 'تعذّر تحميل الصلاحيات',
   },
+  'AUTH_SESSION_ALREADY_ACTIVE': {
+    'note': 'هذا الحساب نشط بالفعل على جهاز "{device_name}" منذ {login_at}. يرجى تسجيل الخروج من الجهاز الآخر أو التواصل مع مدير النظام لتحرير الجلسة.',
+  },
   'BANK_PACKAGE_INCOMPLETE': {
     'note': 'لا يمكن تمرير نموذج 4 وحزمة المستندات البنكية غير مكتملة دون استثناء مدير مسجّل في سجل المراجعة.',
   },

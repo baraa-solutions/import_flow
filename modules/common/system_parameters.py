@@ -57,6 +57,10 @@ DEFAULT_FORM4_BANK_SLA_BUSINESS_DAYS = 4
 ROUTE_PREF_MIN_SHIPMENTS = "ROUTE_PREF_MIN_SHIPMENTS"
 DEFAULT_ROUTE_PREF_MIN_SHIPMENTS = 2
 
+# Single Active Session (Batch B / #5.a): idle timeout in seconds before auto-release after disconnect/crash.
+SESSION_IDLE_TIMEOUT_SECONDS = "SESSION_IDLE_TIMEOUT_SECONDS"
+DEFAULT_SESSION_IDLE_TIMEOUT_SECONDS = 1800
+
 # key -> (default value as stored text, description)
 DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     AIR_VOLUMETRIC_KG_PER_CBM: (
@@ -82,6 +86,10 @@ DEFAULT_PARAMETERS: Dict[str, Tuple[str, str]] = {
     ROUTE_PREF_MIN_SHIPMENTS: (
         str(DEFAULT_ROUTE_PREF_MIN_SHIPMENTS),
         "Minimum historical shipments required to recommend a route preference for a supplier (D06)",
+    ),
+    SESSION_IDLE_TIMEOUT_SECONDS: (
+        str(DEFAULT_SESSION_IDLE_TIMEOUT_SECONDS),
+        "Idle timeout in seconds before an active user session expires automatically (default 1800 / 30 min)",
     ),
     # ── Cargo insurance (04-05 shared needs) ──
     "INSURANCE_RATE_ICC_A": ("0.0025", "Cargo insurance base rate, Institute Cargo Clauses A (all risks)"),
@@ -280,6 +288,45 @@ def route_pref_min_shipments(db: Optional[Session]) -> int:
             DEFAULT_ROUTE_PREF_MIN_SHIPMENTS,
         )
         return DEFAULT_ROUTE_PREF_MIN_SHIPMENTS
+    return int(parsed)
+
+
+def session_idle_timeout_seconds(db: Optional[Session]) -> int:
+    """Configurable single-session idle timeout in seconds.
+    Reads active `system_parameters.SESSION_IDLE_TIMEOUT_SECONDS` if configured;
+    falls back to `settings.SESSION_IDLE_TIMEOUT_SECONDS` (default 1800s / 30 min)."""
+    import settings
+    from sqlalchemy.exc import OperationalError
+
+    fallback = int(getattr(settings, "SESSION_IDLE_TIMEOUT_SECONDS", DEFAULT_SESSION_IDLE_TIMEOUT_SECONDS) or DEFAULT_SESSION_IDLE_TIMEOUT_SECONDS)
+    if fallback < 1:
+        fallback = DEFAULT_SESSION_IDLE_TIMEOUT_SECONDS
+    if db is None:
+        return fallback
+    try:
+        raw = get_parameter(db, SESSION_IDLE_TIMEOUT_SECONDS)
+    except OperationalError:
+        return fallback
+    if raw is None:
+        return fallback
+    try:
+        parsed = float(str(raw).strip())
+    except ValueError:
+        logger.warning(
+            "System parameter %s has non-numeric value %r; using default %s",
+            SESSION_IDLE_TIMEOUT_SECONDS,
+            raw,
+            fallback,
+        )
+        return fallback
+    if not math.isfinite(parsed) or parsed < 1 or not parsed.is_integer():
+        logger.warning(
+            "System parameter %s must be a positive integer (got %r); using default %s",
+            SESSION_IDLE_TIMEOUT_SECONDS,
+            raw,
+            fallback,
+        )
+        return fallback
     return int(parsed)
 
 

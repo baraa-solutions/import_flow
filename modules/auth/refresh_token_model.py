@@ -19,6 +19,9 @@ class RefreshToken(Base):
     replaced_by = Column(String(64), nullable=True)                           # Hash of next token in rotation
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     created_by_ip = Column(String(50), nullable=True)                         # Optional client IP for audit
+    # Binds refresh lineage to users.active_session_id (Batch B / #5.a).
+    # Nullable for pre-upgrade legacy rows and unit tests calling issue_tokens without a login session.
+    session_id = Column(String(64), nullable=True, index=True)
 
     __table_args__ = (
         Index("ix_refresh_tokens_family_revoked", "family_id", "revoked_at"),

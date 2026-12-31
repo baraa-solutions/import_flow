@@ -547,6 +547,7 @@ def resolve_jwt_access_token_expire_seconds() -> int:
 JWT_ACCESS_TOKEN_EXPIRE_SECONDS: int = resolve_jwt_access_token_expire_seconds()
 JWT_REFRESH_TOKEN_EXPIRE_SECONDS = int(os.getenv("JWT_REFRESH_TOKEN_EXPIRE_SECONDS", str(86400 * 14)))
 REFRESH_REUSE_GRACE_SECONDS = int(os.getenv("REFRESH_REUSE_GRACE_SECONDS", "10"))
+SESSION_IDLE_TIMEOUT_SECONDS: int = int(os.getenv("SESSION_IDLE_TIMEOUT_SECONDS", "1800"))
 
 # CORS allow-list: exact origins from CORS_ALLOWED_ORIGINS (comma separated, e.g. a hosted web build), plus
 # localhost / private-network origins (desktop app, LAN web build) unless CORS_ALLOW_PRIVATE_NETWORK_ORIGINS=false.

@@ -2246,6 +2246,9 @@ CATALOG: Dict[str, Dict[str, str]] = {
     "AUTH_PERMISSIONS_LOAD_FAILED": {
         "note": "Failed to load permissions",
     },
+    "AUTH_SESSION_ALREADY_ACTIVE": {
+        "note": "This account is already active on device \"{device_name}\" since {login_at}. Please sign out from the other device or ask an administrator to release the session.",
+    },
     # ── W2.4: Deferred Cargo Insurance & Bank Package Form 4 Gate ─────────────
     "BANK_PACKAGE_INCOMPLETE": {
         "note": "Cannot advance Form 4 on an incomplete bank package without a manager exception in AuditLog.",

@@ -63,6 +63,7 @@ class ApiErrorCode {
   static const whtVatInvalid = 'WHT_VAT_INVALID';
   static const whtVatRequired = 'WHT_VAT_REQUIRED';
   static const whtRateNotConfigured = 'WHT_RATE_NOT_CONFIGURED';
+  static const authSessionAlreadyActive = 'AUTH_SESSION_ALREADY_ACTIVE';
 }
 
 /// User-facing, localized text for a failed API call.

@@ -1,10 +1,12 @@
 import os
+from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from database.database import get_db, SessionLocal
 from modules.users.model import User, Role, Permission, UserPermission, RolePermission
 from modules.auth.security import decode_access_token
+from modules.common.system_parameters import session_idle_timeout_seconds
 from settings import ALLOW_DEV_AUTH_BYPASS
 from utils.cache_manager import memory_cache
 
@@ -210,6 +212,77 @@ def effective_role_code(user: Optional[User]) -> Optional[str]:
     return role_code or user.role
 
 
+SESSION_LAST_SEEN_THROTTLE_SECONDS = 60.0
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def is_session_currently_active(db: Session, user: User, now_utc: Optional[datetime] = None) -> bool:
+    """True if user holds an active_session_id whose last_seen/login timestamp is within idle timeout."""
+    if not user.active_session_id:
+        return False
+    last_seen = _as_utc(user.active_last_seen_at) or _as_utc(user.active_login_at)
+    if last_seen is None:
+        return False
+    now = now_utc or datetime.now(timezone.utc)
+    timeout_seconds = session_idle_timeout_seconds(db)
+    return (now - last_seen).total_seconds() < timeout_seconds
+
+
+def expire_user_session(
+    db: Session,
+    user: User,
+    *,
+    expected_session_id: Optional[str] = None,
+    now_utc: Optional[datetime] = None,
+    commit: bool = True,
+) -> bool:
+    """Atomically expire a user's active session: clear session fields, revoke all unrevoked
+    refresh tokens, invalidate grace cache, permission cache, and disconnect WebSockets.
+
+    When ``expected_session_id`` is provided, acquires the SQLite write lock, refreshes ``user``,
+    and aborts cleanly (rolling back and returning ``False``) if the active session has already
+    been replaced or refreshed (preventing stale /me requests from wiping a new device login)."""
+    from modules.auth.refresh_token_model import RefreshToken
+    from modules.auth.grace_cache import refresh_grace_cache
+    from modules.common.sequence_generator import _acquire_sqlite_write_lock
+    from modules.notifications.websocket_manager import websocket_manager
+
+    ts = now_utc or datetime.now(timezone.utc)
+    if expected_session_id is not None:
+        _acquire_sqlite_write_lock(db)
+        db.refresh(user)
+        if user.active_session_id != expected_session_id or is_session_currently_active(db, user, ts):
+            db.rollback()
+            return False
+
+    user.active_session_id = None
+    user.active_device_name = None
+    user.active_login_at = None
+    user.active_last_seen_at = None
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == user.user_id,
+        RefreshToken.revoked_at.is_(None),
+    ).update({"revoked_at": ts})
+    if commit:
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+    refresh_grace_cache.invalidate_user(user.user_id)
+    invalidate_permission_cache(user.user_id)
+    try:
+        websocket_manager.disconnect_user_sockets(user.user_id)
+    except Exception:
+        pass
+    return True
+
+
 def _dev_bypass_fallback_user(
     db: Session,
     x_user_role: Optional[str] = None,
@@ -309,6 +382,47 @@ def resolve_user(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="حساب المستخدم معطّل. تواصل مع مدير النظام."
             )
+        # Single Active Session per User (Batch B / #5.a):
+        # Enforce sid match when the token carries a sid claim (tokens from /login).
+        # Legacy/unit-test tokens minted without sid remain backward compatible.
+        token_sid = payload.get("sid")
+        if token_sid is not None:
+            if not user.active_session_id or token_sid != user.active_session_id:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Token session expired or revoked."
+                )
+            now_utc = datetime.now(timezone.utc)
+            last_seen = _as_utc(user.active_last_seen_at) or _as_utc(user.active_login_at)
+            timeout_seconds = session_idle_timeout_seconds(db)
+            if last_seen is not None and (now_utc - last_seen).total_seconds() >= timeout_seconds:
+                if not db.new and not db.dirty and not db.deleted:
+                    try:
+                        expire_user_session(
+                            db,
+                            user,
+                            expected_session_id=token_sid,
+                            now_utc=now_utc,
+                            commit=True,
+                        )
+                    except Exception:
+                        pass
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Token session expired due to inactivity."
+                )
+            # Throttle active_last_seen_at writes to at most once every 60s to avoid SQLite contention.
+            if (
+                (last_seen is None or (now_utc - last_seen).total_seconds() >= SESSION_LAST_SEEN_THROTTLE_SECONDS)
+                and not db.new
+                and not db.dirty
+                and not db.deleted
+            ):
+                user.active_last_seen_at = now_utc
+                try:
+                    db.commit()
+                except Exception:
+                    db.rollback()
         memory_cache.set(cache_key, {"is_active": True, "role": user.role, "username": user.username}, ttl_seconds=30)
         return user
 
