@@ -195,11 +195,11 @@ class TestFileClosureModule(unittest.TestCase):
         imp_file = self.db.query(ImportFile).filter(ImportFile.import_file_id == self.import_file_id).first()
         imp_file.status = "Active"
         self.db.commit()
-        success = soft_delete_closure_service(self.db, c_id)
+        success = soft_delete_closure_service(self.db, c_id, expected_version=record.version)
         self.assertTrue(success)
 
         # Restore
-        restored = restore_closure_service(self.db, c_id)
+        restored = restore_closure_service(self.db, c_id, expected_version=record.version)
         self.assertIsNotNone(restored)
         self.assertEqual(restored.closure_id, c_id)
         self.assertTrue(restored.is_active)
@@ -257,7 +257,9 @@ class TestFileClosureModule(unittest.TestCase):
         # When dossier_exported_at is set, draft update moves tracking to CLOSURE_IN_PROGRESS
         imp_file.dossier_exported_at = datetime.now()
         self.db.commit()
-        record_after_export = close_import_file_service(self.db, schema, trusted=True)
+        record_after_export = close_import_file_service(
+            self.db, schema.model_copy(update={"version": record.version}), trusted=True
+        )
         self.db.refresh(imp_file)
         self.assertEqual("Closure In-Progress", imp_file.current_stage)
         self.assertEqual("CLOSURE_IN_PROGRESS", imp_file.current_stage_code)

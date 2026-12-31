@@ -1,7 +1,7 @@
 from datetime import date
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from database.database import get_db
@@ -21,6 +21,7 @@ from .schemas import (
     CustomsClearanceCreate,
     CustomsClearanceUpdate,
     CustomsClearanceResponse,
+    CustomsDeclarationAdjustmentAction,
     CustomsDeclarationAdjustmentCreate,
     CustomsDeclarationAdjustmentReject,
     CustomsDeclarationAdjustmentResponse,
@@ -420,10 +421,11 @@ def get_clearance_invoices_by_file(
 @router.delete("/invoices/{invoice_id}", status_code=status.HTTP_200_OK, summary="حذف فاتورة تخليص وإعادة احتساب الإجماليات وتكلفة الوصول")
 def delete_clearance_invoice(
     invoice_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
-    delete_clearance_invoice_service(db, invoice_id, current_user=current_user.username)
+    delete_clearance_invoice_service(db, invoice_id, current_user=current_user.username, expected_version=version)
     return {"status": "success", "message": "تم حذف فاتورة التخليص وإعادة احتساب الإجماليات بنجاح"}
 
 
@@ -509,10 +511,13 @@ def create_declaration_adjustment(
 )
 def approve_declaration_adjustment_finance(
     adjustment_id: int,
+    payload: Optional[CustomsDeclarationAdjustmentAction] = Body(None),
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_finance_adjustment_approver),
 ):
-    return adjustment_service.approve_finance(db, adjustment_id, current_user)
+    effective_version = payload.version if (payload is not None and payload.version is not None) else version
+    return adjustment_service.approve_finance(db, adjustment_id, current_user, expected_version=effective_version)
 
 
 @router.post(
@@ -522,10 +527,13 @@ def approve_declaration_adjustment_finance(
 )
 def approve_declaration_adjustment_gm(
     adjustment_id: int,
+    payload: Optional[CustomsDeclarationAdjustmentAction] = Body(None),
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_gm_adjustment_approver),
 ):
-    return adjustment_service.approve_gm(db, adjustment_id, current_user)
+    effective_version = payload.version if (payload is not None and payload.version is not None) else version
+    return adjustment_service.approve_gm(db, adjustment_id, current_user, expected_version=effective_version)
 
 
 @router.post(
@@ -536,11 +544,13 @@ def approve_declaration_adjustment_gm(
 def reject_declaration_adjustment(
     adjustment_id: int,
     payload: CustomsDeclarationAdjustmentReject,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_any_adjustment_approver),
 ):
+    effective_version = payload.version if payload.version is not None else version
     return adjustment_service.reject_adjustment(
-        db, adjustment_id, current_user, payload.rejection_reason
+        db, adjustment_id, current_user, payload.rejection_reason, expected_version=effective_version
     )
 
 
@@ -551,10 +561,11 @@ def reject_declaration_adjustment(
 )
 def lock_customs_declaration(
     customs_clearance_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_lock_declaration_actor),
 ):
-    return lock_declaration_service(db, customs_clearance_id, user=current_user.username)
+    return lock_declaration_service(db, customs_clearance_id, user=current_user.username, expected_version=version)
 
 
 @router.post(
@@ -652,17 +663,19 @@ def record_lab_test_result(
 @router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT)
 def soft_delete_customs_clearance(
     record_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
-    soft_delete_customs_clearance_service(db, record_id, user=current_user.username)
+    soft_delete_customs_clearance_service(db, record_id, user=current_user.username, expected_version=version)
     return None
 
 
 @router.patch("/{record_id}/restore", response_model=CustomsClearanceResponse)
 def restore_customs_clearance(
     record_id: int,
+    version: Optional[int] = Query(None, ge=1, description="Expected record version for optimistic locking"),
     db: Session = Depends(get_db),
     current_user: User = Depends(can_update),
 ):
-    return restore_customs_clearance_service(db, record_id, user=current_user.username)
+    return restore_customs_clearance_service(db, record_id, user=current_user.username, expected_version=version)

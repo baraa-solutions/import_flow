@@ -535,6 +535,7 @@ def update_customs_clearance_service(
     imp_file = db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first()
     validate_not_locked(record, imp_file)
     data = _normalize_clearance_update(schema.model_dump(exclude_unset=True))
+    data.pop("version", None)
     duty_costing_fields = set(DUTY_COMPONENT_FIELDS) | {
         "cif_base_amount", "commercial_cif_base_amount", "customs_assessed_cif_egp", "customs_assessed_cif_usd",
         "valuation_uplift_amount_egp", "customs_exchange_rate", "estimated_duty_total",
@@ -542,6 +543,8 @@ def update_customs_clearance_service(
     }
     if any(k in data for k in duty_costing_fields):
         validate_settlement_open(db, record.import_file_id, "الرسوم الجمركية")
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+    check_version_conflict(record, schema.version, table_name="customs_clearance_records")
     protected = not_null_columns(CustomsClearanceRecord) | _MONEY_UPDATE_FIELDS
     nulls = sorted(name for name, value in data.items() if value is None and name in protected)
     if nulls:
@@ -563,6 +566,7 @@ def update_customs_clearance_service(
 
     def write() -> CustomsClearanceRecord:
         target = get_customs_clearance_service(db, record_id)
+        verify_and_bump_version_or_409(target, schema.version, table_name="customs_clearance_records", db=db)
         for name, value in data.items():
             setattr(target, name, value)
         if "customs_assessed_cif_egp" in data and data["customs_assessed_cif_egp"] is not None:
@@ -595,12 +599,16 @@ def update_customs_clearance_service(
     return record
 
 
-def delete_customs_clearance_service(db: Session, record_id: int, user: str = SYSTEM_USER) -> bool:
+def delete_customs_clearance_service(
+    db: Session, record_id: int, user: str = SYSTEM_USER, expected_version: Optional[int] = None
+) -> bool:
+    from modules.common.record_version import verify_and_bump_version_or_409
     record = get_customs_clearance_service(db, record_id)
     ensure_file_open(db, record.import_file_id)
     validate_settlement_open(db, record.import_file_id, "سجل التخليص الجمركي")
     imp_file = db.query(ImportFile).filter(ImportFile.import_file_id == record.import_file_id).first()
     validate_delete_allowed(record, imp_file)
+    verify_and_bump_version_or_409(record, expected_version, table_name="customs_clearance_records", db=db)
     record.is_active = False
     _touch(record, user)
     db.commit()
@@ -612,7 +620,10 @@ def delete_customs_clearance_service(db: Session, record_id: int, user: str = SY
 soft_delete_customs_clearance_service = delete_customs_clearance_service
 
 
-def restore_customs_clearance_service(db: Session, record_id: int, user: str = SYSTEM_USER) -> CustomsClearanceRecord:
+def restore_customs_clearance_service(
+    db: Session, record_id: int, user: str = SYSTEM_USER, expected_version: Optional[int] = None
+) -> CustomsClearanceRecord:
+    from modules.common.record_version import verify_and_bump_version_or_409
     record = repo.get_customs_clearance_by_id(db, record_id, include_inactive=True)
     if not record:
         raise HTTPException(status_code=404, detail="السجل المطلوب استعادته غير موجود.")
@@ -626,6 +637,7 @@ def restore_customs_clearance_service(db: Session, record_id: int, user: str = S
             f"يوجد بيان تخليص نشط آخر لنفس الملف ({other.clearance_code}).",
             clearance_code=other.clearance_code,
         )
+    verify_and_bump_version_or_409(record, expected_version, table_name="customs_clearance_records", db=db)
     record.is_active = True
     _touch(record, user)
     db.commit()
@@ -2535,6 +2547,7 @@ def reconcile_duty_components_service(
         "actual_duty_source": new_source,
         "updated_at": reconciled_at,
         "updated_by": user,
+        "version": CustomsClearanceRecord.version + 1,
     }
     if claim_to_set is not None:
         update_values["nafeza_claim_number"] = claim_to_set
@@ -2552,6 +2565,8 @@ def reconcile_duty_components_service(
             for field in DUTY_COMPONENT_FIELDS
         ],
     ]
+    if payload.version is not None:
+        where_clauses.append(CustomsClearanceRecord.version == payload.version)
 
     before_snapshot = {
         "components": old_components,
@@ -3063,6 +3078,8 @@ def _recalculate_clearance_expenses_aggregates(db: Session, import_file_id: int,
         clearance.total_port_expenses_egp = q_money(buckets["port"])
         clearance.total_handling_expenses_egp = q_money(buckets["handling"])
         clearance.updated_at = _now()
+        from modules.common.record_version import bump_version_only
+        bump_version_only(clearance, table_name="customs_clearance_records", db=db)
 
     imp_file = db.query(ImportFile).filter(ImportFile.import_file_id == import_file_id).first()
     if imp_file:
@@ -3296,8 +3313,10 @@ def delete_clearance_invoice_service(
     db: Session,
     invoice_id: int,
     current_user: str = SYSTEM_USER,
+    expected_version: Optional[int] = None,
 ) -> bool:
     """Soft-delete a clearance invoice, recompute the totals, then resync the settlement snapshot."""
+    from modules.common.record_version import verify_and_bump_version_or_409
     inv = repo.get_invoice_by_id(db, invoice_id)
     if not inv:
         raise HTTPException(status_code=404, detail="فاتورة التخليص غير موجودة أو محذوفة.")
@@ -3306,6 +3325,7 @@ def delete_clearance_invoice_service(
     ensure_file_open(db, import_file_id)
     validate_settlement_open(db, import_file_id)
 
+    verify_and_bump_version_or_409(inv, expected_version, table_name="clearance_expense_invoices", db=db)
     inv.is_active = False
     _touch(inv, current_user)
     _recalculate_clearance_expenses_aggregates(db, import_file_id, clearance_id)
@@ -3480,16 +3500,19 @@ def record_exemption_resolution_service(
     user: str = SYSTEM_USER,
 ) -> CustomsClearanceRecord:
     """Flat endpoint handler for recording final Nafeza claim exemption resolution."""
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
     record = get_customs_clearance_service(db, customs_clearance_id)
     ensure_file_open(db, record.import_file_id)
     validate_settlement_open(db, record.import_file_id, "حسم الإعفاء الجمركي")
     imp_file = _require_import_file(db, record.import_file_id)
     validate_not_locked(record, imp_file)
+    check_version_conflict(record, payload.version, table_name="customs_clearance_records")
     norm_status = validate_exemption_resolution_inputs(
         payload.exemption_resolution_status,
         payload.exemption_not_applied_reason,
         payload.exemption_difference_egp,
     )
+    verify_and_bump_version_or_409(record, payload.version, table_name="customs_clearance_records", db=db)
     _apply_exemption_resolution(
         db,
         record,
@@ -3527,12 +3550,17 @@ def lock_declaration_service(
     db: Session,
     customs_clearance_id: int,
     user: str = SYSTEM_USER,
+    expected_version: Optional[int] = None,
 ) -> CustomsClearanceRecord:
     """Explicitly lock a customs declaration so direct edits return 409 CC_DECLARATION_LOCKED. Idempotent."""
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
     record = get_customs_clearance_service(db, customs_clearance_id)
     ensure_file_open(db, record.import_file_id)
     if bool(record.is_declaration_locked):
+        if expected_version is not None:
+            check_version_conflict(record, expected_version, table_name="customs_clearance_records")
         return record
+    verify_and_bump_version_or_409(record, expected_version, table_name="customs_clearance_records", db=db)
     now = _now()
     record.is_declaration_locked = True
     record.declaration_locked_at = now

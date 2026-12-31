@@ -139,6 +139,7 @@ def test_acid_update_recalculates_and_resyncs(db_session):
     new_exp_date = date(2026, 12, 1)
 
     update_schema = AcidRegistrationUpdate(
+        version=initial_res.version,
         acid_number="2001830441013710010",
         generated_date=gen_date,
         expiry_date=new_exp_date,

@@ -357,6 +357,7 @@ def create_customs_declaration_service(
         amounts_entered=amounts_entered,
         declaration_status=item.declaration_status,
         is_active=item.is_active,
+        version=getattr(item, "version", 1) or 1,
         created_at=item.created_at,
         updated_at=item.updated_at,
         created_by=item.created_by,

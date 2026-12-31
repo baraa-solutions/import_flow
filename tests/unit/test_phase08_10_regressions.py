@@ -440,21 +440,21 @@ def test_fc05_closed_at_phase_is_set(db):
 def test_fc09_restore_with_other_active_closure_is_409_and_put_locks_closed(db):
     imp = _file(db)
     first = fc_service.close_import_file_service(db, FileClosureCreate(import_file_id=imp.import_file_id, is_draft=True), trusted=True)
-    fc_service.soft_delete_closure_service(db, first.closure_id)
+    fc_service.soft_delete_closure_service(db, first.closure_id, expected_version=first.version)
     second = fc_service.close_import_file_service(db, FileClosureCreate(import_file_id=imp.import_file_id, is_draft=True), trusted=True)
     with pytest.raises(HTTPException) as exc:
-        fc_service.restore_closure_service(db, first.closure_id)
+        fc_service.restore_closure_service(db, first.closure_id, expected_version=first.version)
     assert exc.value.status_code == 409 and exc.value.detail["closure_code"] == second.closure_code
     with pytest.raises(HTTPException) as exc:
-        fc_service.update_closure_service(db, second.closure_id, FileClosureUpdate(status="Closed"))
+        fc_service.update_closure_service(db, second.closure_id, FileClosureUpdate(version=second.version, status="Closed"))
     assert exc.value.detail["code"] == "FC_STATUS_INVALID"
     second.status = "Closed"
     imp.status = "Closed"  # the lock applies while the file itself is Closed (same rule as DELETE)
     db.commit()
     with pytest.raises(HTTPException) as exc:
-        fc_service.update_closure_service(db, second.closure_id, FileClosureUpdate(auditor_name="x"))
+        fc_service.update_closure_service(db, second.closure_id, FileClosureUpdate(version=second.version, auditor_name="x"))
     assert exc.value.detail["code"] == "FC_CLOSED_RECORD_LOCKED"
-    ok = fc_service.update_closure_service(db, second.closure_id, FileClosureUpdate(archival_notes="note"))
+    ok = fc_service.update_closure_service(db, second.closure_id, FileClosureUpdate(version=second.version, archival_notes="note"))
     assert ok.archival_notes == "note"
 
 
@@ -621,7 +621,7 @@ def test_precheck_preview_shows_existing_draft_code(db):
     draft = fc_service.close_import_file_service(db, FileClosureCreate(import_file_id=imp.import_file_id, is_draft=True), trusted=True)
     pre = fc_service.get_closure_precheck_service(db, imp.import_file_id)
     assert pre.certificate_code_preview == draft.closure_code
-    rec = fc_service.close_import_file_service(db, FileClosureCreate(import_file_id=imp.import_file_id), trusted=True)
+    rec = fc_service.close_import_file_service(db, FileClosureCreate(version=draft.version, import_file_id=imp.import_file_id), trusted=True)
     assert rec.closure_code == draft.closure_code
 
 
@@ -629,14 +629,14 @@ def test_put_lock_follows_file_status(db):
     imp = _ready_file(db)
     rec = fc_service.close_import_file_service(db, FileClosureCreate(import_file_id=imp.import_file_id), trusted=True)
     with pytest.raises(HTTPException) as exc:
-        fc_service.update_closure_service(db, rec.closure_id, FileClosureUpdate(auditor_name="x"))
+        fc_service.update_closure_service(db, rec.closure_id, FileClosureUpdate(version=rec.version, auditor_name="x"))
     assert exc.value.status_code == 409
     imp.status = "Active"  # reopened
     db.commit()
     out = fc_service.update_closure_service(
         db,
         rec.closure_id,
-        FileClosureUpdate(auditor_name="Spoofed In Body"),
+        FileClosureUpdate(version=rec.version, auditor_name="Spoofed In Body"),
         user="Reviewer",
     )
     assert out.auditor_name == "Reviewer"
@@ -1108,8 +1108,8 @@ def test_be810_t17_audit_trail_file_closure(db):
     assert cr_log.performed_by == "user-fc-1"
 
     # UPDATE
-    fc_service.update_closure_service(
-        db, draft.closure_id, FileClosureUpdate(archival_notes="Audit note"), user="user-fc-2"
+    updated_draft = fc_service.update_closure_service(
+        db, draft.closure_id, FileClosureUpdate(version=draft.version, archival_notes="Audit note"), user="user-fc-2"
     )
     upd_log = db.query(AuditLog).filter(
         AuditLog.entity_type == "ImportFileClosureRecord",
@@ -1120,7 +1120,7 @@ def test_be810_t17_audit_trail_file_closure(db):
     assert upd_log.performed_by == "user-fc-2"
 
     # DELETE
-    fc_service.soft_delete_closure_service(db, draft.closure_id, user="user-fc-3")
+    fc_service.soft_delete_closure_service(db, draft.closure_id, user="user-fc-3", expected_version=updated_draft.version)
     del_log = db.query(AuditLog).filter(
         AuditLog.entity_type == "ImportFileClosureRecord",
         AuditLog.entity_id == draft.closure_id,
@@ -1130,7 +1130,7 @@ def test_be810_t17_audit_trail_file_closure(db):
     assert del_log.performed_by == "user-fc-3"
 
     # RESTORE
-    fc_service.restore_closure_service(db, draft.closure_id, user="user-fc-4")
+    restored = fc_service.restore_closure_service(db, draft.closure_id, user="user-fc-4", expected_version=updated_draft.version)
     res_log = db.query(AuditLog).filter(
         AuditLog.entity_type == "ImportFileClosureRecord",
         AuditLog.entity_id == draft.closure_id,
@@ -1141,7 +1141,7 @@ def test_be810_t17_audit_trail_file_closure(db):
 
     # OFFICIAL CLOSE
     closed = fc_service.close_import_file_service(
-        db, FileClosureCreate(import_file_id=imp.import_file_id, is_draft=False), user="user-fc-final", trusted=True
+        db, FileClosureCreate(version=restored.version, import_file_id=imp.import_file_id, is_draft=False), user="user-fc-final", trusted=True
     )
     close_log = db.query(AuditLog).filter(
         AuditLog.entity_type == "ImportFileClosureRecord",

@@ -660,7 +660,7 @@ def test_be03_t06_put_status_verified_on_requested_stays_requested(db):
 
     # Client tries to force status="Verified" on a pending/requested session
     updated = service.update_acid_session_service(
-        db, created.acid_id, AcidRegistrationUpdate(status="Verified")
+        db, created.acid_id, AcidRegistrationUpdate(version=created.version, status="Verified")
     )
     assert updated.status == "Requested"
 
@@ -1266,6 +1266,7 @@ def test_be03_t13_banking_receive_before_request_date_gives_400(db):
             bank_doc_id=created.bank_doc_id,
             form4_number="F4-VAL-001",
             received_date=date(2026, 1, 1),
+            expected_version=created.version,
         )
     assert exc.value.status_code == 400
     assert "لا يمكن أن يكون قبل تاريخ الطلب" in exc.value.detail
@@ -1276,6 +1277,7 @@ def test_be03_t13_banking_receive_before_request_date_gives_400(db):
         bank_doc_id=created.bank_doc_id,
         form4_number="F4-VAL-001",
         received_date=date(2026, 2, 5),
+        expected_version=created.version,
     )
     assert received.status == "Received"
     assert received.execution_days == 4
@@ -1574,7 +1576,7 @@ def test_be03_t09_acid_verified_workflows_fire_once(db):
     # 2. Update with broker name (saving verified ACID again) -> workflows should not fire again
     updated = service.update_acid_session_service(
         db, created.acid_id,
-        AcidRegistrationUpdate(customs_broker_name="Sherif El-Gammal"),
+        AcidRegistrationUpdate(version=created.version, customs_broker_name="Sherif El-Gammal"),
         user="alice",
     )
     assert updated.customs_broker_name == "Sherif El-Gammal"
@@ -1624,6 +1626,7 @@ def test_be03_t09_banking_receive_twice_creates_one_declaration_task(db):
         received_date=date.today(),
         notes="First receive",
         user="alice",
+        expected_version=created.version,
     )
     assert rec1.status == "Received"
 
@@ -1646,6 +1649,7 @@ def test_be03_t09_banking_receive_twice_creates_one_declaration_task(db):
         received_date=date.today(),
         notes="Second receive correction",
         user="alice",
+        expected_version=rec1.version,
     )
     assert rec2.status == "Received"
 

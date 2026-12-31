@@ -154,6 +154,7 @@ def test_form4_receipt_stage_calculation_and_file_sync(db_session):
         form4_number=receive_payload.form4_number,
         received_date=receive_payload.received_date,
         notes=receive_payload.notes,
+        expected_version=created.version,
     )
 
     assert received.status == "Received"

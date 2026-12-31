@@ -331,7 +331,7 @@ def test_failing_side_effect_does_not_undo_the_payment(db, monkeypatch):
 def test_put_ignores_workflow_fields(db):
     imp = _import_file(db)
     rec = _assessed(db, imp, total=1000.0)
-    body = {"payment_status": "Paid & Verified", "status": "Final Release Granted", "duty_paid_amount": 1000.0,
+    body = {"version": rec.version, "payment_status": "Paid & Verified", "status": "Final Release Granted", "duty_paid_amount": 1000.0,
             "actual_duty_total": 1.0, "notes": "edited"}
     updated = update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(**body), user="editor")
     assert updated.payment_status == "Payment Requested"
@@ -348,7 +348,7 @@ def test_put_null_on_money_or_required_field_is_400(db, field):
     imp = _import_file(db)
     rec = _assessed(db, imp)
     with pytest.raises(HTTPException) as exc:
-        update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(**{field: None}))
+        update_customs_clearance_service(db, rec.customs_clearance_id, CustomsClearanceUpdate(**{field: None, "version": rec.version}))
     assert exc.value.status_code == 400
     assert exc.value.detail["code"] == "CC_UPDATE_NULL_NOT_ALLOWED"
     assert field in exc.value.detail["fields"]
@@ -359,10 +359,10 @@ def test_put_null_on_money_or_required_field_is_400(db, field):
 def test_restore_with_another_active_record_is_409(db):
     imp = _import_file(db)
     first = _clearance(db, imp, clearance_code="CLR-FIX-R1")
-    soft_delete_customs_clearance_service(db, first.customs_clearance_id)
+    soft_delete_customs_clearance_service(db, first.customs_clearance_id, expected_version=first.version)
     _clearance(db, imp, clearance_code="CLR-FIX-R2")
     with pytest.raises(HTTPException) as exc:
-        restore_customs_clearance_service(db, first.customs_clearance_id)
+        restore_customs_clearance_service(db, first.customs_clearance_id, expected_version=first.version)
     assert exc.value.status_code == 409
     assert exc.value.detail["code"] == "CC_RESTORE_DUPLICATE_ACTIVE"
 

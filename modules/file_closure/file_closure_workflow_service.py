@@ -194,6 +194,8 @@ def close_import_file_service(
         "closure_level": closure_level,
     }
     if existing_record:
+        from modules.common.record_version import verify_and_bump_version_or_409
+        verify_and_bump_version_or_409(existing_record, schema.version, table_name="file_closure_records", db=db)
         # closed_at moves only when the record becomes Closed (a draft re-save clears it if not Closed)
         if schema.is_draft:
             extra = {"closed_at": None} if target_status not in CLOSURE_CLOSED_STATUSES else {}
@@ -384,8 +386,12 @@ def update_closure_service(
     schema: FileClosureUpdate,
     user: str = "System",
 ) -> ImportFileClosureRecord:
+    from modules.common.record_version import check_version_conflict, verify_and_bump_version_or_409
+
     record = get_closure_service(db, closure_id)
+    check_version_conflict(record, schema.version, table_name="file_closure_records")
     data = schema.model_dump(exclude_unset=True)
+    data.pop("version", None)
     validate_update_status(data.get("status"))
 
     if _is_locked_closure(db, record) and set(data) - CLOSED_RECORD_EDITABLE:
@@ -402,6 +408,7 @@ def update_closure_service(
         values["auditor_name"] = user
 
     old_data = {k: getattr(record, k, None) for k in values.keys()}
+    verify_and_bump_version_or_409(record, schema.version, table_name="file_closure_records", db=db)
     repo.apply_changes(record, values, user)
     db.commit()
     db.refresh(record)
@@ -422,11 +429,19 @@ def update_closure_service(
     return record
 
 
-def soft_delete_closure_service(db: Session, closure_id: int, user: str = "System") -> bool:
+def soft_delete_closure_service(
+    db: Session,
+    closure_id: int,
+    user: str = "System",
+    expected_version: Optional[int] = None,
+) -> bool:
+    from modules.common.record_version import verify_and_bump_version_or_409
+
     record = get_closure_service(db, closure_id)
     # Q5: deleting the closure of a closed file would leave it Closed without a closure: reopen first.
     if _is_locked_closure(db, record):
         raise closed_record_locked_error(record.closure_code)
+    verify_and_bump_version_or_409(record, expected_version, table_name="file_closure_records", db=db)
     repo.apply_changes(record, {"is_active": False}, user)
     db.commit()
 
@@ -444,7 +459,14 @@ def soft_delete_closure_service(db: Session, closure_id: int, user: str = "Syste
     return True
 
 
-def restore_closure_service(db: Session, closure_id: int, user: str = "System") -> ImportFileClosureRecord:
+def restore_closure_service(
+    db: Session,
+    closure_id: int,
+    user: str = "System",
+    expected_version: Optional[int] = None,
+) -> ImportFileClosureRecord:
+    from modules.common.record_version import verify_and_bump_version_or_409
+
     record = repo.get_closure_by_id(db, closure_id, include_inactive=True)
     if not record:
         raise HTTPException(status_code=404, detail=f"سجل أرشفة وإغلاق الملف رقم {closure_id} غير موجود.")
@@ -452,6 +474,7 @@ def restore_closure_service(db: Session, closure_id: int, user: str = "System") 
         other = repo.get_closure_by_import_file_id(db, record.import_file_id, exclude_id=record.closure_id)
         if other is not None:
             raise closure_exists_error(other.closure_code)
+    verify_and_bump_version_or_409(record, expected_version, table_name="file_closure_records", db=db)
     repo.apply_changes(record, {"is_active": True}, user)
     db.commit()
     db.refresh(record)

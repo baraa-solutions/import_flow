@@ -190,6 +190,7 @@ def test_update_acid_session_rolls_back_when_import_file_sync_fails(db_factory):
                 db,
                 initial.acid_id,
                 AcidRegistrationUpdate(
+                    version=initial.version,
                     acid_number="1234567890123456789",
                     generated_date=date.today() - timedelta(days=1),
                 ),
@@ -280,6 +281,7 @@ def test_update_acid_session_missing_override_rolls_back_dirty_state(db_factory)
                 db,
                 initial.acid_id,
                 AcidRegistrationUpdate(
+                    version=initial.version,
                     acid_number="1234567890123456789",
                     generated_date=date.today() - timedelta(days=1),
                     discrepancies_data={"items": [{"field": "exporter_name", "match": False}]},

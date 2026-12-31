@@ -662,7 +662,7 @@ def test_pre_send_match_attestation_invalidation_and_send_gate(db_ctx):
     with pytest.raises(HTTPException) as exc_no_att:
         svc.update_nafeza_transmission(
             form4.form4_id,
-            NafezaTransmissionUpdate(nafeza_transmission_status="TRANSMITTED"),
+            NafezaTransmissionUpdate(version=form4.version, nafeza_transmission_status="TRANSMITTED"),
             current_user="d17_operator",
         )
     assert exc_no_att.value.status_code == 409
@@ -673,7 +673,7 @@ def test_pre_send_match_attestation_invalidation_and_send_gate(db_ctx):
         update_banking_document_service(
             db,
             bdoc.bank_doc_id,
-            BankingDocumentUpdate(status="Submitted to Bank"),
+            BankingDocumentUpdate(version=bdoc.version, status="Submitted to Bank"),
             user="d17_operator",
         )
     assert exc_bdoc_no_att.value.status_code == 409
@@ -715,6 +715,7 @@ def test_pre_send_match_attestation_invalidation_and_send_gate(db_ctx):
         svc.update_nafeza_transmission(
             form4.form4_id,
             NafezaTransmissionUpdate(
+                version=form4.version,
                 nafeza_transmission_status="TRANSMITTED",
                 override_exception=True,
                 exception_reason="Attempting override with stale attestation",
@@ -741,7 +742,7 @@ def test_pre_send_match_attestation_invalidation_and_send_gate(db_ctx):
     inv_ver.sha256_hash = "f" * 64
     db.commit()
     with pytest.raises(HTTPException) as exc_drift_att:
-        svc.advance_form4(form4.form4_id, Form4AdvanceRequest(target_status="TRANSMITTED"), current_user="d17_operator")
+        svc.advance_form4(form4.form4_id, Form4AdvanceRequest(version=form4.version, target_status="TRANSMITTED"), current_user="d17_operator")
     assert exc_drift_att.value.status_code == 409
     db.expire_all()
     assert db.query(Form4PreSendAttestation).filter_by(attestation_id=att3["attestation_id"]).one().status == "INVALIDATED"
@@ -760,7 +761,7 @@ def test_pre_send_match_attestation_invalidation_and_send_gate(db_ctx):
         update_banking_document_service(
             db,
             bdoc.bank_doc_id,
-            BankingDocumentUpdate(status="Submitted to Bank"),
+            BankingDocumentUpdate(version=bdoc.version, status="Submitted to Bank"),
             user="d17_operator",
         )
     assert exc_drift_sw.value.status_code == 409
@@ -775,11 +776,11 @@ def test_pre_send_match_attestation_invalidation_and_send_gate(db_ctx):
         operator_username="d17_operator",
     )
     sent_bdoc = update_banking_document_service(
-        db, bdoc.bank_doc_id, BankingDocumentUpdate(status="Submitted to Bank"), user="d17_operator"
+        db, bdoc.bank_doc_id, BankingDocumentUpdate(version=bdoc.version, status="Submitted to Bank"), user="d17_operator"
     )
     assert sent_bdoc.status == "Submitted to Bank"
     sent_f4 = svc.advance_form4(
-        form4.form4_id, Form4AdvanceRequest(target_status="TRANSMITTED"), current_user="d17_operator"
+        form4.form4_id, Form4AdvanceRequest(version=form4.version, target_status="TRANSMITTED"), current_user="d17_operator"
     )
     assert sent_f4.nafeza_transmission_status == "TRANSMITTED"
 
@@ -867,11 +868,11 @@ def test_legacy_unenforced_file_remains_unblocked_without_attestation(db_ctx):
     db.commit()
 
     sent_bdoc = update_banking_document_service(
-        db, bdoc.bank_doc_id, BankingDocumentUpdate(status="Submitted to Bank"), user="d17_operator"
+        db, bdoc.bank_doc_id, BankingDocumentUpdate(version=bdoc.version, status="Submitted to Bank"), user="d17_operator"
     )
     assert sent_bdoc.status == "Submitted to Bank"
     sent_f4 = BankForm4Service(db).advance_form4(
-        form4.form4_id, Form4AdvanceRequest(target_status="TRANSMITTED"), current_user="d17_operator"
+        form4.form4_id, Form4AdvanceRequest(version=form4.version, target_status="TRANSMITTED"), current_user="d17_operator"
     )
     assert sent_f4.nafeza_transmission_status == "TRANSMITTED"
 
@@ -1281,7 +1282,7 @@ def test_six_sibling_send_paths_enforced_and_legacy_compatible(db_ctx):
     bdoc_pending_ws = update_banking_document_service(
         db,
         bdoc_pending_ws.bank_doc_id,
-        BankingDocumentUpdate(received_date=date(2026, 12, 12)),
+        BankingDocumentUpdate(version=bdoc_pending_ws.version, received_date=date(2026, 12, 12)),
         user="d17_operator",
     )
     assert bdoc_pending_ws.status == "Requested"
@@ -1294,6 +1295,7 @@ def test_six_sibling_send_paths_enforced_and_legacy_compatible(db_ctx):
             form4_number="F4-RECV-1",
             received_date=date(2026, 12, 12),
             user="d17_operator",
+            expected_version=bdoc_enf.version,
         )
     assert e5.value.status_code == 409
 

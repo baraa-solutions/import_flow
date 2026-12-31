@@ -239,38 +239,60 @@ def test_full_10_role_matrix_5_actions(env):
             assert res_create.status_code == 403
 
         # 3. approve-finance on fresh PENDING_APPROVAL adj created by seed_creator
-        p1 = _create_adj(client, seed_creator_h, reason=f"step1 target {rc}").json()["adjustment_id"]
-        res_s1 = client.post(f"/api/v1/customs-clearance/adjustments/{p1}/approve-finance", headers=h)
+        p1_data = _create_adj(client, seed_creator_h, reason=f"step1 target {rc}").json()
+        p1 = p1_data["adjustment_id"]
+        res_s1 = client.post(
+            f"/api/v1/customs-clearance/adjustments/{p1}/approve-finance",
+            headers=h,
+            json={"version": p1_data["version"]},
+        )
         assert (res_s1.status_code == 200) == (rc in expected_step1), (rc, res_s1.status_code)
         if rc not in expected_step1:
             assert res_s1.status_code == 403
             assert res_s1.json()["detail"]["code"] == "CC_ADJUSTMENT_APPROVAL_REQUIRED"
 
         # 4. approve-gm on fresh FINANCE_APPROVED adj
-        p2 = _create_adj(client, seed_creator_h, reason=f"step2 target {rc}").json()["adjustment_id"]
-        assert client.post(f"/api/v1/customs-clearance/adjustments/{p2}/approve-finance", headers=seed_step1_h).status_code == 200
-        res_s2 = client.post(f"/api/v1/customs-clearance/adjustments/{p2}/approve-gm", headers=h)
+        p2_data = _create_adj(client, seed_creator_h, reason=f"step2 target {rc}").json()
+        p2 = p2_data["adjustment_id"]
+        p2_s1 = client.post(
+            f"/api/v1/customs-clearance/adjustments/{p2}/approve-finance",
+            headers=seed_step1_h,
+            json={"version": p2_data["version"]},
+        )
+        assert p2_s1.status_code == 200
+        res_s2 = client.post(
+            f"/api/v1/customs-clearance/adjustments/{p2}/approve-gm",
+            headers=h,
+            json={"version": p2_s1.json()["version"]},
+        )
         assert (res_s2.status_code == 200) == (rc in expected_step2), (rc, res_s2.status_code)
         if rc not in expected_step2:
             assert res_s2.status_code == 403
             assert res_s2.json()["detail"]["code"] == "CC_ADJUSTMENT_APPROVAL_REQUIRED"
 
         # 5a. reject on PENDING_APPROVAL
-        rp = _create_adj(client, seed_creator_h, reason=f"reject pending {rc}").json()["adjustment_id"]
+        rp_data = _create_adj(client, seed_creator_h, reason=f"reject pending {rc}").json()
+        rp = rp_data["adjustment_id"]
         res_rp = client.post(
             f"/api/v1/customs-clearance/adjustments/{rp}/reject",
             headers=h,
-            json={"rejection_reason": "Reject pending check"},
+            json={"version": rp_data["version"], "rejection_reason": "Reject pending check"},
         )
         assert (res_rp.status_code == 200) == (rc in expected_reject_pending), (rc, res_rp.status_code)
 
         # 5b. reject on FINANCE_APPROVED (DEC-F03-01: GENERAL_MANAGER ONLY)
-        rf = _create_adj(client, seed_creator_h, reason=f"reject fin {rc}").json()["adjustment_id"]
-        assert client.post(f"/api/v1/customs-clearance/adjustments/{rf}/approve-finance", headers=seed_step1_h).status_code == 200
+        rf_data = _create_adj(client, seed_creator_h, reason=f"reject fin {rc}").json()
+        rf = rf_data["adjustment_id"]
+        rf_s1 = client.post(
+            f"/api/v1/customs-clearance/adjustments/{rf}/approve-finance",
+            headers=seed_step1_h,
+            json={"version": rf_data["version"]},
+        )
+        assert rf_s1.status_code == 200
         res_rf = client.post(
             f"/api/v1/customs-clearance/adjustments/{rf}/reject",
             headers=h,
-            json={"rejection_reason": "Reject finance approved check"},
+            json={"version": rf_s1.json()["version"], "rejection_reason": "Reject finance approved check"},
         )
         assert (res_rf.status_code == 200) == (rc in expected_reject_fin_approved), (rc, res_rf.status_code)
 
@@ -407,10 +429,18 @@ def test_triple_sod_username_rename_casefold_and_self_rejection(env):
     assert sod_self_rej.json()["detail"]["code"] == "CC_ADJUSTMENT_SOD_DENIED"
 
     # OPERATIONS_MANAGER approves step 1 without any absence condition, then GM completes step 2
-    ok1 = client.post(f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-finance", headers=ops_h)
+    ok1 = client.post(
+        f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-finance",
+        headers=ops_h,
+        json={"version": 1},
+    )
     assert ok1.status_code == 200
     assert ok1.json()["finance_approved_by_role_code"] == "OPERATIONS_MANAGER"
-    ok2 = client.post(f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-gm", headers=gm_h)
+    ok2 = client.post(
+        f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-gm",
+        headers=gm_h,
+        json={"version": ok1.json()["version"]},
+    )
     assert ok2.status_code == 200
     assert ok2.json()["status"] == "APPROVED"
     assert ok2.json()["gm_approved_by_role_code"] == "GENERAL_MANAGER"
@@ -613,16 +643,30 @@ def test_notifications_per_role_and_audit_log_linkage(env):
     finally:
         db.close()
 
-    adj_id = _create_adj(client, creator_h, reason="Notification flow reason").json()["adjustment_id"]
-    assert client.post(f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-finance", headers=fm_h).status_code == 200
-    assert client.post(f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-gm", headers=gm_h).status_code == 200
+    adj_data = _create_adj(client, creator_h, reason="Notification flow reason").json()
+    adj_id = adj_data["adjustment_id"]
+    s1_res = client.post(
+        f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-finance",
+        headers=fm_h,
+        json={"version": adj_data["version"]},
+    )
+    assert s1_res.status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/customs-clearance/adjustments/{adj_id}/approve-gm",
+            headers=gm_h,
+            json={"version": s1_res.json()["version"]},
+        ).status_code
+        == 200
+    )
 
-    adj2_id = _create_adj(client, creator_h, reason="Rejection flow reason").json()["adjustment_id"]
+    adj2_data = _create_adj(client, creator_h, reason="Rejection flow reason").json()
+    adj2_id = adj2_data["adjustment_id"]
     assert (
         client.post(
             f"/api/v1/customs-clearance/adjustments/{adj2_id}/reject",
             headers=fm_h,
-            json={"rejection_reason": "Missing signed annex"},
+            json={"version": adj2_data["version"], "rejection_reason": "Missing signed annex"},
         ).status_code
         == 200
     )

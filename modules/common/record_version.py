@@ -122,16 +122,23 @@ def _build_conflict_detail(
     record: Any,
     tbl: str,
     rec_id: Any,
-    expected_version: int,
+    expected_version: Optional[int],
     server_version: int,
 ) -> dict[str, Any]:
-    detail: dict[str, Any] = {
-        "code": "RECORD_VERSION_CONFLICT",
-        "message": (
+    if expected_version is None:
+        message = (
+            f"Record version is required for '{tbl}' with ID '{rec_id}' "
+            f"(server version {server_version}). Please refresh and try again."
+        )
+    else:
+        message = (
             f"Record in '{tbl}' with ID '{rec_id}' was modified by another user "
             f"(expected version {expected_version}, server version {server_version}). "
             "Please refresh and try again."
-        ),
+        )
+    detail: dict[str, Any] = {
+        "code": "RECORD_VERSION_CONFLICT",
+        "message": message,
         "table": tbl,
         "record_id": rec_id,
         "server_version": server_version,
@@ -227,6 +234,8 @@ def check_version_precondition(
     record: Any,
     expected_version: Optional[int] = None,
     table_name: Optional[str] = None,
+    *,
+    missing_version_conflict: bool = False,
 ) -> None:
     """Read-only check for expected_version before running validations or writes."""
     tbl = table_name or getattr(record, "__tablename__", type(record).__name__)
@@ -235,6 +244,11 @@ def check_version_precondition(
 
     if expected_version is None:
         if is_record_version_required():
+            if missing_version_conflict:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=_build_conflict_detail(record, tbl, rec_id, None, current_version),
+                )
             raise HTTPException(
                 status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
                 detail={
@@ -258,12 +272,14 @@ def verify_and_bump_version(
     expected_version: Optional[int] = None,
     table_name: Optional[str] = None,
     db: Optional[Any] = None,
+    *,
+    missing_version_conflict: bool = False,
 ) -> int:
     """
     Validate expected_version against record.version and increment atomically via CAS.
 
     - If expected_version is None:
-        - If REQUIRE_RECORD_VERSION=True: raises HTTP 422.
+        - If REQUIRE_RECORD_VERSION=True: raises HTTP 422 (or HTTP 409 RECORD_VERSION_CONFLICT when missing_version_conflict=True).
         - If REQUIRE_RECORD_VERSION=False: logs a warning and increments version.
     - If expected_version is provided:
         - If expected_version != record.version: raises HTTP 409 Conflict.
@@ -274,7 +290,12 @@ def verify_and_bump_version(
     rec_id = get_record_id(record)
     current_version = getattr(record, "version", 1) or 1
 
-    check_version_precondition(record, expected_version=expected_version, table_name=tbl)
+    check_version_precondition(
+        record,
+        expected_version=expected_version,
+        table_name=tbl,
+        missing_version_conflict=missing_version_conflict,
+    )
 
     if expected_version is None:
         logger.warning(
@@ -391,3 +412,33 @@ def bump_version_only(
     new_version = current_version + 1
     record.version = new_version
     return new_version
+
+
+def check_version_conflict(
+    record: Any,
+    expected_version: Optional[int] = None,
+    table_name: Optional[str] = None,
+) -> None:
+    """Batch C helper: reject both missing (in strict mode) and stale versions with HTTP 409 RECORD_VERSION_CONFLICT."""
+    check_version_precondition(
+        record,
+        expected_version=expected_version,
+        table_name=table_name,
+        missing_version_conflict=True,
+    )
+
+
+def verify_and_bump_version_or_409(
+    record: Any,
+    expected_version: Optional[int] = None,
+    table_name: Optional[str] = None,
+    db: Optional[Any] = None,
+) -> int:
+    """Batch C helper: verify expected_version (409 RECORD_VERSION_CONFLICT if missing or stale) and CAS-bump."""
+    return verify_and_bump_version(
+        record,
+        expected_version=expected_version,
+        table_name=table_name,
+        db=db,
+        missing_version_conflict=True,
+    )

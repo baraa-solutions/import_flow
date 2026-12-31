@@ -318,6 +318,7 @@ class FinalDutyAssessmentSubmit(BaseModel):
 
 
 class ExemptionResolutionSubmit(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     exemption_resolution_status: Literal["APPLIED", "NOT_APPLIED", "PARTIAL"]
     exemption_not_applied_reason: Optional[str] = None
     exemption_difference_egp: Optional[float] = Field(None, ge=0.0)
@@ -338,7 +339,12 @@ class CustomsDeclarationAdjustmentCreate(BaseModel):
 
 
 class CustomsDeclarationAdjustmentReject(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     rejection_reason: str = Field(..., min_length=3)
+
+
+class CustomsDeclarationAdjustmentAction(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
 
 
 class CustomsDeclarationAdjustmentResponse(LegacyRowTolerantModel):
@@ -368,6 +374,7 @@ class CustomsDeclarationAdjustmentResponse(LegacyRowTolerantModel):
     rejection_reason: Optional[str] = None
     status: str
     is_active: bool = True
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     updated_by: Optional[str] = None
@@ -403,6 +410,11 @@ class DutyComponentsReconcileSubmit(BaseModel):
     expected_updated_at: Optional[datetime] = Field(
         None,
         description="تاريخ آخر تحديث قرأه العميل لفحص التزامن (CAS)",
+    )
+    version: Optional[int] = Field(
+        None,
+        ge=1,
+        description="Expected record version for optimistic locking",
     )
     idempotency_key: Optional[str] = Field(
         None,
@@ -542,6 +554,7 @@ class ClearanceExpenseInvoiceResponse(ClearanceExpenseInvoiceBase):
     net_payable_egp: float
     is_verified: bool
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: str
     updated_at: datetime
@@ -567,6 +580,7 @@ class CustomsClearanceUpdate(BaseModel):
     """Generic PUT. Workflow, payment and derived fields (status, payment_*, duty_paid_amount, actual_duty_total,
     assessment / D/O status, variance, CL-05 aggregates) are not part of it: sent values are ignored."""
 
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     declaration_46_no: Optional[str] = None
     declaration_46_date: Optional[datetime] = None
     tariff_coding_date: Optional[datetime] = None
@@ -790,6 +804,7 @@ class CustomsClearanceResponse(LegacyRowTolerantModel):
 
     notes: Optional[str] = None
     is_active: bool
+    version: int = 1
     created_at: datetime
     created_by: str
     updated_at: datetime

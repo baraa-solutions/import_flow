@@ -97,6 +97,8 @@ def reopen_closed_file_service(
     closure_rec = repo.get_closure_by_import_file_id(db, import_file_id)
     closure_code = None
     if closure_rec:
+        from modules.common.record_version import bump_version_only
+        bump_version_only(closure_rec, table_name="file_closure_records", db=db)
         closure_code = closure_rec.closure_code
         closure_rec.status = "Reopened"
         closure_rec.updated_at = datetime.now(timezone.utc)
@@ -162,6 +164,7 @@ def reopen_closure_record_service(
     justification: str,
     actor: Optional[User] = None,
     trusted: bool = False,
+    expected_version: Optional[int] = None,
 ) -> ImportFileClosureRecord:
     """
     Supervisor override to reopen a specific closure record for modifications.
@@ -179,6 +182,12 @@ def reopen_closure_record_service(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="يلزم إدخال سبب ومبرر رسمي لإعادة فتح سجل الإغلاق.",
         )
+
+    from modules.common.record_version import bump_version_only, verify_and_bump_version_or_409
+    if expected_version is not None:
+        verify_and_bump_version_or_409(record, expected_version, table_name="file_closure_records", db=db)
+    else:
+        bump_version_only(record, table_name="file_closure_records", db=db)
 
     actor_username = actor.username if actor else "Supervisor"
     old_status = record.status

@@ -180,6 +180,7 @@ def test_receive_form4_calculates_execution_days_and_advances_lifecycle(db_sessi
         form4_number="F4-EGY-2026-993311",
         received_date=received_date,
         notes="Approved and verified by Banque Misr foreign trade department.",
+        expected_version=created.version,
     )
 
     assert received.status == "Received"
@@ -240,6 +241,7 @@ def test_receive_lc_resolves_smart_tasks_and_dispatches_declaration46(db_session
         form4_number="LC-QNB-2026-7788",
         received_date=date.today(),
         notes="LC issued and confirmed.",
+        expected_version=created.version,
     )
     assert received.status == "Received"
 
@@ -317,6 +319,7 @@ def test_api_endpoints_banking_documents_flow(db_session):
     receive_res = client.post(
         f"/api/v1/import-documentation/banking-documents/{bank_doc_id}/receive",
         json={
+            "version": doc_data["version"],
             "form4_number": "F4-HSBC-2026-3322",
             "received_date": str(date.today()),
             "notes": "Official bank receipt verified via API",

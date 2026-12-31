@@ -243,6 +243,7 @@ _SERVER_OWNED_ACID_FIELDS = frozenset({
     "is_invoice_matched",
     "is_ports_matched",
     "has_discrepancies",
+    "version",
 })
 
 
@@ -380,7 +381,7 @@ def update_banking_document(
     NOT NULL one (DOC-25)."""
     required = not_null_columns(BankingDocumentSession)
     for field, value in schema.model_dump(exclude_unset=True).items():
-        if not hasattr(db_item, field) or (value is None and field in required):
+        if field == "version" or not hasattr(db_item, field) or (value is None and field in required):
             continue
         setattr(db_item, field, value)
 

@@ -132,7 +132,7 @@ class TestCustomsClearanceModule(unittest.TestCase):
         self.assertEqual(unassessed.exception.detail["code"], "CC_DUTY_NOT_ASSESSED")
 
         # PUT with notes or nafeza_claim_number is ignored/does not assess record
-        update_schema = CustomsClearanceUpdate(notes="Attempted update")
+        update_schema = CustomsClearanceUpdate(version=record.version, notes="Attempted update")
         updated = update_customs_clearance_service(self.db, record.customs_clearance_id, update_schema)
         self.assertIsNone(updated.nafeza_claim_number)
 
@@ -216,11 +216,11 @@ class TestCustomsClearanceModule(unittest.TestCase):
         rec_id = record.customs_clearance_id
 
         # Delete
-        success = soft_delete_customs_clearance_service(self.db, rec_id)
+        success = soft_delete_customs_clearance_service(self.db, rec_id, expected_version=record.version)
         self.assertTrue(success)
 
         # Restore
-        restored = restore_customs_clearance_service(self.db, rec_id)
+        restored = restore_customs_clearance_service(self.db, rec_id, expected_version=record.version)
         self.assertIsNotNone(restored)
         self.assertEqual(restored.customs_clearance_id, rec_id)
         self.assertTrue(restored.is_active)

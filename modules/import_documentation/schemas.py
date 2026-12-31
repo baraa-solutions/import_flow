@@ -84,6 +84,7 @@ class AcidRegistrationCreate(AcidRegistrationBase):
 
 
 class AcidRegistrationUpdate(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     acid_number: Optional[str] = None
     import_file_id: Optional[int] = None
     po_id: Optional[int] = None
@@ -147,6 +148,7 @@ class AcidRegistrationResponse(AcidRegistrationBase):
     execution_days: Optional[int] = None
     is_verified: bool
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None
@@ -226,6 +228,7 @@ class BankingDocumentCreate(BankingDocumentBase):
 
 
 class BankingDocumentUpdate(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     doc_type: Optional[Literal["Form 4", "Form 9", "Letter of Credit (L/C)"]] = None
     doc_reference_number: Optional[str] = None
     import_file_id: Optional[int] = None
@@ -266,6 +269,7 @@ class BankingDocumentUpdate(BaseModel):
 
 
 class TaxCodingSheetPullRequest(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     broker_id: Optional[int] = None
     broker_name: Optional[str] = None
     pulled_date: date = Field(default_factory=date.today)
@@ -274,6 +278,7 @@ class TaxCodingSheetPullRequest(BaseModel):
 
 
 class TaxCodingSheetUploadRequest(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     accountant_name: str = Field(..., min_length=2, max_length=200)
     uploaded_date: date = Field(default_factory=date.today)
     items_count_coded: Optional[int] = None
@@ -283,6 +288,7 @@ class TaxCodingSheetUploadRequest(BaseModel):
 
 
 class ItemsVerificationConfirmRequest(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     verified: bool = True
     verified_date: date = Field(default_factory=date.today)
     items_count_total: Optional[int] = None
@@ -292,6 +298,7 @@ class ItemsVerificationConfirmRequest(BaseModel):
 
 
 class NafezaBankLinkConfirmRequest(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     bank_id: int = Field(..., description="External service provider ID of the bank linked on Nafeza")
     bank_name: Optional[str] = None
     link_date: date = Field(default_factory=date.today)
@@ -335,6 +342,7 @@ class FinalInvoiceSwiftExceptionRequest(BaseModel):
 
 
 class BankingDocumentReceive(BaseModel):
+    version: Optional[int] = Field(None, ge=1, description="Expected record version for optimistic locking")
     form4_number: str = Field(..., min_length=1, max_length=100, description="Approved Form 4 official number")
     received_date: date = Field(default_factory=date.today, description="Receipt / endorsement date from bank")
     notes: Optional[str] = None
@@ -353,6 +361,7 @@ class BankingDocumentResponse(BankingDocumentBase):
     po_number: Optional[str] = None
     status: str
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None
@@ -461,6 +470,7 @@ class CustomsDeclarationResponse(CustomsDeclarationBase):
     amounts_entered: bool = False
     declaration_status: str
     is_active: bool
+    version: int = 1
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None
