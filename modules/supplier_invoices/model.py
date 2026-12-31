@@ -80,6 +80,7 @@ CHARGE_TYPES = (
     "SURCHARGE",
     "FINANCING_FEE",
     "DISCOUNT",
+    "ADVANCE_DEDUCTION",
     "OTHER",
 )
 
@@ -190,6 +191,7 @@ class SupplierInvoice(Base):
     total_charges_fx = Column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
     total_discounts_fx = Column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
     financing_markup_fx = Column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
+    advance_deducted_fx = Column(Numeric(20, 6), nullable=False, default=0, server_default=text("0"))
     printed_total_fx = Column(Numeric(14, 2), nullable=True)
     computed_total_fx = Column(Numeric(14, 2), nullable=False, default=0, server_default=text("0"))
     customs_total_fx = Column(Numeric(14, 2), nullable=True)
@@ -325,7 +327,7 @@ class SupplierInvoiceCharge(Base):
     __tablename__ = "supplier_invoice_charges"
     __table_args__ = (
         CheckConstraint(
-            "charge_type IN ('FREIGHT','INSURANCE','PACKING','HANDLING','SURCHARGE','FINANCING_FEE','DISCOUNT','OTHER')",
+            "charge_type IN ('FREIGHT','INSURANCE','PACKING','HANDLING','SURCHARGE','FINANCING_FEE','DISCOUNT','ADVANCE_DEDUCTION','OTHER')",
             name="ck_sic_charge_type",
         ),
     )

@@ -51,6 +51,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from fastapi import HTTPException, status
@@ -59,6 +60,12 @@ from sqlalchemy.orm import Session
 from modules.common.validators import ensure_file_open, require_active
 from modules.import_files.model import ImportFile
 
+from .commercial_value import (
+    FOB_NET_VALUE_INVALID,
+    commercial_invoices,
+    commercial_value,
+    invoice_value,
+)
 from .landed_cost_engine_service import SettlementFx, _as_date, _message, cairo_today
 from .schemas import (
     FobInvoiceValuationSchema,
@@ -113,7 +120,6 @@ BASIS_ESTIMATE = "ESTIMATE"
 BASIS_NONE = "NONE"
 
 # Coded errors / messages.
-FOB_NET_VALUE_INVALID = "FOB_NET_VALUE_INVALID"
 FOB_DOUBLE_COUNT_DETECTED = "FOB_DOUBLE_COUNT_DETECTED"
 FOB_DUPLICATE_INVOICE_IGNORED = "FOB_DUPLICATE_INVOICE_IGNORED"
 FOB_CUSTOMS_DATE_PENDING = "FOB_CUSTOMS_DATE_PENDING"
@@ -143,7 +149,10 @@ class FxAnchorEvent:
 
 @dataclass(frozen=True)
 class FobInvoiceInput:
-    """A commercial invoice as recorded. ``fallback_rate`` values the part no anchor event covers."""
+    """Invoice amount, with an explicit marker for net after advance.
+
+    Origin tax stays included. The default preserves legacy gross amounts.
+    """
 
     invoice_no: str
     currency: Optional[str]
@@ -153,6 +162,9 @@ class FobInvoiceInput:
     invoice_date: Optional[date] = None
     discount_amount: float = 0.0
     financing_markup_amount: float = 0.0
+    advance_deducted_amount: float = 0.0
+    customs_total_fx: Optional[float] = None
+    amount_is_net_after_advance: bool = False
 
 
 @dataclass
@@ -176,6 +188,7 @@ class FobInvoiceValuation:
     rate_date: Optional[date]
     customs_rate: Optional[float] = None
     customs_value_egp: Optional[float] = None
+    advance_deducted_amount: float = 0.0
 
     def egp_for_foreign(self, foreign_amount: float) -> Optional[float]:
         """EGP value of ``foreign_amount`` of this invoice's payable: anchored first, then the fallback rate."""
@@ -223,7 +236,7 @@ class FobValuation:
 
     @property
     def fob_foreign_amount(self) -> Optional[float]:
-        return round(sum(ln.net_fob_foreign for ln in self.lines), 2) if self.fob_currency else None
+        return float(sum(Decimal(str(ln.net_fob_foreign)) for ln in self.lines)) if self.fob_currency else None
 
     @property
     def financing_markup_foreign(self) -> Optional[float]:
@@ -270,7 +283,7 @@ class FobValuation:
         values = [ln.customs_value_egp for ln in self.lines if ln.net_fob_foreign > 0]
         if not values or any(v is None for v in values):
             return None
-        return round(sum(values), 2)
+        return float(sum(Decimal(str(amount)) for amount in values))
 
     @property
     def customs_exchange_rate(self) -> Optional[float]:
@@ -288,24 +301,28 @@ class FobValuation:
 
 # ── Pure core ───────────────────────────────────────────────────────────────────
 
+def resolve_commercial_gross_before_advance(
+    raw_amount: float,
+    advance_deducted_amount: float = 0.0,
+    *,
+    amount_is_net_after_advance: bool = False,
+    customs_total_fx: Optional[float] = None,
+    invoice_no: Optional[str] = None,
+) -> float:
+    """Restore only advances explicitly deducted from the invoice net."""
+    return float(commercial_value(
+        raw_amount, advance=advance_deducted_amount, invoice_no=invoice_no,
+        is_net=amount_is_net_after_advance, customs_total=customs_total_fx,
+    ).gross)
+
+
 def net_fob_foreign(gross_amount: float, discount_amount: float = 0.0, financing_markup_amount: float = 0.0,
                     invoice_no: Optional[str] = None) -> float:
-    """Net goods value of an invoice: gross - commercial discount - financing markup (all >= 0, net >= 0)."""
-    gross = float(gross_amount or 0.0)
-    discount = float(discount_amount or 0.0)
-    markup = float(financing_markup_amount or 0.0)
-    if gross < 0 or discount < 0 or markup < 0 or gross - discount - markup < -0.005:
-        raise coded_error(
-            422,
-            FOB_NET_VALUE_INVALID,
-            f"قيمة الفوب الصافية للفاتورة {invoice_no or '-'} غير صحيحة: الخصم وهامش التمويل لا يجوز أن يكونا "
-            f"سالبين أو أن يتجاوزا إجمالي الفاتورة.",
-            invoice_no=invoice_no,
-            gross_amount=gross,
-            discount_amount=discount,
-            financing_markup_amount=markup,
-        )
-    return round(max(0.0, gross - discount - markup), 2)
+    """Goods value after genuine commercial discounts and separate financing."""
+    return float(commercial_value(
+        gross_amount, discount=discount_amount, financing=financing_markup_amount,
+        invoice_no=invoice_no,
+    ).goods)
 
 
 def _invoice_key(inv: FobInvoiceInput) -> Tuple[str, str]:
@@ -365,9 +382,14 @@ def value_invoice(inv: FobInvoiceInput, pool: Optional[_AnchorPool]) -> FobInvoi
     """Values one invoice; consumes the covered foreign amount from ``pool``."""
     raw_ccy = (inv.currency or "").strip().upper()
     ccy: Optional[str] = raw_ccy or None
-    net = net_fob_foreign(inv.gross_amount, inv.discount_amount, inv.financing_markup_amount, inv.invoice_no)
-    markup = round(float(inv.financing_markup_amount or 0.0), 2)
-    payable = round(net + markup, 2)
+    amounts = commercial_value(
+        inv.gross_amount, advance=inv.advance_deducted_amount, invoice_no=inv.invoice_no,
+        is_net=inv.amount_is_net_after_advance, customs_total=inv.customs_total_fx,
+        discount=inv.discount_amount, financing=inv.financing_markup_amount,
+    )
+    net = float(amounts.goods)
+    markup = float(amounts.financing)
+    payable = float(amounts.goods + amounts.financing)
 
     if ccy == "EGP":
         anchored, anchor_rate, fallback, applied = 0.0, None, 1.0, 1.0
@@ -406,8 +428,8 @@ def value_invoice(inv: FobInvoiceInput, pool: Optional[_AnchorPool]) -> FobInvoi
         invoice_no=inv.invoice_no,
         invoice_date=inv.invoice_date,
         currency=ccy,
-        gross_amount=round(float(inv.gross_amount or 0.0), 2),
-        discount_amount=round(float(inv.discount_amount or 0.0), 2),
+        gross_amount=float(amounts.gross),
+        discount_amount=float(amounts.discount),
         financing_markup_amount=markup,
         net_fob_foreign=net,
         payable_foreign=payable,
@@ -420,6 +442,7 @@ def value_invoice(inv: FobInvoiceInput, pool: Optional[_AnchorPool]) -> FobInvoi
         financing_markup_egp=markup_egp,
         rate_source=source,
         rate_date=rate_date,
+        advance_deducted_amount=float(amounts.advance),
     )
 
 
@@ -439,7 +462,7 @@ def apply_customs_rates(lines: Sequence[FobInvoiceValuation], customs_rates: Dic
     for ln in lines:
         rate = 1.0 if ln.currency == "EGP" else customs_rates.get(ln.currency)
         ln.customs_rate = rate
-        ln.customs_value_egp = round(ln.net_fob_foreign * rate, 2) if rate else None
+        ln.customs_value_egp = float(Decimal(str(ln.net_fob_foreign)) * Decimal(str(rate))) if rate else None
 
 
 def mark_to_market(
@@ -580,16 +603,19 @@ def fob_invoice_inputs(
     *,
     preview: bool = False,
     messages: Optional[List[SettlementMessage]] = None,
+    invoices: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[List[FobInvoiceInput], str]:
     """Commercial invoices of the file (``invoices_data``), else the estimated cost as one provisional line."""
     inputs: List[FobInvoiceInput] = []
-    invoices = imp.invoices_data if isinstance(imp.invoices_data, list) else []
+    if invoices is None:
+        invoices = imp.invoices_data if isinstance(imp.invoices_data, list) else []
     default_ccy: Optional[str] = None
     for idx, inv in enumerate(invoices):
         if not isinstance(inv, dict):
             continue
         inv_no = str(inv.get("invoice_no") or inv.get("invoice_number") or f"COMM-{imp.import_file_code}-{idx+1}")
-        gross = _float(inv.get("amount") or inv.get("total_amount") or inv.get("total_fob"))
+        amounts = invoice_value(inv)
+        gross = amounts.gross
         raw_ccy = inv.get("currency")
         ccy: Optional[str]
         if gross > 0:
@@ -607,8 +633,9 @@ def fob_invoice_inputs(
                     fallback_rate=None,
                     fallback_source=FX_SOURCE_COMMERCIAL_RATE,
                     invoice_date=_resolve_invoice_date(inv, inv_no),
-                    discount_amount=_float(inv.get("discount_amount")),
-                    financing_markup_amount=_float(inv.get("financing_markup_amount")),
+                    discount_amount=amounts.discount,
+                    financing_markup_amount=amounts.financing,
+                    advance_deducted_amount=amounts.advance,
                 ))
                 continue
             ccy = str(raw_ccy).strip().upper()
@@ -635,8 +662,9 @@ def fob_invoice_inputs(
             fallback_rate=rate,
             fallback_source=source,
             invoice_date=_resolve_invoice_date(inv, inv_no),
-            discount_amount=_float(inv.get("discount_amount")),
-            financing_markup_amount=_float(inv.get("financing_markup_amount")),
+            discount_amount=amounts.discount,
+            financing_markup_amount=amounts.financing,
+            advance_deducted_amount=amounts.advance,
         ))
     if inputs:
         return inputs, BASIS_INVOICE
@@ -777,7 +805,9 @@ def resolve_fob_valuation(
     imp = require_active(db, ImportFile, import_file_id, IMPORT_FILE_LABEL_AR, status_code=404)
     fx = fx or SettlementFx(db, "commercial")
     preview_msgs: List[SettlementMessage] = []
-    inputs, basis = fob_invoice_inputs(imp, fx, preview=preview, messages=preview_msgs)
+    inputs, basis = fob_invoice_inputs(
+        imp, fx, preview=preview, messages=preview_msgs, invoices=commercial_invoices(db, imp),
+    )
     events = collect_fx_anchor_events(db, imp) if inputs else []
     lines, duplicates = value_fob_invoices(inputs, events)
     valuation = FobValuation(
@@ -900,6 +930,7 @@ __all__ = [
     "FobInvoiceValuation",
     "FobValuation",
     "MarkToMarketExposure",
+    "resolve_commercial_gross_before_advance",
     "net_fob_foreign",
     "dedupe_invoice_inputs",
     "build_anchor_pools",

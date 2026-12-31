@@ -21,6 +21,7 @@ ChargeType = Literal[
     "SURCHARGE",
     "FINANCING_FEE",
     "DISCOUNT",
+    "ADVANCE_DEDUCTION",
     "OTHER",
 ]
 AllocationStatus = Literal["PROPOSED", "CONFIRMED", "REVERSED"]
@@ -197,6 +198,12 @@ class SupplierInvoiceChargeCreate(BaseModel):
     allocation_method: Optional[str] = Field(default=None, max_length=30)
     notes: Optional[str] = None
 
+    @model_validator(mode="after")
+    def _advance_deduction_never_affects_customs(self) -> "SupplierInvoiceChargeCreate":
+        if self.charge_type == "ADVANCE_DEDUCTION":
+            self.affects_customs_base = False
+        return self
+
 
 class SupplierInvoiceChargeUpdate(BaseModel):
     charge_type: Optional[ChargeType] = None
@@ -217,6 +224,8 @@ class SupplierInvoiceChargeUpdate(BaseModel):
         ):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} cannot be null")
+        if self.charge_type == "ADVANCE_DEDUCTION":
+            self.affects_customs_base = False
         return self
 
 
@@ -352,7 +361,8 @@ class SupplierInvoiceCreate(BaseModel):
     agreement_date: Optional[date] = None
     currency_code: str = Field(..., min_length=3, max_length=3)
     incoterm_code: Optional[str] = Field(default=None, max_length=10)
-    printed_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
+    printed_total_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2, description="Printed net to pay, inclusive of origin taxes and after advance deduction.")
+    advance_deducted_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=20, decimal_places=6)
     customs_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
     data_completeness: DataCompleteness = "FULL_LINES"
     acid_number_printed: Optional[str] = Field(default=None, max_length=50)
@@ -399,7 +409,8 @@ class SupplierInvoiceUpdate(BaseModel):
     agreement_date: Optional[date] = None
     currency_code: Optional[str] = Field(default=None, min_length=3, max_length=3)
     incoterm_code: Optional[str] = Field(default=None, max_length=10)
-    printed_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
+    printed_total_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2, description="Printed net to pay, inclusive of origin taxes and after advance deduction.")
+    advance_deducted_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=20, decimal_places=6)
     customs_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
     data_completeness: Optional[DataCompleteness] = None
     acid_number_printed: Optional[str] = Field(default=None, max_length=50)
@@ -453,7 +464,8 @@ class SupplierInvoiceReviseRequest(BaseModel):
     invoice_date: Optional[date] = None
     agreement_date: Optional[date] = None
     incoterm_code: Optional[str] = Field(default=None, max_length=10)
-    printed_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
+    printed_total_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=14, decimal_places=2, description="Printed net to pay, inclusive of origin taxes and after advance deduction.")
+    advance_deducted_fx: Optional[Decimal] = Field(default=None, ge=0, max_digits=20, decimal_places=6)
     customs_total_fx: Optional[Decimal] = Field(default=None, max_digits=14, decimal_places=2)
     variance_reason_code: Optional[str] = Field(default=None, max_length=50)
     variance_reason_notes: Optional[str] = None
@@ -502,9 +514,11 @@ class SupplierInvoiceResponse(BaseModel):
     total_charges_fx: Decimal
     total_discounts_fx: Decimal
     financing_markup_fx: Decimal
+    advance_deducted_fx: Decimal = Decimal("0")
     printed_total_fx: Optional[Decimal] = None
     computed_total_fx: Decimal
     customs_total_fx: Optional[Decimal] = None
+    net_due_after_advance_fx: Decimal = Decimal("0")
     data_completeness: DataCompleteness
     approval_status: ApprovalStatus
     approved_at: Optional[datetime] = None
@@ -529,6 +543,13 @@ class SupplierInvoiceResponse(BaseModel):
     lines: List[SupplierInvoiceLineResponse] = Field(default_factory=list)
     charges: List[SupplierInvoiceChargeResponse] = Field(default_factory=list)
     swift_exceptions: List[SupplierInvoiceSwiftExceptionResponse] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _derive_net_due_after_advance(self) -> "SupplierInvoiceResponse":
+        if "net_due_after_advance_fx" not in self.model_fields_set:
+            net_due = (self.computed_total_fx or Decimal("0")) - (self.advance_deducted_fx or Decimal("0"))
+            self.net_due_after_advance_fx = max(net_due, Decimal("0")).quantize(Decimal("0.01"))
+        return self
 
 
 class SupplierInvoiceListResponse(BaseModel):
