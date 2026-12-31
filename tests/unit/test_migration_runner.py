@@ -463,8 +463,10 @@ def test_11_single_head_follows_the_baseline_and_linter_passes():
     # -> a8c4e2f1b9d3 (Batch A: family-aware ACID DB guard & reopened_after_export)
     # -> f2a4c6e8b0d1 (Batch B: single active session on users + refresh_tokens.session_id)
     # -> c3d5e7f9a1b2 (Batch C: version column on remaining 9 P0 tables)
-    assert HEAD_REVISION == "c3d5e7f9a1b2"
-    assert script.get_revision(HEAD_REVISION).down_revision == "f2a4c6e8b0d1"
+    # -> e1e3e4c0a281 (version counters for merged batches E1, E3 and E4)
+    assert HEAD_REVISION == "e1e3e4c0a281"
+    assert script.get_revision(HEAD_REVISION).down_revision == "c3d5e7f9a1b2"
+    assert script.get_revision("c3d5e7f9a1b2").down_revision == "f2a4c6e8b0d1"
     assert script.get_revision("f2a4c6e8b0d1").down_revision == "a8c4e2f1b9d3"
     assert script.get_revision("a8c4e2f1b9d3").down_revision == "d9f1b3c5e7a9"
     assert script.get_revision("d9f1b3c5e7a9").down_revision == "e0f2a4c6b8d1"
