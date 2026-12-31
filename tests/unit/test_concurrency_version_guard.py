@@ -58,25 +58,15 @@ P0_VERSION_TABLES: frozenset[str] = frozenset({
     "file_closure_records",
 })
 
-# Shrinking allowlist of P1/P2 editable domain tables scheduled for Batch E.
-PENDING_VERSION_TABLES_BATCH_E: frozenset[str] = frozenset({
-    "air_operation_records",
-    "air_operation_review_sessions",
-    "air_shipment_records",
+# E1, E3 and E4 use version. Incoterms uses row_version (see below).
+BATCH_E_VERSIONED = frozenset({
     "broker_custody_advances",
     "broker_settlement_receipts",
     "budget_variance_settings",
     "cairo_bank_holidays",
-    "cargo_claims_and_reservations",
-    "cargo_insurance_certificates",
-    "cargo_shipping_records",
-    "cargox_customs_invoice_tracks",
-    "cargox_envelopes",
-    "cargox_standard_invoice_sessions",
     "carrier_demurrage_rates",
     "carriers",
     "cbm_calculations",
-    "certificate_of_origin_review_sessions",
     "certificate_records",
     "cities",
     "clearance_expense_types",
@@ -103,14 +93,11 @@ PENDING_VERSION_TABLES_BATCH_E: frozenset[str] = frozenset({
     "demurrage_trackings",
     "discrepancy_rectification_tickets",
     "document_validity_rules",
-    "draft_awb_review_sessions",
-    "draft_bl_review_sessions",
     "email_settings",
     "expense_catalog",
     "external_service_providers",
     "fee_codes",
     "form4_sla_pauses",
-    "freight_rfq_requests",
     "fx_hedging_and_variance",
     "gafta_member_countries",
     "guide_entries",
@@ -119,22 +106,16 @@ PENDING_VERSION_TABLES_BATCH_E: frozenset[str] = frozenset({
     "import_finance_instruments",
     "import_requirement_assessments",
     "incoterm_responsibilities",
-    "inland_transport_bookings",
     "inspection_appeals",
-    "inspection_certificate_review_sessions",
     "inspection_requests",
     "insurance_policies",
-    "invoice_bl_match_sessions",
     "item_supplier_catalog",
     "logistics_exceptions",
     "logistics_operational_rules",
     "logistics_payment_vouchers",
     "master_items",
-    "multimodal_freight_details",
-    "original_documents_collection_sessions",
     "package_types",
     "pending_reference_records",
-    "po_packing_reconciliation_sessions",
     "port_demurrage_tariff",
     "port_storage_accruals",
     "port_terminal_rates",
@@ -144,14 +125,9 @@ PENDING_VERSION_TABLES_BATCH_E: frozenset[str] = frozenset({
     "reexport_dossiers",
     "refundable_deposits_ledger",
     "roles",
-    "route_operational_notes",
     "saved_simulation_scenarios",
-    "shipment_bookings",
     "shipment_containers",
-    "shipment_document_items",
-    "shipping_evaluation_sessions",
     "smart_tasks",
-    "split_shipment_allocations",
     "stage_notes",
     "step_configs",
     "supplier_credit_overrides",
@@ -164,6 +140,34 @@ PENDING_VERSION_TABLES_BATCH_E: frozenset[str] = frozenset({
     "transport_locations",
     "units_of_measure",
     "users",
+})
+
+# Only the unmerged E2 tables remain pending.
+PENDING_VERSION_TABLES_BATCH_E: frozenset[str] = frozenset({
+    "air_operation_records",
+    "air_operation_review_sessions",
+    "air_shipment_records",
+    "cargo_claims_and_reservations",
+    "cargo_insurance_certificates",
+    "cargo_shipping_records",
+    "cargox_customs_invoice_tracks",
+    "cargox_envelopes",
+    "cargox_standard_invoice_sessions",
+    "certificate_of_origin_review_sessions",
+    "draft_awb_review_sessions",
+    "draft_bl_review_sessions",
+    "freight_rfq_requests",
+    "inland_transport_bookings",
+    "inspection_certificate_review_sessions",
+    "invoice_bl_match_sessions",
+    "multimodal_freight_details",
+    "original_documents_collection_sessions",
+    "po_packing_reconciliation_sessions",
+    "route_operational_notes",
+    "shipment_bookings",
+    "shipment_document_items",
+    "shipping_evaluation_sessions",
+    "split_shipment_allocations",
     "vendor_quality_and_psi",
     "vessels",
     "warehouse_receiving_records",
@@ -242,7 +246,7 @@ NON_EDITABLE_OR_SYSTEM_TABLES: frozenset[str] = frozenset({
 
 
 # Tables whose existing `version` column is a business string (e.g. "Incoterms 2020"),
-# NOT an integer optimistic-locking counter. Scheduled for a dedicated `row_version` column in Batch E.
+# NOT an integer optimistic-locking counter. Protected by a dedicated `row_version` column in Batch E.
 DOMAIN_STRING_VERSION_TABLES: frozenset[str] = frozenset({
     "incoterms",
 })
@@ -289,3 +293,55 @@ def test_no_untracked_table_without_version():
         "Add `version = Column(Integer, nullable=False, default=1, server_default=text('1'))` "
         "or classify explicitly."
     )
+
+def test_merged_e_tables_have_distinct_non_nullable_counters():
+    assert len(BATCH_E_VERSIONED) == 80
+    assert BATCH_E_VERSIONED.isdisjoint(PENDING_VERSION_TABLES_BATCH_E | NON_EDITABLE_OR_SYSTEM_TABLES)
+    for name in BATCH_E_VERSIONED | DOMAIN_STRING_VERSION_TABLES:
+        key = "row_version" if name in DOMAIN_STRING_VERSION_TABLES else "version"
+        column = Base.metadata.tables[name].columns[key]
+        assert isinstance(column.type, sa.Integer) and not column.nullable, name
+        assert column.server_default is not None, name
+
+
+def test_e_migration_round_trip_preserves_rows_and_incoterms_version(tmp_path):
+    from pathlib import Path
+    from alembic import command
+    from alembic.config import Config
+
+    root = Path(__file__).resolve().parents[2]
+    url = f"sqlite:///{(tmp_path / 'version_fixture.db').as_posix()}"
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "alembic"))
+    cfg.attributes["url"] = url
+    cfg.attributes["configure_logger"] = False
+    tables = BATCH_E_VERSIONED | DOMAIN_STRING_VERSION_TABLES
+    assert len(tables) == 81
+    engine = sa.create_engine(url)
+    try:
+        with engine.begin() as conn:
+            for name in sorted(tables):
+                extra = ", version VARCHAR(20) DEFAULT 'Incoterms 2020'" if name == "incoterms" else ""
+                conn.exec_driver_sql(f'CREATE TABLE "{name}" (id INTEGER PRIMARY KEY, data TEXT{extra})')
+                conn.exec_driver_sql(f'INSERT INTO "{name}" (id, data) VALUES (7, \'original\')')
+        command.stamp(cfg, "c3d5e7f9a1b2")
+        for up in (True, False, True):
+            if up:
+                command.upgrade(cfg, "e1e3e4c0a281")
+            else:
+                command.downgrade(cfg, "c3d5e7f9a1b2")
+            with engine.connect() as conn:
+                inspector = sa.inspect(conn)
+                for name in sorted(tables):
+                    key = "row_version" if name == "incoterms" else "version"
+                    columns = {c["name"]: c for c in inspector.get_columns(name)}
+                    assert (key in columns) == up, name
+                    if up:
+                        assert not columns[key]["nullable"]
+                        assert isinstance(columns[key]["type"], sa.Integer)
+                        assert conn.exec_driver_sql(f'SELECT {key} FROM "{name}"').all() == [(1,)]
+                    assert conn.exec_driver_sql(f'SELECT id, data FROM "{name}"').all() == [(7, "original")]
+                assert conn.exec_driver_sql("SELECT version FROM incoterms").scalar_one() == "Incoterms 2020"
+                assert conn.exec_driver_sql("PRAGMA integrity_check").scalar_one() == "ok"
+    finally:
+        engine.dispose()
