@@ -143,7 +143,12 @@ def test_be03_t20_external_llm_parsing_disabled_by_default(monkeypatch):
     """BE03-T20 / T29: With keys set and EXTERNAL_LLM_PARSING_ENABLED False/missing,
     external LLM providers must NEVER be called (monkeypatched urlopen records/raises if touched)."""
     import urllib.request
+    from modules.import_documentation import ai_document_parser as ai_parser
     from modules.import_documentation.ai_document_parser import extract_draft_bl_with_ai
+
+    # Earlier Alembic fileConfig() calls on the same xdist worker can leave existing loggers disabled.
+    monkeypatch.setattr(ai_parser.logger, "disabled", False)
+    monkeypatch.setattr(ai_parser.logger, "propagate", True)
 
     monkeypatch.setenv("GEMINI_API_KEY", "dummy-gemini-key")
     monkeypatch.setenv("OPENAI_API_KEY", "dummy-openai-key")
@@ -171,7 +176,12 @@ def test_be03_t20_external_llm_parsing_enabled_via_env_or_db(monkeypatch, caplog
     import json
     import logging
     import urllib.request
+    from modules.import_documentation import ai_document_parser as ai_parser
     from modules.import_documentation.ai_document_parser import extract_draft_bl_with_ai
+
+    # Earlier Alembic fileConfig() calls on the same xdist worker can leave existing loggers disabled.
+    monkeypatch.setattr(ai_parser.logger, "disabled", False)
+    monkeypatch.setattr(ai_parser.logger, "propagate", True)
 
     monkeypatch.setenv("GEMINI_API_KEY", "dummy-gemini-key")
     monkeypatch.setenv("EXTERNAL_LLM_PARSING_ENABLED", "true")
